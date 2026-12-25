@@ -369,6 +369,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, downed: 0, struck: 0, evades: 0, counters: 0,
     yaw: 0, z: 0, height: 0, boost: 0, lock: 0, threat: 99, hands: false, out: false, counterOpen: false, foe: false, gunDry: false, missilesDry: false,
   }
+  let maneuver = null
   let blastHead = 0
   // a jet low over the sea tears a wake out of it: two lines of foam that spread and fade, and spray
   const wake = new Float32Array(WAKE_N * WAKE_F).fill(-1e9)
@@ -694,9 +695,15 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     holding = false
   }
 
+  function finishLoop(dir) {
+    if (dir > 0) did.back++
+    else did.fwd++
+    maneuver = dir > 0 ? 'back' : 'front'
+  }
   function startRoll(mine = true) {
     const lead = jets[0]
-    if (lead.stunt >= 0) return
+    if (lead.stunt >= 0 || ej !== EJ_FLY) return
+    lead.pilotRoll = mine
     if (mine) did.rolls++
     const dir = lead.yawRate >= 0 ? 1 : -1
     camSpin = vK > 0.5 ? 1 : 0
@@ -1787,6 +1794,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
   /** the pilot leaves the jet */
   function startEject(cause, serial) {
+    maneuver = null
     if (!drill) score.reset(stats.type, cause, recordVictory(foes, serial, time))
     effects.reset()
     bonuses.resetPilot()
@@ -2703,7 +2711,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const view = { chase, visible, width: W, height: H, steerY: vSteerY, jetX: projected.x, jetY: projected.y, cos: vCos, sin: vSin }
       const movement = flyPlayer(lead, flight, input, view, {
         p, dt, time, introDone, drill, boost, pushing, focused, maxRate, speed, clearance, altLo, altHi,
-        crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, did,
+        crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, finishLoop,
       })
       riseNow = movement.riseNow
       if (movement.struck) startEject('ground', 0)
@@ -2766,7 +2774,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         if (j.stuntDelay > 0) j.stuntDelay -= dt
         else {
           j.stunt += dt / 0.85
-          if (j.stunt >= 1) j.stunt = -1
+          if (j.stunt >= 1) {
+            j.stunt = -1
+            if (j === jets[0] && j.pilotRoll) maneuver = j.stuntDir > 0 ? 'rollRight' : 'rollLeft'
+          }
         }
       }
       if (j.loop >= 0) {
@@ -2775,7 +2786,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
           j.loop += dt / LOOP_T
           if (j.loop >= 1) {
             j.loop = -1
-            if (j === jets[0]) { if (j.loopDir > 0) did.back++; else did.fwd++ }
+            if (j === jets[0]) finishLoop(j.loopDir)
           }
         }
       }
@@ -3336,6 +3347,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const list = heard.slice()
       heard.length = 0
       return list
+    },
+    takeStunt() {
+      const current = maneuver
+      maneuver = null
+      return !drill && ej === EJ_FLY && counterT <= 0 && threatT > 3 ? current : null
     },
   }
 }

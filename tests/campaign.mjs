@@ -110,6 +110,48 @@ function damagedSortie() {
   assert.deepEqual([Math.abs(grade), thrust, turn, climb], [0, 1, 1, 1])
 }
 
+function maneuvers() {
+  const calls = []
+  const scene = sortie(calm)
+  const tick = (flight, frames) => {
+    for (let i = 0; i < frames; i++) {
+      flight.step(1 / 60)
+      const label = flight.takeStunt()
+      if (!label) continue
+      calls.push(label)
+      assert.equal(flight.takeStunt(), null)
+    }
+  }
+  const before = { ...scene.score }
+  scene.roll()
+  tick(scene, 47)
+  assert.deepEqual(calls, [])
+  tick(scene, 15)
+  scene.setKeys(-0.5, 0, false)
+  tick(scene, 27)
+  scene.roll()
+  tick(scene, 61)
+  scene.setKeys(0, -0.98, true)
+  for (let i = 0; i < 330 && calls.length < 3; i++) tick(scene, 1)
+  scene.setKeys(0, -0.55, false)
+  tick(scene, 110)
+  scene.setKeys(0, 0, false)
+  tick(scene, 50)
+  for (const dir of [1, -1]) {
+    scene.loop(dir)
+    tick(scene, 240)
+  }
+  assert.deepEqual(calls, ['rollRight', 'rollLeft', 'back', 'back', 'front'])
+  assert.deepEqual(scene.score, before)
+  const show = createScene({ ...calm, stunts: true }, undefined, undefined, map)
+  show.resize(320, 180)
+  tick(show, 650)
+  assert.ok(show.takeSounds().some(e => (e.name ?? e) === 'roll'))
+  assert.equal(calls.length, 5)
+}
+
+maneuvers()
+console.log('通过手动与指令特技、动作完成提示、自动表演静默和战绩不变验证')
 damagedSortie()
 console.log('通过同航线雷击受损前后的速度、转向、爬升和完整维修验证')
 wingLoss()

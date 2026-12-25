@@ -4,6 +4,8 @@ import { RewardDisplay } from './reward-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
 import { COMBO_WINDOW } from '../lib/eject/score.js'
 
+const stuntNames = { back: '后空翻', front: '前空翻', rollRight: '右滚转', rollLeft: '左滚转' }
+
 export function AmmoReadout({ ammo, missile }) {
   const max = missile ? ammo.missilesMax : ammo.roundsMax
   const count = missile ? ammo.missiles : ammo.rounds
@@ -31,8 +33,12 @@ export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull
   return (
     <>
       {note && (
-        <div key={note.n} style={{ visibility: score.banner ? 'hidden' : undefined }} className="flight-note" data-training={!!step} aria-live="polite">
-          <strong>{note.text}</strong>
+        <div key={note.n} style={{ visibility: score.banner ? 'hidden' : undefined }} className="flight-note" data-stunt={!!note.stunt} data-training={!!step} aria-live="polite">
+          {note.stunt ? (
+            <strong className="stunt-name pixel-box">
+              <PixelIcon name="loop" />{stuntNames[note.stunt]} <span>360°</span>
+            </strong>
+          ) : <strong>{note.text}</strong>}
           {note.counter && <p>{counter}</p>}
           {note.sub && <p>{note.sub}</p>}
         </div>

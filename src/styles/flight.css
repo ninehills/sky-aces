@@ -78,6 +78,12 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
   top: 21%; text-align: center; text-shadow: 2px 2px var(--ink), 0 2px var(--ink), 2px 0 var(--ink);
   animation: flight-note 2.4s steps(1) forwards;
 }
+.flight-note[data-stunt=true] { animation-duration: 1.35s; padding: 0; top: max(55px, 15%) }
+.flight-note .stunt-name {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 12px; line-height: 18px;
+  padding: 4px 10px; color: var(--cyan);
+}
+.stunt-name span { color: var(--amber) }
 .flight-note[data-training=true] { top: max(30%, 208px) }
 .flight-note p { margin: 6px auto 0; padding: 4px 8px; background: #0c1f36e6; width: fit-content }
 @keyframes flight-note {

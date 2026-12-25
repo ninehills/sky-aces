@@ -10,7 +10,7 @@ export function createFlightState() {
 }
 
 export function flyPlayer(lead, flight, input, view, options) {
-  const { dt, p, speed, boost, maxRate, groundAt, altLo, altHi, clearance, crashOn, time, did, pushing } = options
+  const { dt, p, speed, boost, maxRate, groundAt, altLo, altHi, clearance, crashOn, time, finishLoop, pushing } = options
   let { want, ask, flown, commit, gain } = readControls(input, view, lead, options)
   steer(lead, want, dt, flown)
   const bankMax = (p.bank * Math.PI) / 180
@@ -34,8 +34,7 @@ export function flyPlayer(lead, flight, input, view, options) {
     flight.climbCmd += flight.flipDir * (on ? 1 : -1) * (flight.flipDir > 0 ? turnRate : pushRate) * dt
     if (Math.abs(flight.climbCmd) >= Math.PI * 2) {
       // right round: a whole turn is no turn
-      if (flight.flipDir > 0) did.back++
-      else did.fwd++
+      finishLoop(flight.flipDir)
       flight.climbCmd -= flight.flipDir * Math.PI * 2
       lead.pitch -= flight.flipDir * Math.PI * 2
       if (!held || !thrusting) flight.flipping = false

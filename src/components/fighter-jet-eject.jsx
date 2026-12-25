@@ -299,6 +299,8 @@ export default function FighterJetEject({
           })
         }
       }
+      const stunt = scene.takeStunt()
+      if (stunt && !scene.score.banner) setNote({ n: ++noteN.current, stunt })
       if (rescuing && !scene.rescuing && !tutor.on) {
         const model = scene.aircraft
         setNote({
