@@ -50,6 +50,9 @@ export function createMixer(context) {
     alerts: gain(1, compressor), radio: gain(1, voices), speech: gain(1, voices),
   }
 
+  const wing = gain(0, channels.radio)
+  channels.wing = wing
+
   function adjust(settings) {
     glide(master.gain, settings.sound ? settings.volume * 1.25 : 0, 0.016)
     for (const group of ['engine', 'air']) glide(channels[group].gain, settings.engineVolume, 0.04)
@@ -141,6 +144,10 @@ export function createMixer(context) {
   loadRecordings(context, load)
   return {
     adjust, loop, play, signal,
+    transmit(call) {
+      glide(wing.gain, Number(!!call), 0.012)
+      return call ? play(call.cue, 'wing', 0.64, 1, call.pan, 0) : 0
+    },
     get now() { return context.currentTime },
     mix(inside, slow, speech, firing) {
       glide(duck.gain, speech ? 0.42 : 1, speech ? 0.03 : 0.22)

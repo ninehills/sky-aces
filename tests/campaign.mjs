@@ -150,6 +150,40 @@ function maneuvers() {
   assert.equal(calls.length, 5)
 }
 
+function wingReports() {
+  const flightPlan = { ...calm, foeFire: false, bombers: 7, playerType: 'fighter', allyDifficulty: 'hard' }
+  const heard = new Set()
+  for (const type of ['fighter', 'bomber']) {
+    const scene = sortie(flightPlan, pool => pool.find(r => r.ally === type))
+    for (let i = 0; i < 1200 && !scene.radar.allies.length; i++) {
+      if (scene.radar.locked && i % 45 === 0) scene.missile()
+      scene.step(1 / 60)
+      assert.equal(scene.transmission, null)
+    }
+    scene.setParams({ ...flightPlan, interceptors: 4, bombers: 4, enemies: 2, foeFire: true })
+    let last = null, at = -Infinity
+    const targets = new Set()
+    for (let frame = 0; frame < 1200; frame++) {
+      scene.step(1 / 60)
+      const call = scene.transmission
+      if (scene.threat < 90 || scene.score.banner || !scene.radar.allies.length) assert.equal(call, null)
+      if (!call || last === call) continue
+      assert.ok(frame - at >= 360)
+      if (call.serial) {
+        assert.ok(!targets.has(call.serial))
+        targets.add(call.serial)
+      }
+      assert.match(call.text, /敌机|规避|脱离/)
+      heard.add(call.kind)
+      last = call
+      at = frame
+    }
+  }
+  assert.deepEqual(heard, new Set(['bandit', 'break']))
+}
+
+wingReports()
+console.log('通过僚机目视敌情、规避通报、重复合并和紧急告警优先级验证')
 maneuvers()
 console.log('通过手动与指令特技、动作完成提示、自动表演静默和战绩不变验证')
 damagedSortie()

@@ -26,7 +26,12 @@ const pickups = {
   scan: [7.95, 0.78], wingman: [9.145, 0.59], deflect: [10.08, 0.63],
 }
 const storm = { crack: [0, 5.68], rumble: [5.69, 5.31], arc: [11.01, 0.89] }
-const collections = { storm, announcer: recordings, medals: awards, combat: weapons, rewards: pickups }
+const wing = {
+  aceAhead: [0, 1.36], aceRight: [2, 1.44], aceBehind: [4, 1.5], aceLeft: [6, 1.48],
+  banditAhead: [8, 1.18], banditRight: [10, 1.22], banditBehind: [12, 1.5], banditLeft: [14, 1.4],
+  breaking: [16, 1.75], pullingAway: [18, 1.6],
+}
+const collections = { wing, storm, announcer: recordings, medals: awards, combat: weapons, rewards: pickups }
 
 export const shots = {
   arc: ['arc', 'world', 0.62], crack: ['crack', 'world', 0.79], rumble: ['rumble', 'world', 0.72],

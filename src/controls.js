@@ -194,7 +194,8 @@ export const sections = [
       {
         prop: 'radio',
         control: 'switch',
-        label: '救援时播放无线电通话',
+        label: '僚机与救援无线电',
+        keywords: '语音 方位 敌机 友军 字幕',
         visibleWhen: { prop: 'sound', equals: true },
         default: true,
       },

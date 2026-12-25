@@ -15,6 +15,7 @@ export function createSound(initial) {
   let suspended = false
   let retired = false
   let spokenUntil = 0
+  let wingUntil = 0
   let queued = null
   let lastLaunch = -2
   let take = 0
@@ -106,7 +107,7 @@ export function createSound(initial) {
       if (duration || t - queued.at > 1.5) queued = null
       spokenUntil = t + duration
     }
-    flight(state, t < spokenUntil, live)
+    flight(state, t < Math.max(spokenUntil, wingUntil), live)
   }
 
   function dispose() {
@@ -117,6 +118,11 @@ export function createSound(initial) {
 
   return {
     play, announce, update, unlock, dispose,
+    report(call) {
+      if (!mixer) return
+      const clear = call && audible() && settings.radio && settings.voiceVolume && mixer.now >= spokenUntil && !queued
+      wingUntil = mixer.now + mixer.transmit(clear ? call : null)
+    },
     reward(effect) {
       if (!audible()) return
       mixer.play(pickupCue(effect), 'alerts', 0.34, 1, 0, 0.24)

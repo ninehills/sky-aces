@@ -72,6 +72,7 @@ export default function FighterJetEject({
   const [boosting, setBoosting] = useState(false)
   const [shooting, setShooting] = useState(false) // the on-screen Gun button is held
   const [score, setScore] = useState({ total: 0, best: 0, chain: 0, banner: null })
+  const [transmission, setTransmission] = useState(null)
   const [rewards, setRewards] = useState(null)
   const [hull, setHull] = useState([1, 1]) // hits the jet will still take, of how many
   const hullRef = useRef('')
@@ -228,6 +229,7 @@ export default function FighterJetEject({
       skip: () => { if (tutor.on) tutor.skip() },
       view: () => cycleView(scene),
     })
+    let lastCall = null
     let lastRewards = null
     let lastScore = null
     let rescuing = false
@@ -258,6 +260,11 @@ export default function FighterJetEject({
       for (let i = 0; i < happened.length; i++) noise.play(happened[i])
       const audio = scene.audio
       if (blockedRef.current) audio.gun = 0
+      if (lastCall !== scene.transmission) {
+        lastCall = scene.transmission
+        noise.report(lastCall)
+        setTransmission(lastCall)
+      }
       noise.update(audio)
       if (scene.rewards !== lastRewards) {
         if (scene.rewards?.notice && scene.rewards.notice !== lastRewards?.notice) noise.reward(scene.rewards.notice.effect)
@@ -660,7 +667,7 @@ export default function FighterJetEject({
       )}
       <FlightInstruments ref={instruments} touch={buttons} radar={params.tacticalRadar && params.view !== 'cockpit'} combat={!step} />
       <CombatDisplay
-        note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
+        transmission={radio && transmission} note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}
       />
       {buttons && !blocked && (

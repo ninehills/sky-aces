@@ -26,12 +26,17 @@ export function AmmoReadout({ ammo, missile }) {
   )
 }
 
-export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull, buttons, ammo }) {
+export function CombatDisplay({ transmission, note, step, rewards, weapons, intel, score, hull, buttons, ammo }) {
   const model = byType[ammo.type]
   const { device, pad } = useInput()
   const counter = pad ? '按 ' + buttonName(device, 1) + ' 发射导弹，触发三连反击' : '立即发射导弹，触发三连反击'
   return (
     <>
+      {transmission && weapons && !step && (
+        <div className="wing-call pixel-box" role="status">
+          <PixelIcon name="radio" /><b>{transmission.unit}</b>{transmission.text}
+        </div>
+      )}
       {note && (
         <div key={note.n} style={{ visibility: score.banner ? 'hidden' : undefined }} className="flight-note" data-stunt={!!note.stunt} data-training={!!step} aria-live="polite">
           {note.stunt ? (

@@ -7,6 +7,7 @@ const controls = {
   'sky-rain': '18 3c 7e ff 00 24 48 90',
   'sky-cells': '0c 3c 7e ff 3c 04 38 10',
   'sky-thunder': '18 3c 7e ff 30 3c 18 10',
+  radio: '00 42 99 a5 a5 99 42 00',
   heading: '18 18 3c 3c 7e 66 c3 00',
   clock: '3c 52 91 91 8d 81 42 3c',
   pause: '00 66 66 66 66 66 66 00',

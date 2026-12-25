@@ -38,6 +38,7 @@ import {
 } from '../gunnery.js'
 
 import { condition, damageTrail } from './condition.js'
+import { createRadio } from '../ai/radio.js'
 import { recordVictory } from '../ai/ranks.js'
 import { createWorld, generateMap, N, NM, NSHIFT } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
@@ -133,6 +134,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let p = { ...initial }
   let stats = loadout(byType[p.playerType]?.type ?? 'fighter', p)
   const allies = []
+  const radio = createRadio()
   const bonuses = createRewards(chooseReward)
   const has = bonuses.has
   const effects = createRewardEffects(has)
@@ -2726,6 +2728,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     stepWeapons(dt)
     if (score.crossedHundred && p.killRewards && p.weapons) giveReward(true)
     score.commit()
+    radio.step(time, allies, lead, !drill && ej === EJ_FLY && threatT > 90 && !score.hud.banner && counterT <= 0 && slowT <= 0)
     stepWake(dt)
     // (it watches until the canopy is shut, then glides back to where it flies from)
     const watching = ej === EJ_ROCKET ? ejT > 0.12 : ej !== EJ_FLY
@@ -3221,6 +3224,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get slow() { return slowAmt },
     /** seconds until a missile arrives (99 when none is coming) */
     get threat() { return threatT },
+    get transmission() { return radio.call },
     /** the cannon's trigger, held or let go */
     setFire(on) {
       if (on && !firing && cannon.load() && armed()) sound('empty')

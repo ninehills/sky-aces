@@ -39,7 +39,7 @@ function clearView(a, b, range, groundAt) {
   return true
 }
 
-function threatTo(contact, other) {
+export function threatTo(contact, other) {
   const from = contact.j
   const dx = other.x - from.x, dy = other.y - from.y
   const d = Math.hypot(dx, dy)
@@ -123,6 +123,7 @@ export function scan(f, wing, targets, context, skill) {
     const k = b.contacts.length
     const contact = b.pool[k] ??= { j: {}, state: 0 }
     contact.source = target
+    contact.serial = target.serial
     contact.range = range
     contact.bearing = Math.atan2(dx, -dy)
     contact.committed = guided.some(m => m.on && !m.lost && (f.friendly ? targets[m.target] === target : (m.ally ?? player) === target))
