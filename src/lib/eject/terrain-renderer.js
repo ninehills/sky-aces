@@ -1,4 +1,4 @@
-import { JET_W, JET_L, JET_PIVOT_K as PIV_K } from '../jet-model.js'
+import { aircraftPlan } from '../airframes.js'
 import { pack, grade } from '../palette.js'
 import { N, NM, NSHIFT, NC, NCM, NCSHIFT, CK, CLOUD_ALT, ZTOP } from './world.js'
 import { axes } from './kinematics.js'
@@ -31,7 +31,7 @@ const MAT_SIDE = [
 ]
 const NMAT = MAT_TOP.length
 
-export function createTerrainRenderer(world, shadowMask) {
+export function createTerrainRenderer(world) {
   const { heightMap, matMap, cloudN, nz } = world
   const topLit = new Uint32Array(NMAT)
   const topShade = new Uint32Array(NMAT)
@@ -49,6 +49,7 @@ export function createTerrainRenderer(world, shadowMask) {
   let foamCol = 0
   let sunX = 0.45
   let sunY = 0.3
+  const silhouettes = []
   const sjx = new Float64Array(3)
   const sjy = new Float64Array(3)
   const srx = new Float64Array(3)
@@ -145,7 +146,7 @@ export function createTerrainRenderer(world, shadowMask) {
     const sx = sunX
     const sy = sunY
     const isc = 1 / scale
-    const reach = JET_L * 0.75 * scale + 3
+    let reach = 0
     let nShadow = 0
     if (p.shadow && introT > 0.3) {
       const casting = wreck ? [wreck, ...jets] : jets
@@ -153,6 +154,9 @@ export function createTerrainRenderer(world, shadowMask) {
         const jet = casting[i]
         if (jet.away) continue
         const j = nShadow
+        const plan = aircraftPlan(jet.type ?? 'fighter')
+        silhouettes[j] = plan
+        reach = Math.max(reach, Math.hypot(plan.w / 2, plan.h / 2) * scale + 3)
         const ax = axes(jet)
         sjx[j] = bx + (jet.x - cam.x) + sx * jet.z
         sjy[j] = by + (jet.y - cam.y) + sy * jet.z
@@ -299,9 +303,10 @@ export function createTerrainRenderer(world, shadowMask) {
             if (dx > -reach && dx < reach && dy > -reach && dy < reach) {
               const a = (dx * srx[j] + dy * sry[j]) * sic[j]
               const b = (dx * sfx[j] + dy * sfy[j]) * isc
-              const i = Math.floor(a + JET_W / 2)
-              const k = Math.floor(PIV_K - b + 0.5)
-              if (i >= 0 && i < JET_W && k >= 0 && k < JET_L && shadowMask[k * JET_W + i] === 1) { shade = 1; break }
+              const { w, h, cells, pivot } = silhouettes[j]
+              const i = Math.floor(a + w / 2)
+              const k = Math.floor(pivot - b)
+              if (i >= 0 && i < w && k >= 0 && k < h && cells[k * w + i]) { shade = 1; break }
             }
           }
         }

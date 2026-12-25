@@ -364,7 +364,7 @@ export function drawCockpit(fb, art, live) {
         v.put(jx + x, jy + y, c === 2 ? (rim ? A[2] : A[3]) : c === 3 ? CRT[5] : rim ? CRT[2] : CRT[3])
       }
     }
-    if (hash((t * 12) | 0) > 60) {
+    if (!live.propellers && hash((t * 12) | 0) > 60) {
       v.box(jx + (jw >> 1) - 3, jy + jh, jx + (jw >> 1) - 1, jy + jh + 1 + Math.round(live.boost * 3), A[5])
       v.box(jx + (jw >> 1) + 1, jy + jh, jx + (jw >> 1) + 3, jy + jh + 1 + Math.round(live.boost * 3), A[5])
     }

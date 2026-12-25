@@ -3,6 +3,20 @@ import { shellOf, createVoxelPainter } from './voxel-sprite.js'
 import { newPalette, paintPalette } from './palette.js'
 import { byType, BARREL_LENGTH, newTurrets, turretMounts } from './aircraft.js'
 
+function airframeShell(grid, w, h, depth, pivot) {
+  const shell = shellOf(grid, w, h, depth, pivot)
+  const cells = new Uint8Array(w * h)
+  for (let i = 0; i < grid.length; i++) {
+    if (grid[i]) cells[i % cells.length] = 1 + Math.min(2, (grid[i] - 1) >> 4)
+  }
+  shell.plan = { w, h, cells, pivot: pivot[1] }
+  return shell
+}
+
+export function aircraftPlan(type) {
+  return model(type).plan
+}
+
 function volume(width, length, bottom, top) {
   const height = top - bottom + 1
   const grid = new Uint8Array(width * length * height)
@@ -21,18 +35,20 @@ function volume(width, length, bottom, top) {
       }
     }
   }
-  const shell = () => shellOf(grid, width, length, height, [0, length / 2, 0.5 - bottom])
-  return { put, oval, shell }
+  const pivot = [0, length / 2, 0.5 - bottom]
+  const shell = () => shellOf(grid, width, length, height, pivot)
+  const airframe = () => airframeShell(grid, width, length, height, pivot)
+  return { put, oval, shell, airframe }
 }
 
 function standardFighter() {
   const grid = new Uint8Array(JET_W * JET_L * JET_H)
   decodeJet().forEach((slice, layer) => grid.set(slice, layer * JET_W * JET_L))
-  return shellOf(grid, JET_W, JET_L, JET_H, [0, JET_PIVOT_K + 0.5, JET_PIVOT_Y + 0.5])
+  return airframeShell(grid, JET_W, JET_L, JET_H, [0, JET_PIVOT_K + 0.5, JET_PIVOT_Y + 0.5])
 }
 
 function interceptor() {
-  const { put, oval, shell } = volume(43, 67, -5, 13)
+  const { put, oval, airframe } = volume(43, 67, -5, 13)
   for (const side of [-1, 1]) {
     for (let a = 4; a <= 20; a++) {
       const front = 10 - Math.floor((a - 4) * 1.12)
@@ -83,13 +99,13 @@ function interceptor() {
     oval(0, b, 4, 1.8, 2.5, 1.8, 35)
     for (let y = b - 1; y <= b + 1; y++) put(-1, y, 5, 37)
   }
-  return shell()
+  return airframe()
 }
 
 const nacelles = [-28, -13, 13, 28]
 
 function bomber() {
-  const { put, oval, shell } = volume(99, 71, -9, 16)
+  const { put, oval, airframe } = volume(99, 71, -9, 16)
   for (const side of [-1, 1]) {
     for (let a = 3; a <= 48; a++) {
       const front = 11 - Math.floor(a * 0.17)
@@ -143,7 +159,7 @@ function bomber() {
     oval(x, y, z, 2, 2, 2.6, 4)
     put(x, y, z + 2, 19)
   }
-  return shell()
+  return airframe()
 }
 
 function barrel(firing) {

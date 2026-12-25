@@ -8,46 +8,32 @@
 // Two views share one camera: the overhead sprite-stack view, and a chase view from behind
 // the jet. The camera slides between them, so the switch is a single continuous move.
 
-import {
-  JET_W, JET_L, JET_H, decodeJet,
-  JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_ENGINE_R, JET_NOZZLE_K,
-  JET_WINGTIP_A, JET_WINGTIP_K, JET_WINGTIP_Y,
-} from '../jet-model.js'
+import { JET_W, JET_L } from '../jet-model.js'
+import { drawSmoke, drawTrails, drawWake, traceWingtips, exhaustSmoke, SMOKE_N, SMOKE_F, WAKE_N, WAKE_F } from './flight-effects.js'
 import { PILOT_W, PILOT_L, PILOT_H, PILOT_PIVOT, PILOT_SILL, PILOT_RISER, PILOT_SEAT_BASE, decodePilot } from '../pilot-model.js'
 import { createVoxelPainter, shellOf } from '../voxel-sprite.js'
 import { createPost } from '../post.js'
 import { buildCockpit, drawCockpit } from '../cockpit.js'
 import { aircraft, byType, loadout, randomAircraft, newTurrets, roster, BARREL_LENGTH } from '../aircraft.js'
 import { newPalette, paintPalette, baseColors, pack, grade } from '../palette.js'
-import { composeAircraft } from '../airframes.js'
+import { aircraftPlan } from '../airframes.js'
+import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { closestTarget, equipPilot, flyCombatJet, flyAllies, reinforce } from '../computer-pilot.js'
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
 import {
   CANNON_SPEED as SHOT_SPEED, ENEMY_SHOT_SPEED as FOE_SHOT, SHOT_LIFE,
-  LOCK_TIME, PARRY, playerCannonSight, roundHits, stepTurrets,
+  LOCK_TIME, PARRY, playerCannonSight, pointNoseGun, roundHits, stepTurrets,
 } from '../gunnery.js'
 
 import { createWorld, N, NM, NSHIFT, CLOUD_ALT, ZTOP } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
-import { axes, makeJet, spinOf, loopOf, TRAIL_N, LOOP_T } from './kinematics.js'
+import { axes, makeJet, spinOf, loopOf, LOOP_T } from './kinematics.js'
 import { drawCannonSight, drawSights, drawThreat, HUD_FOE, FOE_TRACER, ALLY_TRACER } from './combat-hud.js'
 import { BAYER, blend } from './pixels.js'
 import { createFlightControls, FOCUS_ZOOM } from './flight-controls.js'
 import { createFlightState, flyPlayer } from './flight-model.js'
 
-const PIV_K = JET_PIVOT_K // pivot along the fuselage
-const PIV_Y = JET_PIVOT_Y // pivot slice (wing level)
-const ENGINE_A = JET_ENGINE_A // engines, px off the centre line
-const ENGINE_Y = JET_ENGINE_Y // engine centre height
-const ENGINE_R = JET_ENGINE_R
-const NOZZLE_K = JET_NOZZLE_K
-const WINGTIP_A = JET_WINGTIP_A
-const WINGTIP_K = JET_WINGTIP_K
-const WINGTIP_Y = JET_WINGTIP_Y
-
-const SMOKE_N = 360 // puffs of smoke kept alive at once
-const SMOKE_F = 10 // numbers kept per puff
 const DEBRIS_N = 56 // bits of wreckage (and sparks) in the air at once
 const DEBRIS_F = 8 // numbers kept per bit: x y z, speed x y z, when it was thrown, what it is
 const SHOT_N = 640 // cannon rounds in the air at once
@@ -75,10 +61,9 @@ const VOLLEY_GAP = 0.12 // seconds between them (by the clock, not by the slowed
 
 const LOCK_RANGE = 950 // how far away an enemy can be locked on to, px
 const BLAST_N = 12 // their explosions
-const WAKE_N = 150 // marks of a jet's wake on the water kept at once
-const WAKE_F = 6 // numbers kept per mark: x y, when it was made, how strong, and which way is across the wake (x y)
+
 const WAKE_REACH = 24 // a jet this low over the water (px) starts to raise a wake
-const WAKE_LIFE = 2.8 // seconds a mark of it lasts
+
 // the stages of an ejection
 const EJ_FLY = 0 // in the jet, flying
 const EJ_ROCKET = 1 // the seat's rocket is carrying the pilot up
@@ -100,9 +85,6 @@ const TILT = 0.9 // how far the camera behind the jet looks up the sky in a vert
 const TILT_IN = 1.2 // the steepest the cockpit's camera can look up or down, rad
 const COCKPIT_LOOK = 64 // the cockpit view is centred this far ahead of the jet, px
 const COCKPIT_EYE = 3 // the pilot's eyes, px above the jet's middle
-const FLAME_MAX = 6 // smooth flames: two a jet
-const FLAME_F = 16 // numbers kept per smooth flame
-const FLAME_GROW = 1.3 // a smooth flame fades out along its length, so it is drawn this much longer
 
 // an explosion, from its first flash to soot; and the colours of a parachute
 const FIRE = [pack(255, 250, 224), pack(255, 214, 96), pack(250, 140, 40), pack(206, 66, 24), pack(52, 46, 50)]
@@ -143,53 +125,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const bonuses = createRewards(chooseReward)
   const has = bonuses.has
 
-  // ── the jet's slices as lists of voxels
-  const slices = decodeJet()
-  const sliceA = []
-  const sliceB = []
-  const sliceC = []
-  const shadowMask = new Uint8Array(JET_W * JET_L)
-  let firstSlice = JET_H
-  for (let y = 0; y < JET_H; y++) {
-    const s = slices[y]
-    let n = 0
-    for (let o = 0; o < s.length; o++) if (s[o]) n++
-    const a = new Float32Array(n)
-    const b = new Float32Array(n)
-    const c = new Uint8Array(n)
-    let j = 0
-    for (let k = 0; k < JET_L; k++) {
-      for (let i = 0; i < JET_W; i++) {
-        const v = s[k * JET_W + i]
-        if (!v) continue
-        a[j] = i - (JET_W - 1) / 2
-        b[j] = PIV_K - k
-        c[j] = v
-        j++
-        shadowMask[k * JET_W + i] = 1
-      }
-    }
-    if (n && y < firstSlice) firstSlice = y
-    sliceA.push(a)
-    sliceB.push(b)
-    sliceC.push(c)
-  }
-  // where the canopy's glass is: it lifts like a lid, hinged at its back edge, and the seat is under it
-  let lidB0 = 1e9
-  let lidB1 = -1e9
-  let lidY0 = JET_H
-  for (let y = 0; y < JET_H; y++) {
-    for (let v = 0; v < sliceC[y].length; v++) {
-      if ((sliceC[y][v] - 1) >> 4 !== 2) continue
-      if (sliceB[y][v] < lidB0) lidB0 = sliceB[y][v]
-      if (sliceB[y][v] > lidB1) lidB1 = sliceB[y][v]
-      if (y < lidY0) lidY0 = y
-    }
-  }
-  if (lidB0 > lidB1) { lidB0 = 6; lidB1 = 14; lidY0 = Math.round(PIV_Y) + 3 } // a jet with no glass: a guess
-  const SEAT_B = (lidB0 + lidB1) / 2
-  const SEAT_H = lidY0 - PIV_Y
-
   // the pilot and his ejection seat: small voxel models in the jet's own colours
   const pilotGrids = decodePilot()
   const pilotSeated = shellOf(pilotGrids.seated, PILOT_W, PILOT_L, PILOT_H, PILOT_PIVOT)
@@ -199,21 +134,12 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const post = createPost() // the finish over each frame: glow, colour, corners, grain
   const look = { bloom: 0, vivid: 0, vignette: 0, grain: 0, flash: 0 }
 
-  // the jet from above, for the cockpit's status screen: 0 empty, 1 body, 2 paint, 3 glass
-  const jetTop = { w: JET_W, h: JET_L, cells: new Uint8Array(JET_W * JET_L) }
-  for (let y = JET_H - 1; y >= 0; y--) {
-    for (let o = 0; o < JET_W * JET_L; o++) {
-      const v = slices[y][o]
-      if (v && jetTop.cells[o] === 0) jetTop.cells[o] = 1 + Math.min(2, (v - 1) >> 4)
-    }
-  }
-
   // ── palettes (rebuilt when colours or the time of day change)
   const inkPals = newPalette()
-  const [jetPalDim, jetPal, jetPalLit] = inkPals
+  const jetPal = inkPals[1]
   const allyPals = newPalette()
   const enemyPals = Object.fromEntries(aircraft.map(({ type }) => [type, newPalette()]))
-  const [foePalDim, foePal, foePalLit] = enemyPals.fighter
+
   let outlineCol = 0
 
   const flamePal = new Uint32Array(6)
@@ -221,7 +147,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let sunlight
   const world = createWorld()
   const { heightMap, matMap, groundAt, groundAhead, spawn } = world
-  const terrain = createTerrainRenderer(world, shadowMask)
+  const planes = createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard })
+  const { seats, flameOut } = planes
+  const flameData = flameOut.data
+  const terrain = createTerrainRenderer(world)
 
   function rebuildPalettes() {
     const tod = p.timeOfDay
@@ -446,16 +375,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const pilotAt = () => (ej !== EJ_FLY && handed < 1 ? ghost : jets[0])
   /** what the camera follows */
   const focus = pilotAt
-
-  // Smooth flames are not drawn into the picture: the fire layer over it draws them. For each:
-  // nozzle x y, a point straight behind it x y, tip x y (frame px), radius at the nozzle,
-  // how much larger things are at the tip, thrust 0..1, strength 0..1, how much of the nozzle,
-  // middle and tip can be seen, which flame it is, the afterburner setting, and its true
-  // length in nozzle radii.
-  const flameData = new Float32Array(FLAME_MAX * FLAME_F)
-  const flameOut = { count: 0, data: flameData }
-  const flameSeen = new Float32Array(FLAME_MAX * 3).fill(1)
-  const flameV = [0, 0, 0]
 
   /**
    * How a camera goes right round with the jet in a loop. This picture can be turned to face any
@@ -767,8 +686,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function seatOf(j) {
     const ax = axes(j)
     const sc = jetSize()
-    const b = SEAT_B * sc
-    const h = (SEAT_H + 0.5) * sc
+    const b = seats[j.type].forward * sc
+    const h = seats[j.type].height * sc
     seat.x = j.x + b * ax.fx + h * ax.ux
     seat.y = j.y + b * ax.fy + h * ax.uy
     seat.z = j.z + b * ax.fz + h * ax.uz
@@ -1485,7 +1404,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const lead = jets[0]
     if (lead.turrets.length) {
       const bomber = { j: lead, turrets: lead.turrets, wob: 0 }
-      stepTurrets(bomber, axes(lead), armed() ? foes : [], sc, dt, defensiveRound)
+      const ax = axes(lead)
+      stepTurrets(bomber, ax, armed() ? foes : [], sc, dt, defensiveRound)
+      if (!shooting()) pointNoseGun(lead.turrets[0], ax, null)
     }
     const loadStep = has('reload') ? dt * 4 : dt
     const rate = has('rapid') ? RAPID_RATE : stats.gunRate
@@ -1512,6 +1433,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const spread = has('precision') ? 0 : 0.05
       const damage = has('power') ? 2 : 1
       const solution = p.aimAssist > 0 && gunDue < dt ? solveCannon() : null
+      if (j.turrets.length && gunDue < dt) pointNoseGun(j.turrets[0], axes(j), solution?.aim)
       const direction = solution?.aim ?? mount
       const convergence = solution?.aim ? Math.max(60, solution.time * SHOT_SPEED) : GUN_MEET
       while (gunDue < dt - 1e-9 && gunLoad <= 0) {
@@ -2132,7 +2054,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const cs = Math.cos(yaw)
     const cp = Math.cos(pitch)
     const sp = Math.sin(pitch)
-    const k = Math.max(0.32 / prM, g) // (never so small that he is lost)
+    const k = Math.max(0.32 / projected.scale, g) // (never so small that he is lost)
     const cl = Math.cos(lean)
     const sl = Math.sin(lean)
     const lx = -sunlight.sunX
@@ -2144,14 +2066,14 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const ey = n === 0 ? sn : n === 1 ? -cs * cp : cs * sp
       const ez = n === 0 ? 0 : n === 1 ? sp : cp
       const eV = -(ex * vSin + ey * vCos)
-      const x = prM * k * (ex * vCos - ey * vSin)
-      const y = -prM * k * (ez + vTan * eV)
+      const x = projected.scale * k * (ex * vCos - ey * vSin)
+      const y = -projected.scale * k * (ez + vTan * eV)
       pose[n * 3] = x * cl - y * sl
       pose[n * 3 + 1] = x * sl + y * cl
       pose[n * 3 + 2] = k * eV
       lightIn[n] = ex * lx + ey * ly + ez * lz
     }
-    return prM * k
+    return projected.scale * k
   }
 
   /**
@@ -2204,10 +2126,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function drawWreckage() {
     const sc = jetSize()
     if (boom.on && project(boom.x, boom.y, boom.z)) {
-      const m = prM
-      const px = prX
-      const py = prY
-      const V = prV - 4 // (a touch nearer, so the slope it hit does not hide it)
+      const m = projected.scale
+      const px = projected.x
+      const py = projected.y
+      const V = projected.distance - 4 // (a touch nearer, so the slope it hit does not hide it)
       const t = boom.t
       // a ring racing out over the ground or the water
       if (t < 1.4) {
@@ -2256,33 +2178,33 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const o = i * DEBRIS_F
       if (debris[o + 6] < 0 || !project(debris[o], debris[o + 1], debris[o + 2])) continue
       const kind = debris[o + 7]
-      const u = Math.max(1, prM * sc)
+      const u = Math.max(1, projected.scale * sc)
       const turn = ((time - debris[o + 6]) * 9 + i) | 0 // it tumbles: wide, then tall
-      const x = Math.round(prX)
-      const y = Math.round(prY)
+      const x = Math.round(projected.x)
+      const y = Math.round(projected.y)
       if (kind === 2) {
         // the canopy: a curved piece of glass with a glint on it
         const w = Math.round((turn & 1 ? 2 : 4) * u)
         const h = Math.round((turn & 1 ? 4 : 2) * u)
-        box(x - (w >> 1), y - (h >> 1), x - (w >> 1) + w, y - (h >> 1) + h, jetPal[33 + 3], prV)
-        box(x - (w >> 1), y - (h >> 1), x - (w >> 1) + Math.max(1, Math.round(u)), y - (h >> 1) + Math.max(1, Math.round(u)), jetPal[33 + 5], prV)
+        box(x - (w >> 1), y - (h >> 1), x - (w >> 1) + w, y - (h >> 1) + h, jetPal[33 + 3], projected.distance)
+        box(x - (w >> 1), y - (h >> 1), x - (w >> 1) + Math.max(1, Math.round(u)), y - (h >> 1) + Math.max(1, Math.round(u)), jetPal[33 + 5], projected.distance)
       } else if (kind === 3) {
         // the seat, tumbling end over end as it falls
         const g = sc * PILOT_SIZE
         const gs = stand(g, ejHead + (time - debris[o + 6]) * 1.3, 0.5 + (time - debris[o + 6]) * 5.5, 0)
-        painter.begin(prX, prY, seatModel.reach * gs)
-        painter.add(seatModel, pose, prX, prY, 0, lightIn)
-        painter.end(fb, zbuf, W, H, prV, inkPals, outlineCol, (1.6 * gs) / prM)
+        painter.begin(projected.x, projected.y, seatModel.reach * gs)
+        painter.add(seatModel, pose, projected.x, projected.y, 0, lightIn)
+        painter.end(fb, zbuf, W, H, projected.distance, inkPals, outlineCol, (1.6 * gs) / projected.scale)
       } else if (kind === 4) {
         // a spark: white hot, yellowing, then orange as it dies; a pixel or two, with a short tail
         const age = (time - debris[o + 6]) / (0.7 + (hash8(i * 67 + 5) / 255) * 0.9)
         const col = FIRE[age < 0.3 ? 0 : age < 0.7 ? 1 : 2]
         const w = Math.max(1, Math.round(0.7 * u))
-        box(x - (w >> 1), y - (w >> 1), x - (w >> 1) + w, y - (w >> 1) + w, col, prV)
-        if (project(debris[o] - debris[o + 3] * 0.03, debris[o + 1] - debris[o + 4] * 0.03, debris[o + 2] - debris[o + 5] * 0.03)) thread(x, y, prX, prY, FIRE[2], prV, 200)
+        box(x - (w >> 1), y - (w >> 1), x - (w >> 1) + w, y - (w >> 1) + w, col, projected.distance)
+        if (project(debris[o] - debris[o + 3] * 0.03, debris[o + 1] - debris[o + 4] * 0.03, debris[o + 2] - debris[o + 5] * 0.03)) thread(x, y, projected.x, projected.y, FIRE[2], projected.distance, 200)
       } else {
         const w = Math.max(1, Math.round((1 + (i % 3) * 0.6) * u))
-        box(x - (w >> 1), y - (w >> 1), x - (w >> 1) + w, y - (w >> 1) + w, kind === 1 ? FIRE[1 + (turn & 1)] : jetPal[1 + (i % 4)], prV)
+        box(x - (w >> 1), y - (w >> 1), x - (w >> 1) + w, y - (w >> 1) + w, kind === 1 ? FIRE[1 + (turn & 1)] : jetPal[1 + (i % 4)], projected.distance)
       }
     }
   }
@@ -2292,10 +2214,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const sc = jetSize()
     for (const b of blasts) {
       if (!b.on || !project(b.x, b.y, b.z)) continue
-      const m = prM
-      const px = prX
-      const py = prY
-      const V = prV - 3
+      const m = projected.scale
+      const px = projected.x
+      const py = projected.y
+      const V = projected.distance - 3
       const t = b.t
       if (b.wet) {
         // a splash: a ring of foam racing out over the water, and the sea thrown up in columns that fall back
@@ -2340,51 +2262,51 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     for (const m of missiles) {
       if (!m.on || !project(m.x - m.fx * 3.2 * sc, m.y - m.fy * 3.2 * sc, m.z - m.fz * 3.2 * sc)) continue
-      const tx = prX
-      const ty = prY
-      const tm = prM
+      const tx = projected.x
+      const ty = projected.y
+      const tm = projected.scale
       if (!project(m.x + m.fx * 3.2 * sc, m.y + m.fy * 3.2 * sc, m.z + m.fz * 3.2 * sc)) continue
       // a pale body, a dark line under it so it reads over cloud, and (once it is alight) its motor's flame behind
-      const w = Math.max(1, Math.round(prM * sc * 0.7))
+      const w = Math.max(1, Math.round(projected.scale * sc * 0.7))
       for (let k = 0; k < w; k++) {
-        thread(tx + k, ty + 1, prX + k, prY + 1, outlineCol, prV, 256)
-        thread(tx + k, ty, prX + k, prY, SILK[0], prV, 256)
+        thread(tx + k, ty + 1, projected.x + k, projected.y + 1, outlineCol, projected.distance, 256)
+        thread(tx + k, ty, projected.x + k, projected.y, SILK[0], projected.distance, 256)
       }
       const burn = m.t - (m.sure ? 0.04 : MISSILE_DROP)
       if (m.lit && (burn < MISSILE_BURN || m.sure)) {
         const big = burn < 0.12 ? 2.4 : 1 // (it flares as it lights)
-        ball(tx, ty, (1.5 + 0.5 * Math.sin(time * 70)) * tm * sc * big, FIRE[1], prV, 256, true)
-        ball(tx, ty, 0.8 * tm * sc * big, FIRE[0], prV, 256, false)
+        ball(tx, ty, (1.5 + 0.5 * Math.sin(time * 70)) * tm * sc * big, FIRE[1], projected.distance, 256, true)
+        ball(tx, ty, 0.8 * tm * sc * big, FIRE[0], projected.distance, 256, false)
       }
     }
     for (const m of inbound) {
       if (!m.on) continue
       // the enemy's: a long streak of flame behind it, a red body, and the glare of its motor
       if (project(m.x - m.fx * 15 * sc, m.y - m.fy * 15 * sc, m.z - m.fz * 15 * sc)) {
-        const fx0 = prX
-        const fy0 = prY
+        const fx0 = projected.x
+        const fy0 = projected.y
         if (project(m.x - m.fx * 8 * sc, m.y - m.fy * 8 * sc, m.z - m.fz * 8 * sc)) {
-          const fx1 = prX
-          const fy1 = prY
+          const fx1 = projected.x
+          const fy1 = projected.y
           if (project(m.x - m.fx * 4 * sc, m.y - m.fy * 4 * sc, m.z - m.fz * 4 * sc)) {
-            thread(fx0, fy0, fx1, fy1, FIRE[3], prV, 170)
-            thread(fx1, fy1, prX, prY, FIRE[2], prV, 256)
-            thread(fx1, fy1 + 1, prX, prY + 1, FIRE[2], prV, 200)
+            thread(fx0, fy0, fx1, fy1, FIRE[3], projected.distance, 170)
+            thread(fx1, fy1, projected.x, projected.y, FIRE[2], projected.distance, 256)
+            thread(fx1, fy1 + 1, projected.x, projected.y + 1, FIRE[2], projected.distance, 200)
           }
         }
       }
       if (!project(m.x - m.fx * 4 * sc, m.y - m.fy * 4 * sc, m.z - m.fz * 4 * sc)) continue
-      const tx = prX
-      const ty = prY
-      const tm = prM
+      const tx = projected.x
+      const ty = projected.y
+      const tm = projected.scale
       if (!project(m.x + m.fx * 4 * sc, m.y + m.fy * 4 * sc, m.z + m.fz * 4 * sc)) continue
-      const w = Math.max(2, Math.round(prM * sc * 0.9))
+      const w = Math.max(2, Math.round(projected.scale * sc * 0.9))
       for (let k = 0; k < w; k++) {
-        thread(tx + k, ty + 1, prX + k, prY + 1, outlineCol, prV, 256)
-        thread(tx + k, ty, prX + k, prY, HUD_FOE, prV, 256)
+        thread(tx + k, ty + 1, projected.x + k, projected.y + 1, outlineCol, projected.distance, 256)
+        thread(tx + k, ty, projected.x + k, projected.y, HUD_FOE, projected.distance, 256)
       }
-      ball(tx, ty, (1.5 + 0.5 * Math.sin(time * 70)) * tm * sc, FIRE[1], prV, 256, true)
-      ball(tx, ty, 0.8 * tm * sc, FIRE[0], prV, 256, false)
+      ball(tx, ty, (1.5 + 0.5 * Math.sin(time * 70)) * tm * sc, FIRE[1], projected.distance, 256, true)
+      ball(tx, ty, 0.8 * tm * sc, FIRE[0], projected.distance, 256, false)
     }
     for (let i = 0; i < SHOT_N; i++) {
       const o = i * SHOT_F
@@ -2393,34 +2315,34 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       // a tracer: a short bright streak along the way it is going
       const tail = Math.min(age, 0.04)
       if (!project(shots[o] - shots[o + 3] * tail, shots[o + 1] - shots[o + 4] * tail, shots[o + 2] - shots[o + 5] * tail)) continue
-      const tx = prX
-      const ty = prY
+      const tx = projected.x
+      const ty = projected.y
       if (!project(shots[o], shots[o + 1], shots[o + 2])) continue
       const k = age > SHOT_LIFE - 0.2 ? Math.round(256 * ((SHOT_LIFE - age) / 0.2)) : 256
       const theirs = shots[o + 7] === ENEMY
       const tracer = theirs ? FOE_TRACER : shots[o + 7] === ALLY ? ALLY_TRACER : FIRE
-      thread(tx, ty, prX, prY, tracer[1], prV, k)
-      if (prM * sc > 1.6 || theirs) thread(tx + 1, ty, prX + 1, prY, tracer[1], prV, k)
-      const hx = Math.round(prX)
-      const hy = Math.round(prY)
-      if (hx >= 0 && hy >= 0 && hx < W && hy < H && zbuf[hy * W + hx] >= prV - 1) fb[hy * W + hx] = tracer[0]
+      thread(tx, ty, projected.x, projected.y, tracer[1], projected.distance, k)
+      if (projected.scale * sc > 1.6 || theirs) thread(tx + 1, ty, projected.x + 1, projected.y, tracer[1], projected.distance, k)
+      const hx = Math.round(projected.x)
+      const hy = Math.round(projected.y)
+      if (hx >= 0 && hy >= 0 && hx < W && hy < H && zbuf[hy * W + hx] >= projected.distance - 1) fb[hy * W + hx] = tracer[0]
     }
     // the spent cases, tumbling: seen end on and side on by turns, catching the light now and then
     for (let i = 0; i < CASE_N; i++) {
       const o = i * CASE_F
       const age = time - cases[o + 6]
       if (age < 0 || age > CASE_LIFE || !project(cases[o], cases[o + 1], cases[o + 2])) continue
-      const u = prM * sc
+      const u = projected.scale * sc
       const turn = ((age * 22 + i * 1.7) | 0) & 3
       const long = Math.max(2, Math.round(u * 1.2))
       const thin = Math.max(1, Math.round(u * 0.55))
       const w = turn & 1 ? thin : long
       const h = turn & 1 ? long : thin
-      const x = Math.round(prX) - (w >> 1)
-      const y = Math.round(prY) - (h >> 1)
+      const x = Math.round(projected.x) - (w >> 1)
+      const y = Math.round(projected.y) - (h >> 1)
       if (age > CASE_LIFE - 0.25 && ((time * 30) | 0) % 2 === 0) continue // (it flickers out of sight)
-      box(x, y + 1, x + w, y + h + 1, outlineCol, prV) // (a dark edge under it, so it shows against anything)
-      box(x, y, x + w, y + h, BRASS[turn === 0 ? 0 : turn === 3 ? 2 : 1], prV)
+      box(x, y + 1, x + w, y + h + 1, outlineCol, projected.distance) // (a dark edge under it, so it shows against anything)
+      box(x, y, x + w, y + h, BRASS[turn === 0 ? 0 : turn === 3 ? 2 : 1], projected.distance)
     }
     // the flash at each gun's muzzle, under the wing (not from the seat: the wings are behind the pilot)
     if (armed() && vK < 0.5) {
@@ -2428,7 +2350,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         const hot = side < 0 ? muzzleL : muzzleR
         if (hot <= 0.3) continue
         gunMount(side)
-        if (project(mount.x, mount.y, mount.z)) ball(prX, prY, (0.8 + hot * 0.9) * prM * sc, FIRE[hot > 0.7 ? 0 : 1], prV - 1, 256, true)
+        if (project(mount.x, mount.y, mount.z)) ball(projected.x, projected.y, (0.8 + hot * 0.9) * projected.scale * sc, FIRE[hot > 0.7 ? 0 : 1], projected.distance - 1, 256, true)
       }
     }
   }
@@ -2454,30 +2376,30 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const sc = jetSize()
     // a parachute that has been cut loose, drifting off
     if (chute.on && chute.free && project(chute.x, chute.y, chute.z)) {
-      const u = Math.max(1, prM * sc * CHUTE)
+      const u = Math.max(1, projected.scale * sc * CHUTE)
       const t = chute.t
       const tilt = Math.sin(t * 1.9) * 0.28 + Math.min(0.5, t * 0.22)
       const k = t < 2.6 ? 256 : Math.round(256 * clamp(1 - (t - 2.6) / 2.4, 0, 1))
       const open = 1 - 0.42 * Math.min(1, t / 2.6)
       // its lines trail beneath it, swinging
       const sway = tilt + Math.sin(t * 2.6) * 0.45
-      const ex = prX + Math.sin(sway) * 10 * u
-      const ey = prY + Math.cos(sway) * 10 * u
+      const ex = projected.x + Math.sin(sway) * 10 * u
+      const ey = projected.y + Math.cos(sway) * 10 * u
       const rw = 12.5 * (0.2 + 0.8 * (1 - (1 - open) * (1 - open))) * u
       for (let i = 0; i < 5; i++) {
         const lx = rw * Math.sin((i / 4 - 0.5) * Math.PI * 0.92)
-        thread(prX + Math.cos(tilt) * lx, prY + Math.sin(tilt) * lx, ex, ey, SILK[1], prV, k >> 1)
+        thread(projected.x + Math.cos(tilt) * lx, projected.y + Math.sin(tilt) * lx, ex, ey, SILK[1], projected.distance, k >> 1)
       }
-      canopy(prX, prY, u, open, tilt, k, prV)
+      canopy(projected.x, projected.y, u, open, tilt, k, projected.distance)
     }
     if (ej === EJ_FLY) return // he is in the jet, under its glass
     if (vK > 0.2) return // the camera is still at his own eyes (the cockpit view): he is not in front of it
     if (!project(pilot.x, pilot.y, pilot.z)) return
     // (he is the same size against the jet all the way through: it is the camera that comes closer)
     const g = sc * PILOT_SIZE
-    const px = prX
-    const py = prY
-    const V = prV - 2
+    const px = projected.x
+    const py = projected.y
+    const V = projected.distance - 2
     if (ej === EJ_ROCKET) {
       const gs = stand(g, ejHead, 0.1, 0)
       // the seat's rocket, burning under it for a moment
@@ -2495,16 +2417,16 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       painter.begin(px, py, pilotSeated.reach * gs)
       painter.add(seatModel, pose, px, py, 0, lightIn)
       painter.add(pilotSeated, pose, px, py, 0, lightIn)
-      painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / prM)
+      painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / projected.scale)
       return
     }
     if (ej === EJ_CHUTE) {
-      const u = Math.max(1, prM * sc * CHUTE)
+      const u = Math.max(1, projected.scale * sc * CHUTE)
       const sw = pilot.swing
       const body = px - Math.sin(sw) * 2.4 * u // he swings one way, the canopy leans the other
       const tilt = sw * 0.3
       const fill = chute.open
-      const up = (PILOT_RISER[2] - PILOT_PIVOT[2]) * prM * g
+      const up = (PILOT_RISER[2] - PILOT_PIVOT[2]) * projected.scale * g
       const cx = px + Math.sin(sw) * 1.6 * u
       const cy = py - up - LINES * (0.55 + 0.45 * fill) * u
       // he hangs in line with the canopy
@@ -2523,7 +2445,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       canopy(cx, cy, u, fill, tilt, 256, V)
       painter.begin(body, py, pilotHanging.reach * gs)
       painter.add(pilotHanging, pose, body, py, 0, lightIn)
-      painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / prM)
+      painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / projected.scale)
       return
     }
     // (seen from in front, where the glass is behind him, he is simply gone once it is nearly shut)
@@ -2540,9 +2462,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     aboardDone = true
     const sc = jetSize()
     const g = sc * PILOT_SIZE
-    const px = prX
-    const py = prY
-    const V = prV - 2
+    const px = projected.x
+    const py = projected.y
+    const V = projected.distance - 2
     seatOf(jets[0])
     const over = Math.hypot(pilot.x - seat.x, pilot.y - seat.y) < 5 * sc
     const high = (pilot.z - seat.z) / g // how far he has still to fall, in his own voxels
@@ -2554,7 +2476,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const model = ej === EJ_SEAL || high < 7 ? pilotSeated : pilotHanging
     painter.begin(px, py, model.reach * gs)
     painter.add(model, pose, px, py, 0, lightIn, floor)
-    painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / prM, mask)
+    painter.end(fb, zbuf, W, H, V, inkPals, outlineCol, (1.6 * gs) / projected.scale, mask)
   }
 
   // ── simulation
@@ -2640,7 +2562,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     else {
       const chase = vC + vK > 0.5
       const visible = !chase && project(lead.x, lead.y, lead.z)
-      const view = { chase, visible, width: W, height: H, steerY: vSteerY, jetX: prX, jetY: prY, cos: vCos, sin: vSin }
+      const view = { chase, visible, width: W, height: H, steerY: vSteerY, jetX: projected.x, jetY: projected.y, cos: vCos, sin: vSin }
       const movement = flyPlayer(lead, flight, input, view, {
         p, dt, time, introDone, drill, boost, pushing, focused, maxRate, speed, clearance, altLo, altHi,
         crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, did,
@@ -2713,27 +2635,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
           }
         }
       }
-      // wingtip trails
-      const ddx = j.x - j.lastTrailX
-      const ddy = j.y - j.lastTrailY
-      if (ddx * ddx + ddy * ddy > 6.25) {
-        j.lastTrailX = j.x
-        j.lastTrailY = j.y
-        const ax = axes(j)
-        for (let w = 0; w < 2; w++) {
-          const sc = jetSize()
-          const a = (w === 0 ? -WINGTIP_A : WINGTIP_A) * sc
-          const b = (PIV_K - WINGTIP_K) * sc
-          const hy = (WINGTIP_Y - PIV_Y) * sc
-          const o = j.trailHead * 4
-          j.trail[w][o] = j.x + a * ax.rx + b * ax.fx + hy * ax.ux
-          j.trail[w][o + 1] = j.y + a * ax.ry + b * ax.fy + hy * ax.uy
-          j.trail[w][o + 2] = j.z + a * ax.rz + b * ax.fz + hy * ax.uz
-          j.trail[w][o + 3] = time
-        }
-        j.trailHead = (j.trailHead + 1) % TRAIL_N
-        if (j.trailLen < TRAIL_N) j.trailLen++
-      }
+      traceWingtips(j, time, jetSize())
     }
 
     // a little dark smoke off the end of each flame, left hanging in the air behind the jet
@@ -2741,30 +2643,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const every = 0.034 - 0.012 * boost
     if (smokeClock >= every && burn > 0.6 && p.afterburner > 0.05 && spreadNow < 2) {
       smokeClock = 0
-      const len = flameLength()
-      const sc = jetSize()
-      for (let i = 0; i < jets.length; i++) {
-        const j = jets[i]
-        if (j.away) continue
-        const ax = axes(j)
-        const side = (smokeHead + i) & 1 ? 1 : -1
-        const t = len * 0.78
-        const a = (side * ENGINE_A + flameBend() * ((t * t) / Math.max(1, len))) * sc
-        const b = (PIV_K - NOZZLE_K - t) * sc
-        const hy = (ENGINE_Y - PIV_Y) * sc
-        const o = smokeHead * SMOKE_F
-        smoke[o] = j.x + a * ax.rx + b * ax.fx + hy * ax.ux
-        smoke[o + 1] = j.y + a * ax.ry + b * ax.fy + hy * ax.uy
-        smoke[o + 2] = j.z + a * ax.rz + b * ax.fz + hy * ax.uz
-        smoke[o + 3] = time
-        smoke[o + 4] = (1.3 + (hash8(smokeHead * 31 + 7) / 255) * 1.2) * sc
-        smoke[o + 5] = -lead.vx * 0.3 + (hash8(smokeHead * 17 + 3) - 128) * 0.05
-        smoke[o + 6] = -lead.vy * 0.3 + (hash8(smokeHead * 13 + 5) - 128) * 0.05
-        smoke[o + 7] = (0.46 + 0.36 * boost) * clamp(p.afterburner * 1.4, 0, 1)
-        smoke[o + 8] = 0.75 + 0.5 * boost + (hash8(smokeHead * 5) / 255) * 0.3
-        smoke[o + 9] = 0
-        smokeHead = (smokeHead + 1) % SMOKE_N
-      }
+      smokeHead = exhaustSmoke(jets, smoke, smokeHead, {
+        length: flameLength(), bend: flameBend(), boost, afterburner: p.afterburner, time, sc: jetSize(),
+      })
     }
 
     // the view weights glide to their goals (three soft stages each)
@@ -2833,562 +2714,19 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // Raising q brings the camera in behind the jet: far things shrink and a horizon appears.
   // Switching views only slides q, the slope, the scale and the heading, so there is no cut.
 
-  const offX = new Float32Array(512)
-  const offY = new Float32Array(512)
-  const sliceOrder = new Int32Array(JET_H)
-  const sliceKey = new Float64Array(JET_H)
-  let prX = 0
-  let prY = 0
-  let prM = 0
-  let prV = 0
-
-  /** world point → screen (prX, prY) and its scale (prM); false when it is behind the camera */
+  // The renderer reuses this result in the inner loops. screenPoint returns a snapshot for the HUD.
+  const projected = { x: 0, y: 0, scale: 0, distance: 0 }
   function project(x, y, z) {
     const dx = x - cam.x
     const dy = y - cam.y
     const depth = -(dx * vSin + dy * vCos)
     const den = 1 + vQ * depth
     if (den < 0.12) return false
-    prV = depth
-    prM = vS / den
-    prX = vCx + prM * (dx * vCos - dy * vSin)
-    prY = vCy - prM * (z - cam.alt + vTan * depth)
-    return true
-  }
-
-  function drawTrails() {
-    if (!p.trails) return
-    const LIFE = 2.6
-    const _fb = fb
-    const _zb = zbuf
-    for (const j of wreck ? [...jets, wreck] : jets) {
-      if (j === jets[0] && jetFade < 0.5) continue
-      const g = j.g
-      for (let w = 0; w < 2; w++) {
-        const tr = j.trail[w]
-        let prevX = 0
-        let prevY = 0
-        let has = false
-        for (let n = 0; n < j.trailLen; n++) {
-          const o = ((j.trailHead - 1 - n + TRAIL_N * 2) % TRAIL_N) * 4
-          const age = (time - tr[o + 3]) / (LIFE * (0.3 + 0.7 * g))
-          if (age >= 1) break
-          if (!project(tr[o], tr[o + 1], tr[o + 2])) { has = false; continue }
-          const sxp = prX
-          const syp = prY
-          if (has) {
-            // short line from the previous point, thicker when it is close to the camera
-            const span = Math.max(Math.abs(sxp - prevX), Math.abs(syp - prevY))
-            if (span < 600) {
-              const steps = Math.max(1, Math.ceil(span))
-              const alpha = age < 0.5 ? 1 : (1 - age) * 2
-              const col = age < 0.25 ? trailPal[0] : age < 0.6 ? trailPal[1] : trailPal[2]
-              const thick = prM > 2.4 ? 2 : 1
-              for (let k = 0; k < steps; k++) {
-                const x0 = Math.round(prevX + ((sxp - prevX) * k) / steps)
-                const y0 = Math.round(prevY + ((syp - prevY) * k) / steps)
-                for (let yy = y0; yy < y0 + thick; yy++) {
-                  for (let xx = x0; xx < x0 + thick; xx++) {
-                    if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue
-                    if (_zb[yy * W + xx] < prV - 1) continue // behind a hill or a cloud
-                    if (alpha * 16 > BAYER[((yy & 3) << 2) | (xx & 3)]) _fb[yy * W + xx] = col
-                  }
-                }
-              }
-            }
-          }
-          prevX = sxp
-          prevY = syp
-          has = true
-        }
-      }
-    }
-  }
-
-  // dark exhaust smoke: soft round puffs that swell, pale and thin out as they hang in the air
-  /** the foam of a wake, lying on the water: a V that opens and fades behind the jet that made it */
-  function drawWake() {
-    const sc = jetSize()
-    // (seen from behind, what lies flat on the sea is squashed; from overhead it is not)
-    const flat = vQ > 1e-6 ? clamp(vTan / Math.sqrt(1 + vTan * vTan), 0.22, 1) : 1
-    for (let i = 0; i < WAKE_N; i++) {
-      const o = i * WAKE_F
-      const age = time - wake[o + 2]
-      if (age < 0 || age >= WAKE_LIFE) continue
-      const u = age / WAKE_LIFE
-      const s = wake[o + 3]
-      const wide = (3 + 27 * Math.pow(u, 0.7)) * sc * (0.7 + 0.3 * s)
-      for (let side = -1; side <= 1; side++) {
-        if (side === 0 && u > 0.45) continue // (the churned strip down its middle settles first)
-        const x = wake[o] + wake[o + 4] * wide * side
-        const y = wake[o + 1] + wake[o + 5] * wide * side
-        const at = (((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)
-        if (matMap[at] >= 4 || !project(x, y, heightMap[at] + 0.6)) continue
-        const rx = Math.max(1, (side === 0 ? 2.6 - 2 * u : 1.7 + 3.4 * u) * sc * prM * (0.7 + 0.5 * s))
-        const ry = Math.max(0.7, rx * flat)
-        const k = Math.min(1, s * 1.25) * (side === 0 ? 0.75 * (1 - u / 0.45) : Math.pow(1 - u, 1.3)) * (u < 0.03 ? u / 0.03 : 1)
-        const strength = Math.round(235 * k)
-        if (strength < 8) continue
-        const x0 = Math.max(0, Math.floor(prX - rx))
-        const x1 = Math.min(W - 1, Math.ceil(prX + rx))
-        const y0 = Math.max(0, Math.floor(prY - ry))
-        const y1 = Math.min(H - 1, Math.ceil(prY + ry))
-        for (let yy = y0; yy <= y1; yy++) {
-          for (let xx = x0; xx <= x1; xx++) {
-            const d2 = ((xx - prX) / rx) ** 2 + ((yy - prY) / ry) ** 2
-            if (d2 > 1) continue
-            const to = yy * W + xx
-            if (zbuf[to] < prV - 2) continue
-            // broken up at its edge, and more and more as it fades: foam, not paint
-            if (BAYER[((yy & 3) << 2) | (xx & 3)] < d2 * 7 + u * 12 - 5) continue
-            fb[to] = blend(fb[to], sunlight.foamCol, strength)
-          }
-        }
-      }
-    }
-  }
-  function drawSmoke() {
-    const _fb = fb
-    const _zb = zbuf
-    const night = p.timeOfDay === 'night' ? 0.55 : 1
-    for (let i = 0; i < SMOKE_N; i++) {
-      const o = i * SMOKE_F
-      const life = smoke[o + 8]
-      const kind = smoke[o + 9] // 0 exhaust, 1 white (a rocket's trail, steam), 2 the black smoke of a wreck
-      if (life <= 0) continue
-      const age = time - smoke[o + 3]
-      if (age < 0 || age >= life) continue
-      const u = age / life
-      // the exhaust shoves it backwards at first; then it just hangs and rises a little
-      const push = (1 - Math.exp(-age * 5)) / 5
-      if (!project(smoke[o] + smoke[o + 5] * push, smoke[o + 1] + smoke[o + 6] * push, smoke[o + 2] + age * (kind === 2 ? 15 : kind === 1 ? 5 : 2.5))) continue
-      const rad = Math.max(0.8, smoke[o + 4] * (1 + 2.4 * u) * prM)
-      if (rad > 60) continue
-      const alpha = smoke[o + 7] * (1 - u) * (1 - u) * (u < 0.08 ? u / 0.08 : 1) * night
-      const shade = kind === 1 ? 238 - 44 * u : kind === 2 ? 16 + 58 * u : 26 + 70 * u
-      const cr = shade
-      const cg = shade + 1
-      const cb = shade + 7
-      const x0 = Math.max(0, Math.floor(prX - rad))
-      const x1 = Math.min(W - 1, Math.ceil(prX + rad))
-      const y0 = Math.max(0, Math.floor(prY - rad))
-      const y1 = Math.min(H - 1, Math.ceil(prY + rad))
-      const inv = 1 / (rad * rad)
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const d2 = ((x - prX) * (x - prX) + (y - prY) * (y - prY)) * inv
-          if (d2 > 1) continue
-          const at = y * W + x
-          if (_zb[at] < prV - 1) continue
-          const k = (alpha * (1 - d2 * 0.7) * 256) | 0
-          const bg = _fb[at]
-          const r = ((bg & 255) * (256 - k) + cr * k) >> 8
-          const g = (((bg >> 8) & 255) * (256 - k) + cg * k) >> 8
-          const b = (((bg >> 16) & 255) * (256 - k) + cb * k) >> 8
-          _fb[at] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
-        }
-      }
-    }
-  }
-
-  const planePainter = createVoxelPainter()
-  function drawAirframe({ j, type, turrets, state }, palette, opacity) {
-    if (opacity < 0.004 || j.away) return
-    if (!project(j.x, j.y, j.z)) return
-    const cx = prX,
-      cy = prY,
-      distance = prV
-    const scale = jetSize()
-    const reach = (byType[type].reach + 16) * prM * scale
-    if (cx < colLo - reach || cx > colHi + reach || cy < rowLo - reach || cy > rowHi + reach) return
-    const ax = axes(j)
-    const stretch = Math.min(7, spreadNow)
-    const slope = vTan + (vQ * (cy - vCy)) / vS
-    const skew = (vQ * (cx - vCx)) / vS
-    const depth = Math.hypot(1, slope, skew)
-    const transform = (i, x, y, z, spacing) => {
-      const d = -(x * vSin + y * vCos)
-      const across = x * vCos - y * vSin
-      pose[i] = prM * scale * spacing * (across - skew * d)
-      pose[i + 1] = -prM * scale * spacing * (z + slope * d)
-      pose[i + 2] = (spacing * (d + skew * across - slope * z)) / depth
-      lightIn[i / 3] = -x * sunlight.sunX - y * sunlight.sunY + z * 1.1
-    }
-    transform(0, ax.rx, ax.ry, ax.rz, 1)
-    transform(3, ax.fx, ax.fy, ax.fz, 1)
-    transform(6, ax.ux, ax.uy, ax.uz, stretch)
-    const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
-    composeAircraft(planePainter, type, pose, lightIn, cx, cy, time, turrets, flame)
-    planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity)
-  }
-
-  function drawJet(j, index) {
-    if (j.type && j.type !== 'fighter') {
-      drawAirframe({ j, type: j.type, turrets: j.turrets, state: j === wreck ? 1 : 0 }, inkPals, jetFade)
-      return
-    }
-    if (j.away) return
-    const lidUp = !j.glass || j.lid > 0 // the canopy is off or open: its glass is not in its usual place
-    const c = vCos
-    const s = vSin
-    const q = vQ
-    const S = vS
-    const tn = vTan
-    const ax = axes(j)
-    const sc = jetSize()
-    // the jet's own axes in view space, per voxel: across the screen (U), into it (V), up (W)
-    const rU = (ax.rx * c - ax.ry * s) * sc
-    const rV = -(ax.rx * s + ax.ry * c) * sc
-    const rW = ax.rz * sc
-    const fU = (ax.fx * c - ax.fy * s) * sc
-    const fV = -(ax.fx * s + ax.fy * c) * sc
-    const fW = ax.fz * sc
-    const uU = (ax.ux * c - ax.uy * s) * sc
-    const uV = -(ax.ux * s + ax.uy * c) * sc
-    const uW = ax.uz * sc
-    const dx = j.x - cam.x
-    const dy = j.y - cam.y
-    const cU = dx * c - dy * s
-    const cV = -(dx * s + dy * c)
-    const cW = j.z - cam.alt
-    // going into the cockpit, the camera moves into the leader, which fades away
-    const fade = index <= 0 ? jetFade : 1
-    if (fade < 0.004) return
-    const fading = fade < 1
-    const _bg = backdrop
-    const den0 = 1 + q * cV
-    if (den0 < 0.2) return
-    const m0 = S / den0
-    const cx = vCx + m0 * cU
-    const cy = vCy - m0 * (cW + tn * cV)
-    const far = JET_L * sc * m0 + 40
-    if (cx < -far || cy < -far - H || cx > W + far || cy > H + far) return
-    // screen steps for one voxel along the wing and along the fuselage, at the jet's centre
-    const prx = m0 * rU
-    const pry = -m0 * (rW + tn * rV)
-    const pfx = m0 * fU
-    const pfy = -m0 * (fW + tn * fV)
-    const _fb = fb
-    const _mk = jetMask
-    const _zb = zbuf
-    // light: which way each half of the jet faces the sun
-    const lx = -sunlight.sunX
-    const ly = -sunlight.sunY
-    const lz = 1.1
-    const ll = Math.sqrt(lx * lx + ly * ly + lz * lz)
-    const night = p.timeOfDay === 'night'
-    const litAt = night ? 0.74 : 0.9
-    const dimAt = night ? 0.4 : 0.66
-    const lit = (side) => {
-      const nx = ax.ux + side * 0.4 * ax.rx
-      const ny = ax.uy + side * 0.4 * ax.ry
-      const nz2 = ax.uz + side * 0.4 * ax.rz
-      const b = (nx * lx + ny * ly + nz2 * lz) / (ll * Math.sqrt(nx * nx + ny * ny + nz2 * nz2))
-      if (j.foe) return b > litAt ? foePalLit : b < dimAt ? foePalDim : foePal
-      return b > litAt ? jetPalLit : b < dimAt ? jetPalDim : jetPal
-    }
-    const palL = lit(-1)
-    const palR = lit(1)
-    let x0 = W
-    let y0 = H
-    let x1 = -1
-    let y1 = -1
-    // several samples per voxel, more the larger it is drawn, so a turned slice has no pin-holes
-    const big = (sc * S) / Math.max(0.2, den0 - q * JET_L * 0.6 * sc)
-    const ns = clamp(Math.ceil(big * 2 - 0.24), 2, 8)
-    // … and each voxel is as thick as it is wide: where the slices would come apart on screen (the
-    // jet seen from its side, climbing or diving steeply), the gap between one and the next is filled
-    const pux = m0 * uU
-    const puy = -m0 * (uW + tn * uV)
-    const nu = clamp(Math.ceil(Math.hypot(pux, puy) * 1.15), 1, 8)
-    let nOff = 0
-    for (let i = 0; i < ns; i++) {
-      for (let k = 0; k < ns; k++) {
-        const oi = (i + 0.5) / ns - 0.5
-        const ok = (k + 0.5) / ns - 0.5
-        for (let e = 0; e < nu; e++) {
-          const ou = (e + 0.5) / nu - 0.5
-          offX[nOff] = oi * prx + ok * pfx + ou * pux
-          offY[nOff] = oi * pry + ok * pfy + ou * puy
-          nOff++
-        }
-      }
-    }
-    // slices are drawn from the one farthest from eye level to the nearest, so nearer ones cover
-    let eye
-    if (q < 1e-6) eye = tn * uW - uV >= 0 ? 1e9 : -1e9
-    else eye = (-cU * uU + (-1 / q - cV) * uV + (tn / q - cW) * uW) / (sc * sc)
-    for (let y = 0; y < JET_H; y++) {
-      sliceOrder[y] = y
-      sliceKey[y] = Math.abs((y - PIV_Y) * spreadNow - eye)
-    }
-    for (let i = 1; i < JET_H; i++) {
-      const y = sliceOrder[i]
-      const key = sliceKey[y]
-      let k = i - 1
-      while (k >= 0 && sliceKey[sliceOrder[k]] < key) { sliceOrder[k + 1] = sliceOrder[k]; k-- }
-      sliceOrder[k + 1] = y
-    }
-    const it = j.foe ? 99 : introT - index * 0.25
-    const flameOn = burn > 0.02 && p.afterburner > 0.01 && spreadNow < 2.6
-    const flick = 0.82 + 0.18 * Math.sin(time * 47 + index * 2) * Math.sin(time * 31)
-    const flameLen = (flameLength() * flick) / (j.foe ? 1 + 1.6 * boost : 1) // (the player's thrusters are his own)
-    const flameWide = 1.15 * (1 + 0.22 * boost)
-    const behind = vC + vK > 0.5 // seen from behind, the flames sit in front of the whole tail
-    const bend = flameBend()
-    const arch = flight.climbTilt * 0.35
-    const smooth = p.flameStyle === 'realistic' && !j.foe // (the smooth flames are kept for the player's own flight)
-    const dropOf = (y) => {
-      // the intro: slices fall in from the top one after another and land on the stack
-      if (it >= 2) return 0
-      const tt = (it - (y - firstSlice) * 0.07) / 0.36
-      if (tt <= 0) return NaN
-      return tt < 1 ? -(1 - tt * tt) * ((H >> 1) + 44) : 0
-    }
-    // afterburner, sliced the same way so it stacks with the jet
-    const flames = (y, bU, bV, bW, drop) => {
-      const dyv = (y + 0.5 - ENGINE_Y) / (ENGINE_R * 1.25)
-      if (dyv <= -1 || dyv >= 1 || flameLen <= 0.5) return
-      const prof = Math.sqrt(1 - dyv * dyv)
-      for (let e = -1; e <= 1; e += 2) {
-        for (let t = 0; t < flameLen; t += 0.5) {
-          const u = t / flameLen
-          const rad = ENGINE_R * flameWide * Math.pow(1 - u, 0.75) * prof * (0.9 + 0.2 * Math.sin(t * 1.9 - time * 40 + e))
-          if (rad < 0.2) continue
-          const b = PIV_K - NOZZLE_K - t
-          // the plume trails round the inside of a turn, and along the arc of a climb or dive
-          const curl = (t * t) / flameLen
-          const swing = bend * curl
-          const lift = arch * curl
-          for (let a = -rad; a <= rad; a += 0.5) {
-            const aa = e * ENGINE_A + a + swing
-            const V = bV + aa * rV + b * fV + lift * uV
-            const den = 1 + q * V
-            if (den < 0.2) continue
-            const m = S / den
-            const heat = u * 0.9 + (Math.abs(a) / (rad + 0.01)) * 0.55 + Math.abs(dyv) * 0.3 - 0.16 * boost
-            const col = flamePal[heat < 0.28 ? 0 : heat < 0.5 ? 1 : heat < 0.75 ? 2 : heat < 1.0 ? 3 : heat < 1.25 ? 4 : 5]
-            const fx = Math.round(vCx + m * (bU + aa * rU + b * fU + lift * uU))
-            const fy = Math.round(vCy - m * (bW + aa * rW + b * fW + lift * uW + tn * V) + drop)
-            const size = Math.max(1, Math.ceil(m * sc * 0.55))
-            const deep = Math.max(size, Math.ceil(Math.abs(puy) * (m / m0) * 1.1)) // (as tall as the gap to the next slice of it)
-            for (let yy = fy - ((deep - size) >> 1); yy < fy + size + ((deep - size + 1) >> 1); yy++) {
-              for (let xx = fx; xx < fx + size; xx++) {
-                if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue
-                const at = yy * W + xx
-                if (_zb[at] < V - 1) continue
-                if (fading && _mk[at] === 0) _bg[at] = _fb[at]
-                _fb[at] = col
-                _mk[at] = 2 // flame: never outlined
-              }
-            }
-            if (fx < x0) x0 = fx
-            if (fx + size > x1) x1 = fx + size
-            if (fy < y0) y0 = fy
-            if (fy + size > y1) y1 = fy + size
-          }
-        }
-      }
-    }
-    // a smooth flame is only measured here: where its nozzle, a point straight behind it and its
-    // tip (which swings out in a turn) fall in the frame, and how much of it the world hides
-    const smoothFlames = () => {
-      // (the fire flickers by itself, so its length is held much steadier than the pixel flames')
-      const L = flameLength() * (0.94 + 0.3 * (flick - 0.82)) * FLAME_GROW
-      const wide = ENGINE_R * (1 + 0.12 * boost) * 1.5
-      const show = fade * (1 - cockpitIn())
-      if (L <= 0.6 || show < 0.01) return
-      const hgt = (ENGINE_Y - 0.5 - PIV_Y) * spreadNow
-      const bU = cU + hgt * uU
-      const bV = cV + hgt * uV
-      const bW = cW + hgt * uW
-      for (let e = -1; e <= 1; e += 2) {
-        if (flameOut.count >= FLAME_MAX) return
-        const o = flameOut.count * FLAME_F
-        let inView = true
-        let mA = 0
-        let mC = 0
-        for (let n = 0; n < 3; n++) {
-          const curl = n === 2 ? L : 0
-          const aa = e * ENGINE_A + bend * curl
-          const b = PIV_K - NOZZLE_K - n * 0.5 * L
-          const lift = arch * curl
-          const V = bV + aa * rV + b * fV + lift * uV
-          const den = 1 + q * V
-          if (den < 0.2) { inView = false; break }
-          const m = S / den
-          flameData[o + n * 2] = vCx + m * (bU + aa * rU + b * fU + lift * uU)
-          flameData[o + n * 2 + 1] = vCy - m * (bW + aa * rW + b * fW + lift * uW + tn * V)
-          flameV[n] = V
-          if (n === 0) mA = m
-          else if (n === 2) mC = m
-        }
-        if (!inView) continue
-        const rad = wide * sc * mA
-        const slot = ((index < 0 ? 2 : index) * 2 + (e > 0 ? 1 : 0)) % FLAME_MAX
-        for (let n = 0; n < 3; n++) {
-          const mid = n === 1
-          const px = mid ? 0.25 * flameData[o] + 0.5 * flameData[o + 2] + 0.25 * flameData[o + 4] : flameData[o + n * 2]
-          const py = mid ? 0.25 * flameData[o + 1] + 0.5 * flameData[o + 3] + 0.25 * flameData[o + 5] : flameData[o + n * 2 + 1]
-          const V = mid ? 0.25 * flameV[0] + 0.5 * flameV[1] + 0.25 * flameV[2] : flameV[n]
-          let open = 0
-          for (let k = 0; k < 5; k++) {
-            const xx = Math.round(px + (k === 1 ? -rad : k === 2 ? rad : 0))
-            const yy = Math.round(py + (k === 3 ? -rad : k === 4 ? rad : 0))
-            if (xx < 0 || yy < 0 || xx >= W || yy >= H || _zb[yy * W + xx] >= V - 1) open++
-          }
-          // eased, so a flame slips behind a cloud rather than blinking out
-          const at = slot * 3 + n
-          flameSeen[at] += (open / 5 - flameSeen[at]) * 0.3
-          flameData[o + 10 + n] = flameSeen[at]
-        }
-        flameData[o + 6] = rad
-        flameData[o + 7] = mC / mA
-        flameData[o + 8] = boost
-        flameData[o + 9] = show
-        flameData[o + 13] = slot
-        flameData[o + 14] = clamp(p.afterburner, 0, 1)
-        flameData[o + 15] = L / wide
-        flameOut.count++
-      }
-    }
-    for (let n = 0; n < JET_H; n++) {
-      const y = sliceOrder[n]
-      const cnt = sliceC[y].length
-      if (cnt === 0) continue
-      const drop = dropOf(y)
-      if (drop !== drop) continue
-      const hgt = (y - PIV_Y) * spreadNow
-      const bU = cU + hgt * uU
-      const bV = cV + hgt * uV
-      const bW = cW + hgt * uW
-      const A = sliceA[y]
-      const B = sliceB[y]
-      const C = sliceC[y]
-      for (let v = 0; v < cnt; v++) {
-        const a = A[v]
-        const b = B[v]
-        if (lidUp && (C[v] - 1) >> 4 === 2) continue
-        const V = bV + a * rV + b * fV
-        const den = 1 + q * V
-        if (den < 0.2) continue
-        const m = S / den
-        const col = a < 0 ? palL[C[v]] : palR[C[v]]
-        const px = vCx + m * (bU + a * rU + b * fU)
-        const py = vCy - m * (bW + a * rW + b * fW + tn * V) + drop
-        const k = m / m0
-        let x = 0
-        let yy = 0
-        for (let o = 0; o < nOff; o++) {
-          x = Math.round(px + offX[o] * k)
-          yy = Math.round(py + offY[o] * k)
-          if (x < 0 || yy < 0 || x >= W || yy >= H) continue
-          const at = yy * W + x
-          if (_zb[at] < V - 1) continue // a hill or a cloud is in front
-          if (fading && _mk[at] === 0) _bg[at] = _fb[at]
-          _fb[at] = col
-          _mk[at] = 1
-        }
-        if (x < x0) x0 = x
-        if (x > x1) x1 = x
-        if (yy < y0) y0 = yy
-        if (yy > y1) y1 = yy
-      }
-      if (flameOn && !smooth && !behind) flames(y, bU, bV, bW, drop)
-    }
-    if (flameOn && smooth) smoothFlames()
-    if (flameOn && !smooth && behind) {
-      for (let y = 0; y < JET_H; y++) {
-        const drop = dropOf(y)
-        if (drop !== drop) continue
-        const hgt = (y - PIV_Y) * spreadNow
-        flames(y, cU + hgt * uU, cV + hgt * uV, cW + hgt * uW, drop)
-      }
-    }
-    // the canopy standing open: its glass, swung up about its back edge
-    if (j.glass && j.lid > 0) {
-      const th = j.lid * 1.15
-      const ct = Math.cos(th)
-      const st = Math.sin(th)
-      // the pilot, if he is in this jet (or falling into it) and its raised canopy is nearer the
-      // camera than he is: he goes in first, and the glass over him
-      const half = (lidB1 - lidB0) / 2
-      const glaze = Math.round(150 + 106 * (1 - j.lid) * (1 - j.lid)) // (clear while it is up; as it shuts, the sky on it hides him)
-      const lidV = cV + (lidY0 - PIV_Y + half * st) * uV + (lidB0 + half * ct) * fV
-      const seatV = cV + (SEAT_H + 0.5) * uV + SEAT_B * fV
-      if (j === jets[0] && !fading && (ej === EJ_DROP || ej === EJ_SEAL) && vK <= 0.2 && lidV < seatV) {
-        pilotAboard(_mk)
-        if (painter.right >= painter.left) {
-          x0 = Math.min(x0, Math.max(0, painter.left))
-          y0 = Math.min(y0, Math.max(0, painter.top))
-          x1 = Math.max(x1, Math.min(W - 1, painter.right))
-          y1 = Math.max(y1, Math.min(H - 1, painter.bottom))
-        }
-      }
-      for (let y = lidY0; y < JET_H; y++) {
-        const A = sliceA[y]
-        const B = sliceB[y]
-        const C = sliceC[y]
-        for (let v = 0; v < C.length; v++) {
-          if ((C[v] - 1) >> 4 !== 2) continue
-          const db = B[v] - lidB0
-          const dh = y - lidY0
-          const a = A[v]
-          const b = lidB0 + db * ct - dh * st
-          const hgt = (lidY0 - PIV_Y + db * st + dh * ct) * spreadNow
-          const V = cV + hgt * uV + a * rV + b * fV
-          const den = 1 + q * V
-          if (den < 0.2) continue
-          const m = S / den
-          const col = a < 0 ? palL[C[v]] : palR[C[v]]
-          const frame = ((C[v] - 1) & 15) <= 1
-          const px = vCx + m * (cU + hgt * uU + a * rU + b * fU)
-          const py = vCy - m * (cW + hgt * uW + a * rW + b * fW + tn * V)
-          const k = m / m0
-          let x = 0
-          let yy = 0
-          for (let o = 0; o < nOff; o++) {
-            x = Math.round(px + offX[o] * k)
-            yy = Math.round(py + offY[o] * k)
-            if (x < 0 || yy < 0 || x >= W || yy >= H) continue
-            const at = yy * W + x
-            if (_zb[at] < V - 1) continue
-            if (fading && _mk[at] === 0) _bg[at] = _fb[at]
-            // its frame is solid; the glass itself is seen through (once: a pixel is glazed one pane deep)
-            if (frame) { _fb[at] = col; _mk[at] = 1 } else if (_mk[at] !== 5) { _fb[at] = blend(_fb[at], col, glaze); _mk[at] = 5 }
-          }
-          if (x < x0) x0 = x
-          if (x > x1) x1 = x
-          if (yy < y0) y0 = yy
-          if (yy > y1) y1 = yy
-        }
-      }
-    }
-    // a dark 1 px outline around the whole stack, so it reads over any ground
-    x0 = Math.max(1, x0 - 4)
-    y0 = Math.max(1, y0 - 4)
-    x1 = Math.min(W - 2, x1 + 4)
-    y1 = Math.min(H - 2, y1 + 4)
-    for (let yy = y0; yy <= y1; yy++) {
-      let o = yy * W + x0
-      for (let x = x0; x <= x1; x++, o++) {
-        if (fading) {
-          // let what was behind show through
-          if (_mk[o] !== 0) {
-            const bg = _bg[o]
-            const fg = _fb[o]
-            const k = (fade * 256) | 0
-            const r = ((bg & 255) * (256 - k) + (fg & 255) * k) >> 8
-            const g = (((bg >> 8) & 255) * (256 - k) + ((fg >> 8) & 255) * k) >> 8
-            const b = (((bg >> 16) & 255) * (256 - k) + ((fg >> 16) & 255) * k) >> 8
-            _fb[o] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
-          }
-        } else if (_mk[o] === 0 && ((_mk[o - 1] | _mk[o + 1] | _mk[o - W] | _mk[o + W]) & 1) === 1 && _zb[o] >= cV - 2) {
-          _fb[o] = outlineCol
-        }
-      }
-    }
-    for (let yy = y0 - 1; yy <= y1 + 1; yy++) _mk.fill(0, yy * W + x0 - 1, yy * W + x1 + 2)
+    projected.distance = depth
+    projected.scale = vS / den
+    projected.x = vCx + projected.scale * (dx * vCos - dy * vSin)
+    projected.y = vCy - projected.scale * (z - cam.alt + vTan * depth)
+    return projected
   }
 
   // ── the cockpit view
@@ -3491,7 +2829,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       sunPower: tod === 'sunset' ? 1.1 : tod === 'night' ? 0.45 : 1,
       land: radarLand,
       blips, friendlyBlips,
-      jet: jetTop,
+      jet: aircraftPlan(stats.type), propellers: stats.type === 'bomber',
     })
   }
 
@@ -3505,7 +2843,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   })
 
   function screenPoint({ x, y, z }) {
-    return project(x, y, z) ? { x: prX, y: prY, scale: prM } : null
+    return project(x, y, z) ? { ...projected } : null
   }
 
   function render() {
@@ -3553,29 +2891,21 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       rowHi = H
     }
     const frame = {
-      W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint,
-      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw,
+      W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop,
     }
     terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
     terrain.drawSky(frame, p)
-    drawTrails()
-    drawWake()
-    drawSmoke()
+    if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
+    drawWake(frame, { wake, time, sunlight, heightMap, matMap, sc: jetSize() })
+    drawSmoke(frame, { smoke, time, timeOfDay: p.timeOfDay })
     // far jets first
     drawWreckage()
-    if (wreck) drawJet(wreck, -1)
-    const order = jets.map((j, i) => ({ j, i, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos }))
-    for (const unit of [...foes, ...allies]) {
-      if (unit.state === 2) continue
-      const { j } = unit
-      order.push({ j, unit, i: 3 + unit.slot, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos })
-    }
-    order.sort((a, b) => a.d - b.d)
-    for (const { j, i, unit } of order) {
-      if (unit?.friendly) drawAirframe(unit, allyPals, 1)
-      else if (unit && unit.type !== 'fighter') drawAirframe(unit, enemyPals[unit.type], 1)
-      else drawJet(j, i)
-    }
+    planes.draw(frame, {
+      p, time, introT, sunlight, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
+      boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
+      flameLength: flameLength(), flameBend: flameBend(), cockpit: cockpitIn(),
+    }, { jets, wreck, foes, allies })
     drawWeapons()
     drawPilot()
     if (p.weapons) {

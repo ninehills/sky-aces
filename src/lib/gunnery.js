@@ -73,6 +73,20 @@ export function playerCannonSight(origin, player, climb, foes, lock, range, assi
   return { target, time, bore, impact, aim }
 }
 
+export function pointNoseGun(turret, ax, direction) {
+  if (!direction) {
+    turret.yaw = 0
+    turret.pitch = 0
+    return
+  }
+  const { fx, fy, fz } = direction
+  const across = fx * ax.rx + fy * ax.ry + fz * ax.rz
+  const forward = fx * ax.fx + fy * ax.fy + fz * ax.fz
+  const up = fx * ax.ux + fy * ax.uy + fz * ax.uz
+  turret.yaw = Math.atan2(across, forward)
+  turret.pitch = Math.atan2(up, Math.hypot(across, forward))
+}
+
 function solutionFor(mount, ax, origin, { j: lead, vz: climb }) {
   const dx = lead.x - origin.x,
     dy = lead.y - origin.y,
