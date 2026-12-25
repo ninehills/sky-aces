@@ -164,10 +164,10 @@ export function drawWake({ W, H, fb, zbuf, project, vQ, vTan }, { wake, time, su
   }
 }
 
-export function drawSmoke({ W, H, fb, zbuf, project }, { smoke, time, timeOfDay }) {
+export function drawSmoke({ W, H, fb, zbuf, project }, { smoke, time, darkness }) {
   const _fb = fb
   const _zb = zbuf
-  const night = timeOfDay === 'night' ? 0.55 : 1
+  const night = 1 - darkness * 0.45
   for (let i = 0; i < SMOKE_N; i++) {
     const o = i * SMOKE_F
     const life = smoke[o + 8]

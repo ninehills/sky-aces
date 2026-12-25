@@ -1,34 +1,20 @@
 import { aircraftPlan } from '../airframes.js'
 import { pack, grade } from '../palette.js'
-import { N, NM, NSHIFT, NC, NCM, NCSHIFT, CK, CLOUD_ALT, ZTOP } from './world.js'
+import { N, NM, NSHIFT, NC, NCM, NCSHIFT, CK, CLOUD_ALT } from './world.js'
 import { axes } from './kinematics.js'
-import { clamp, hash8 } from './math.js'
-import { BAYER } from './pixels.js'
+import { clamp } from './math.js'
+import { blend } from './pixels.js'
+import { createSky } from './sky.js'
+import { PEAK } from './world-grid.js'
+import { materials, rgb, SURFACE as M } from './terrain-materials.js'
 
 const VIEW_DIST = 1500 // how far the chase view sees
 const FOG_START = 300
 const FOG_STEPS = 10 // shades of haze between here and the horizon
-const NSKY = 8 // bands in the sky gradient
 const EPS = 1e-5
 
-// index: 0 deep · 1 mid · 2 shallow · 3 surf · 4 sand · 5 sand speck · 6 grass · 7 grass dark · 8 grass light
-//        9 tree top · 10 tree · 11 tree edge · 12 rock · 13 rock dark · 14 rock light · 15 snow · 16 snow shade
-const MAT_TOP = [
-  [36, 104, 180], [44, 124, 198], [66, 160, 216], [104, 204, 214],
-  [238, 220, 164], [222, 200, 140],
-  [96, 178, 52], [70, 148, 44], [134, 206, 76],
-  [70, 158, 64], [42, 122, 54], [28, 92, 46],
-  [146, 140, 134], [118, 112, 110], [178, 172, 162],
-  [246, 250, 255], [214, 226, 244],
-]
-const MAT_SIDE = [
-  [36, 104, 180], [44, 124, 198], [66, 160, 216], [104, 204, 214],
-  [204, 180, 122], [204, 180, 122],
-  [56, 120, 44], [50, 108, 42], [60, 128, 46],
-  [24, 78, 42], [22, 72, 40], [20, 64, 38],
-  [96, 90, 92], [86, 82, 86], [104, 98, 98],
-  [186, 202, 228], [176, 192, 220],
-]
+const MAT_TOP = materials.map(pair => rgb(pair[0]))
+const MAT_SIDE = materials.map(pair => rgb(pair[1]))
 const NMAT = MAT_TOP.length
 
 export function createTerrainRenderer(world) {
@@ -39,11 +25,10 @@ export function createTerrainRenderer(world) {
   const sideShade = new Uint32Array(NMAT)
   const cloudTop = new Uint32Array(CK)
   const cloudSide = new Uint32Array(CK)
-  const skyPal = new Uint32Array(NSKY)
+  const sky = createSky()
+  let light
   let hazeCol = 0
   let cloudUnder = 0
-  let sunCol = 0
-  let sunGlow = 0
   let sparkA = 0
   let sparkB = 0
   let foamCol = 0
@@ -57,10 +42,12 @@ export function createTerrainRenderer(world) {
   const sfx = new Float64Array(3)
   const sfy = new Float64Array(3)
   const sic = new Float64Array(3)
-  const rowNow = new Int32Array(64) // screen row of every height at this depth step
-  const rowPrev = new Int32Array(64) // … and at the step before
+  const rowNow = new Int32Array(PEAK + 1) // screen row of every height at this depth step
+  const rowPrev = new Int32Array(PEAK + 1) // … and at the step before
 
   function recolor(tod) {
+    light = tod
+    sky.recolor(tod)
     for (let m = 0; m < NMAT; m++) {
       const t = grade(MAT_TOP[m], tod, 1)
       const s = grade(MAT_SIDE[m], tod, 1)
@@ -72,39 +59,20 @@ export function createTerrainRenderer(world) {
     for (let k = 0; k < CK; k++) {
       const f = k / (CK - 1)
       const ft = Math.min(1, k / 2)
-      const ca = tod === 'night' ? 0.72 : 1
+      const ca = 1 - 0.26 * tod.night
       const t = grade([218 + 37 * ft, 230 + 25 * ft, 247 + 8 * ft], tod, ca)
       const s = grade([158 + 44 * f, 182 + 36 * f, 222 + 18 * f], tod, ca)
       cloudTop[k] = pack(t[0], t[1], t[2])
       cloudSide[k] = pack(s[0], s[1], s[2])
     }
-    const sa = tod === 'sunset' ? [255, 170, 110] : tod === 'night' ? [70, 110, 190] : [120, 190, 236]
-    const sb = tod === 'sunset' ? [255, 226, 170] : tod === 'night' ? [170, 200, 240] : [236, 250, 255]
-    const fm = tod === 'sunset' ? [255, 226, 214] : tod === 'night' ? [110, 140, 200] : [240, 252, 255]
-    sparkA = pack(sa[0], sa[1], sa[2])
-    sparkB = pack(sb[0], sb[1], sb[2])
-    foamCol = pack(fm[0], fm[1], fm[2])
-    // sky: from the horizon up
-    const skyA = tod === 'sunset' ? [255, 198, 132] : tod === 'night' ? [36, 56, 110] : [198, 232, 250]
-    const skyM = tod === 'sunset' ? [238, 122, 130] : tod === 'night' ? [18, 28, 70] : [122, 190, 240]
-    const skyB = tod === 'sunset' ? [84, 68, 150] : tod === 'night' ? [7, 10, 34] : [62, 142, 222]
-    for (let i = 0; i < NSKY; i++) {
-      const f = i / (NSKY - 1)
-      const a = f < 0.5 ? skyA : skyM
-      const b = f < 0.5 ? skyM : skyB
-      const g = f < 0.5 ? f * 2 : f * 2 - 1
-      skyPal[i] = pack(a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g)
-    }
-    const hz = tod === 'sunset' ? [250, 182, 134] : tod === 'night' ? [28, 44, 92] : [188, 224, 246]
-    hazeCol = pack(hz[0], hz[1], hz[2])
-    const cu = grade([138, 160, 200], tod, tod === 'night' ? 0.72 : 1)
-    cloudUnder = pack(cu[0], cu[1], cu[2])
-    const sc2 = tod === 'night' ? [232, 238, 255] : [255, 244, 200]
-    const sg = tod === 'night' ? [70, 96, 160] : [255, 222, 150]
-    sunCol = pack(sc2[0], sc2[1], sc2[2])
-    sunGlow = pack(sg[0], sg[1], sg[2])
-    if (tod === 'sunset') { sunX = 0.95; sunY = 0.5 } else if (tod === 'night') { sunX = 0.3; sunY = 0.42 } else { sunX = 0.5; sunY = 0.32 }
-    return { sunX, sunY, sunCol, sparkB, foamCol }
+    sparkA = tod.sparkA
+    sparkB = tod.sparkB
+    foamCol = tod.foamCol
+    hazeCol = tod.haze
+    cloudUnder = pack(...grade([139, 161, 207], tod, 1 - 0.22 * tod.night))
+    sunX = tod.sunX
+    sunY = tod.sunY
+    return tod
   }
 
   // The islands and clouds, drawn from the nearest ground to the farthest. Every ground pixel
@@ -170,11 +138,19 @@ export function createTerrainRenderer(world) {
         nShadow++
       }
     }
+    const peak = world.top
     const _h = heightMap
     const _m = matMap
     const _cn = cloudN
     const _nz = nz
     const _cy = colY
+    const windows = light.night + light.warm * 0.65
+    const towerGlass = light.windowDim
+    const litGlass = light.windowLit
+    const shadowSpan = Math.hypot(sunX, sunY) || 1
+    const sunDepth = (sunX * s + sunY * c) / shadowSpan
+    const sunAcross = (sunY * s - sunX * c) / shadowSpan
+    const reflected = light.visibility > 0.01 && q > 0.0001 && sunDepth > 0.1
     const hzR = hazeCol & 255
     const hzG = (hazeCol >> 8) & 255
     const hzB = (hazeCol >> 16) & 255
@@ -191,7 +167,7 @@ export function createTerrainRenderer(world) {
     const nearest = q > 0 ? -0.85 / q : -1e9
     const camHigh = q > 0 ? A + tn / q : 1e9
     const dn = S * tn + q * below
-    let v = camHigh > ZTOP + 1 && dn > 1e-6 ? Math.max(nearest, (S * (A - ZTOP) - below) / dn - 2) : nearest
+    let v = camHigh > peak + 1 && dn > 1e-6 ? Math.max(nearest, (S * (A - peak) - below) / dn - 2) : nearest
     // from higher up it sees further, and the haze starts further out
     const viewDist = VIEW_DIST + 3 * A
     const fogStart = FOG_START + 2 * A
@@ -201,7 +177,7 @@ export function createTerrainRenderer(world) {
     let den = 1 + q * v
     let m = S / den
     let R = Cy - m * (tn * v - A) + EPS
-    for (let z = 0; z <= ZTOP; z++) rowNow[z] = Math.floor(R - m * z)
+    for (let z = 0; z <= peak; z++) rowNow[z] = Math.floor(R - m * z)
     const rowsK = S * (tn + q * A)
     for (let guard = 0; v < vEnd && guard < 4000; guard++) {
       // one step deeper: about one screen row of sea, never coarser than a few pixels across
@@ -213,7 +189,7 @@ export function createTerrainRenderer(world) {
       den = 1 + q * v
       m = S / den
       R = Cy - m * (tn * v - A) + EPS
-      for (let z = 0; z <= ZTOP; z++) {
+      for (let z = 0; z <= peak; z++) {
         rowPrev[z] = rowNow[z]
         rowNow[z] = Math.floor(R - m * z)
       }
@@ -230,6 +206,9 @@ export function createTerrainRenderer(world) {
       }
       const keep = 256 - fog
       const fine = inv < 1.8
+      const sunLine = reflected ? Cx + (S / q) * sunAcross / sunDepth : -1e6
+      const sheen = reflected ? clamp(1 - Math.abs((A + tn / q) / Math.max(1, v + 1 / q) - light.tilt / sunDepth) * 1.55, 0, 1) : 0
+      const shineW = Math.max(1, frame.frameW * (0.036 + 0.085 * (1 - sheen)))
       wx += ax * colLo
       wy += ay * colLo
       for (let px = colLo; px < colHi; px++, wx += ax, wy += ay) {
@@ -286,7 +265,7 @@ export function createTerrainRenderer(world) {
         const idx = ((gy & NM) << NSHIFT) | (gx & NM)
         const h = _h[idx]
         let cY = _cy[px]
-        const yT = rowNow[h]
+        let yT = rowNow[h]
         let yR = rowPrev[h]
         if (yT >= cY && yR >= cY) continue
         const mat = _m[idx]
@@ -323,10 +302,31 @@ export function createTerrainRenderer(world) {
               if (n2 > 128) top = n1 > 252 ? sparkB : sparkA
             }
           }
+          if (sheen > 0 && !shade && mat < 3 && Math.abs(px - sunLine) < shineW) {
+            const glint = _nz[((gy & 255) << 8) | (((gx + tW2) >> 3) & 255)]
+            const strength = (1 - Math.abs(px - sunLine) / shineW) * sheen * light.visibility
+            if (glint * strength > 46) top = blend(top, glint > 193 ? sparkB : light.sunGlow, Math.round(244 * strength))
+          }
           side = top
         } else {
           top = shade ? topShade[mat] : topLit[mat]
           side = shade ? sideShade[mat] : sideLit[mat]
+          if (mat >= M.chalk && mat <= M.slate && (_h[idx - 1] < h || _h[idx + 1] < h)) side = sideShade[mat]
+          if (mat === M.signal && ((time * 2) | 0) % 3 === 0) top = pack(255, 100, 64)
+          if (mat === M.lamp || mat === M.beacon) top = blend(top, litGlass, 256 * windows)
+          if (mat === M.cable) {
+            const wire = fog ? mixHaze(side, keep, fog) : side
+            const deckY = rowNow[Math.min(11, h - 1)]
+            const stop = Math.min(cY, (gx & 7) === 0 ? deckY : yR + 1)
+            for (let y = Math.max(rowLo, Math.min(yT, yR)); y < stop; y++) {
+              const o = y * W + px
+              if (!_fb[o]) { _fb[o] = wire; _zb[o] = v }
+            }
+            yT = deckY
+            yR = rowPrev[Math.min(11, h - 1)]
+            top = topLit[M.bridge]
+            side = sideLit[M.road]
+          }
         }
         if (fog > 0) {
           top = mixHaze(top, keep, fog)
@@ -335,8 +335,22 @@ export function createTerrainRenderer(world) {
         // the wall of this column, where it starts …
         if (yR < cY) {
           if (yR < rowLo) yR = rowLo
-          for (let y = yR, o = yR * W + px; y < cY; y++, o += W) {
-            if (_fb[o] === 0) { _fb[o] = side; _zb[o] = v }
+          const glazed = mat >= M.chalk && mat <= M.slate && ((gx + gy) & 3) !== 0 && inv < 3
+          if (glazed && cY - yR > 1) {
+            const phase = rowPrev[h]
+            for (let y = yR, o = yR * W + px; y < cY; y++, o += W) {
+              if (_fb[o] !== 0) continue
+              const floor = ((y - phase) * inv) | 0
+              const windowSeed = _nz[(((gx + gy) & 255) << 8) | ((floor * 7 + gy) & 255)]
+              const glass = windowSeed > 201 ? litGlass : towerGlass
+              const pane = (floor & 3) === 2 && (windowSeed >= 100 * windows)
+              _fb[o] = pane ? fog > 0 ? mixHaze(glass, keep, fog) : glass : side
+              _zb[o] = v
+            }
+          } else {
+            for (let y = yR, o = yR * W + px; y < cY; y++, o += W) {
+              if (_fb[o] === 0) { _fb[o] = side; _zb[o] = v }
+            }
           }
           cY = yR
         }
@@ -353,64 +367,5 @@ export function createTerrainRenderer(world) {
     }
   }
 
-  // whatever the ground left empty: sky above the horizon, haze below it
-  function drawSky(frame, p) {
-    const { W, H, fb, colLo, colHi, rowLo, rowHi, frameH, vC, vK, vQ, vCy, vS, vTan, vCos, vSin, vCx, vYaw } = frame
-    if (vC === 0 && vK === 0) return
-    const _fb = fb
-    const q = vQ
-    const horizon = q > 1e-7 ? vCy - (vS * vTan) / q : -1e9
-    const hz = horizon > H ? H : Math.floor(horizon)
-    const focal = q > 1e-7 ? vS / q : 1e9
-    const tod = p.timeOfDay
-    // sun or moon, low over the horizon, opposite the shadows
-    if (hz > 0 && tod !== 'day') {
-      const sl = Math.sqrt(sunX * sunX + sunY * sunY) || 1
-      const dx = -sunX / sl
-      const dy = -sunY / sl
-      const du = dx * vCos - dy * vSin
-      const dv = -(dx * vSin + dy * vCos)
-      if (dv > 0.2) {
-        const rad = tod === 'sunset' ? W * 0.05 : W * 0.022
-        const cxs = vCx + (focal * du) / dv
-        const cys = horizon - (focal * (tod === 'sunset' ? 0.12 : 0.3)) / dv
-        const reach = rad * 1.9
-        const xa = Math.max(0, Math.floor(cxs - reach))
-        const xb = Math.min(W - 1, Math.ceil(cxs + reach))
-        const ya = Math.max(0, Math.floor(cys - reach))
-        const yb = Math.min(hz - 1, Math.ceil(cys + reach))
-        for (let y = ya; y <= yb; y++) {
-          for (let x = xa; x <= xb; x++) {
-            const o = y * W + x
-            if (_fb[o] !== 0) continue
-            const d = Math.sqrt((x - cxs) * (x - cxs) + (y - cys) * (y - cys)) / rad
-            if (d < 1) _fb[o] = sunCol
-            else if (d < 1.9 && (1.9 - d) * 14 > BAYER[((y & 3) << 2) | (x & 3)]) _fb[o] = sunGlow
-          }
-        }
-      }
-    }
-    const span = frameH * 0.75
-    const starOff = ((vYaw * focal) | 0) & 4095
-    const stars = tod === 'night'
-    for (let y = rowLo; y < rowHi; y++) {
-      let o = y * W
-      o += colLo
-      if (y < hz) {
-        const t = ((hz - y) / span) * (NSKY - 1)
-        for (let x = colLo; x < colHi; x++, o++) {
-          if (_fb[o] !== 0) continue
-          let b = t | 0
-          const edge = (t - b - 0.7) * 3.4
-          if (edge > 0 && edge * 16 > BAYER[((y & 3) << 2) | (x & 3)]) b++
-          if (b >= NSKY) b = NSKY - 1
-          _fb[o] = stars && b > 1 && hash8(((x + starOff) & 4095) * 73 + y * 9973) < 2 ? sunCol : skyPal[b]
-        }
-      } else {
-        for (let x = colLo; x < colHi; x++, o++) if (_fb[o] === 0) _fb[o] = hazeCol
-      }
-    }
-  }
-
-  return { recolor, drawWorld, drawSky }
+  return { recolor, drawWorld, drawSky: sky.draw }
 }

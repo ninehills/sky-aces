@@ -30,7 +30,7 @@ export default function FighterJetEject({
   sound,
   volume,
   radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume,
-  onViewChange,
+  map, onViewChange,
   ...params
 }) {
   // the sound waits for a click, a touch or a key before it may start
@@ -174,7 +174,7 @@ export default function FighterJetEject({
     if (!wrap || !canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const scene = createScene(paramsRef.current)
+    const scene = createScene(paramsRef.current, undefined, undefined, map)
     sceneRef.current = scene
     const noise = createSound(mixRef.current)
     soundRef.current = noise
@@ -562,8 +562,8 @@ export default function FighterJetEject({
     }
   }, [])
   useEffect(() => {
-    sceneRef.current?.setParams(paramsRef.current)
-  }, [signature])
+    sceneRef.current?.setParams(paramsRef.current, map)
+  }, [signature, map])
   useEffect(() => {
     layoutRef.current()
   }, [pixelSize])

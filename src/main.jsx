@@ -8,6 +8,7 @@ import { AircraftCounter } from './components/aircraft-counter.jsx'
 import { AircraftStats } from './components/aircraft-stats.jsx'
 import { RewardCatalog } from './components/reward-display.jsx'
 import { PixelIcon as Icon } from './components/pixel-icon.jsx'
+import { useTerrain } from './components/use-terrain.js'
 import './style.css'
 
 function VariantMenu({ restart, reset }) {
@@ -111,7 +112,7 @@ function Parameter({ control, value, change }) {
   if (control.control === 'segmented')
     return (
       <div className="param segments" role="radiogroup" aria-label={label} title={label}>
-        {prop !== 'playerType' && <span>{label}</span>}
+        {prop !== 'playerType' && prop !== 'terrain' && <span>{label}</span>}
         {options.map((option) => (
           <button key={option} role="radio" aria-checked={option === value} onClick={() => change(option)}>
             {prop === 'playerType' && (
@@ -227,6 +228,7 @@ function Controls({ settings, update }) {
 
 function App() {
   const [settings, setSettings] = useState(defaults)
+  const { map, loading } = useTerrain(settings)
   const [show, setShow] = useState(false)
   const [run, setRun] = useState(0)
   const restart = () => setRun((n) => n + 1)
@@ -273,7 +275,8 @@ function App() {
           </div>
         </header>
         <div className="game" aria-label="游戏画面">
-          <FighterJetEject key={run} {...settings} onViewChange={(view) => update('view', view)} />
+          {map && <FighterJetEject key={run} {...settings} {...map.settings} map={map} onViewChange={(view) => update('view', view)} />}
+          {loading && <div className="terrain-loading pixel-box" role="status">正在生成地形</div>}
         </div>
       </main>
       {show && (

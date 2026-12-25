@@ -268,7 +268,7 @@ export function aircraftIcon(type) {
   const pose = [0.9, 0.32, -0.42, 0.44, -0.62, 0.72, 0, -0.85, -0.69].map((n) => n * scale)
   composeAircraft(painter, type, pose, [-0.5, 0.35, 1], width / 2, height / 2, 0.1, newTurrets(), 1)
   const palettes = newPalette()
-  paintPalette(palettes, byType[type].colors, 'day')
+  paintPalette(palettes, byType[type].colors, { night: 0, dusk: 0, dawn: 0 })
   painter.end(pixels, null, width, height, 0, palettes, 0xff160f0e, 3, null)
   return { width, height, data: new Uint8ClampedArray(pixels.buffer) }
 }

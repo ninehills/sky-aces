@@ -100,3 +100,7 @@
   .squad-row canvas { width: 64px }
   .stepper button, .stepper input { width: 22px }
 }
+[data-prop=terrain] .segments {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0; background: none;
+}
+[data-prop=terrain] button { height: 32px; background: var(--tile); box-shadow: var(--bevel) }

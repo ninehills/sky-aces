@@ -22,13 +22,14 @@ import { closestTarget, equipPilot, flyCombatJet, flyAllies, reinforce } from '.
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
 import { createMagazine } from './magazine.js'
 import { createScore } from './score.js'
+import { createDaylight } from './daylight.js'
 import { createRewardEffects, HEAVY_TRACER, RAPID_TRACER } from './reward-effects.js'
 import {
   CANNON_SPEED as SHOT_SPEED, ENEMY_SHOT_SPEED as FOE_SHOT, SHOT_LIFE,
   LOCK_TIME, PARRY, playerCannonSight, pointNoseGun, roundHits, stepTurrets,
 } from '../gunnery.js'
 
-import { createWorld, N, NM, NSHIFT, CLOUD_ALT, ZTOP } from './world.js'
+import { createWorld, generateMap, N, NM, NSHIFT, CLOUD_ALT, ZTOP } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
 import { axes, makeJet, spinOf, loopOf, LOOP_T } from './kinematics.js'
@@ -97,9 +98,7 @@ const DUST = pack(196, 180, 150)
 const MIST = pack(236, 244, 255)
 const BRASS = [pack(255, 240, 170), pack(232, 184, 78), pack(150, 106, 40)] // a spent case: its glint, its side, its shade
 // the light that falls into the cockpit
-const SUN_DAY = pack(255, 246, 222)
-const SUN_SUNSET = pack(255, 170, 92)
-const SUN_NIGHT = pack(150, 190, 255)
+
 
 export function parseColor(str, fallback) {
   if (!str) return fallback
@@ -121,7 +120,7 @@ export function parseColor(str, fallback) {
   return fallback
 }
 
-export function createScene(initial, chooseReward = randomReward, chooseAircraft = randomAircraft) {
+export function createScene(initial, chooseReward = randomReward, chooseAircraft = randomAircraft, initialMap = null) {
   let p = { ...initial }
   let stats = loadout(byType[p.playerType]?.type ?? 'fighter', p)
   const allies = []
@@ -149,6 +148,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   const flamePal = new Uint32Array(6)
   const trailPal = new Uint32Array(3)
+  const daylight = createDaylight()
   let sunlight
   const world = createWorld()
   const { heightMap, matMap, groundAt, groundAhead, spawn } = world
@@ -158,15 +158,12 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const terrain = createTerrainRenderer(world)
 
   function rebuildPalettes() {
-    const tod = p.timeOfDay
+    const tod = daylight.sample(p)
     const colors = [p.bodyColor, p.accentColor, p.canopyColor].map((c, i) => parseColor(c, baseColors[i]))
     paintPalette(inkPals, colors, tod)
     paintPalette(allyPals, [[43, 100, 160], [82, 227, 253], [180, 234, 255]], tod)
     for (const model of aircraft) paintPalette(enemyPals[model.type], model.colors, tod)
-    cockpit = null // repainted in the new colours shortly
-    cockpitDue = 0.3
-    const oc = tod === 'night' ? [44, 64, 118] : grade([13, 15, 26], tod, 0.3)
-    outlineCol = pack(oc[0], oc[1], oc[2])
+    outlineCol = tod.color(0x0d0f1a, 0x271b2d, 0x263969)
     sunlight = terrain.recolor(tod)
     const { sunCol, sparkB } = sunlight
     const flames = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20], [176, 48, 26], [96, 34, 40]]
@@ -176,7 +173,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
     // what glows: fire, the engines' nozzles and flames, the sun (or the moon and stars), glints on the sea
     const fl = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20]]
-    const shine = [[sunCol, 1], [sparkB, tod === 'night' ? 0.2 : 0.32]]
+    const shine = [[sunCol, 0.4 - 0.22 * tod.night], [sparkB, 0.25 - 0.12 * tod.night]]
     for (let i = 0; i < 4; i++) {
       shine.push([FIRE[i], 1 - i * 0.2], [pack(fl[i][0], fl[i][1], fl[i][2]), 1 - i * 0.2])
       shine.push([jetPal[53 - i], 0.9 - i * 0.22])
@@ -204,8 +201,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let riseNow = 0 // how fast the lead jet is gaining height this moment, px per second
 
   let energy = 1 // the jet's speed against what its engines give it: it gathers some in a dive and loses some in a climb
-  let worldDirty = 0 // seconds until the world is rebuilt (waits for a slider to settle)
-  let reseat = false
   const cam = { x: 0, y: 0, yaw: 0, alt: p.altitude } // what the view is centred on (yaw: the overhead heading)
   const follow = { x: 0, y: 0, alt: p.altitude } // the same point as it trails the jet; the cockpit locks on instead
   let jets = []
@@ -571,7 +566,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
 
   rebuildPalettes()
-  world.build(p)
+  if (initialMap) world.install(initialMap, null)
+  else world.build(p)
   resetFlight()
   syncWingmen()
 
@@ -597,7 +593,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     jets[0].trailLen = 0
     configurePlayer(jets[0])
   }
-  function setParams(next) {
+  function setParams(next, prepared) {
     const prev = p
     p = { ...next }
     const previous = stats
@@ -607,12 +603,22 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (!p.killRewards || !p.weapons) clearRewards()
     if ((prev.foeFire && !p.foeFire) || (prev.weapons && !p.weapons)) clearHostileFire()
     if (prev.ammo !== p.ammo || prev.missiles !== p.missiles) rearm()
-    if (prev.seed !== p.seed) { worldDirty = 0.2; reseat = true }
-    if (prev.land !== p.land) worldDirty = 0.2
+    if (prev.seed !== p.seed || prev.terrain !== p.terrain || prev.land !== p.land) {
+      world.install(prepared ?? generateMap(p), pilotAt())
+      floorS = 0
+      for (const jet of [...jets, ...foes.map(f => f.j), ...allies.map(a => a.j)]) {
+        if (!jet.away) jet.z = Math.max(jet.z, groundAt(jet.x, jet.y) + p.clearance)
+      }
+      wake.fill(-1e9)
+    }
     if (
       prev.timeOfDay !== p.timeOfDay || prev.bodyColor !== p.bodyColor ||
       prev.accentColor !== p.accentColor || prev.canopyColor !== p.canopyColor
-    ) rebuildPalettes()
+    ) {
+      rebuildPalettes()
+      cockpit = null
+      cockpitDue = 0.3
+    }
     if (prev.intro !== p.intro && p.intro) { introT = 0; burn = 0 }
     if (prev.view !== p.view) viewTarget = viewIndex(p.view)
     syncWingmen()
@@ -2512,6 +2518,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function step(dtRaw) {
     // the clock, and the time things happen in: the same, but for the moment after a missile is thrown off
     const real = clamp(dtRaw, 0, 0.05)
+    daylight.advance(real, p)
     score.step(real)
     effects.step(real)
     heal(bonuses.tick(real))
@@ -2533,21 +2540,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     introT += dt
     input.idle += dt
     if (holding) holdT += dt
-    if (worldDirty > 0) {
-      worldDirty -= dt
-      if (worldDirty <= 0) {
-        world.build(p)
-        if (reseat) {
-          const dx = spawn.x - jets[0].x
-          const dy = spawn.y - jets[0].y
-          for (const j of jets) { j.x += dx; j.y += dy; j.trailLen = 0; j.lastTrailX = j.x; j.lastTrailY = j.y }
-          for (const f of [...foes, ...allies]) { f.j.x += dx; f.j.y += dy }
-          follow.x += dx
-          follow.y += dy
-          reseat = false
-        }
-      }
-    }
     if (!cockpit && W > 0) {
       cockpitDue -= dt
       if (cockpitDue <= 0) cockpitArt()
@@ -2830,7 +2822,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       blips.push(ex * cs + ey * sn, ex * sn - ey * cs)
     }
     // where the sun is from the seat: to one side or the other, ahead or behind
-    const tod = p.timeOfDay
     const sl = Math.sqrt(sunlight.sunX * sunlight.sunX + sunlight.sunY * sunlight.sunY) || 1
     const sunFront = (-sunlight.sunX * sn + sunlight.sunY * cs) / sl
     const sunSide = (-sunlight.sunX * cs - sunlight.sunY * sn) / sl
@@ -2858,8 +2849,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       // light pours over the pilot's shoulder with the sun behind; the hood shades the panel with it ahead
       sunSide,
       sunReach: 0.72 - 0.28 * sunFront,
-      sunColor: tod === 'sunset' ? SUN_SUNSET : tod === 'night' ? SUN_NIGHT : SUN_DAY,
-      sunPower: tod === 'sunset' ? 1.1 : tod === 'night' ? 0.45 : 1,
+      sunColor: sunlight.glass,
+      sunPower: 1 + 0.1 * sunlight.warm - 0.55 * sunlight.night,
       land: radarLand,
       blips, friendlyBlips,
       jet: aircraftPlan(stats.type), propellers: stats.type === 'bomber',
@@ -2881,6 +2872,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   function render() {
     if (W === 0) return bytes
+    if (daylight.sample(p) !== sunlight) rebuildPalettes()
     updateView()
     frameW = W
     frameH = H
@@ -2928,10 +2920,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop,
     }
     terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
-    terrain.drawSky(frame, p)
+    terrain.drawSky(frame, p, time)
     if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
     drawWake(frame, { wake, time, sunlight, heightMap, matMap, sc: jetSize() })
-    drawSmoke(frame, { smoke, time, timeOfDay: p.timeOfDay })
+    drawSmoke(frame, { smoke, time, darkness: sunlight.night })
     // far jets first
     drawWreckage()
     planes.draw(frame, {
@@ -3021,6 +3013,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       }
     },
     /** enemies shot down so far (since the player was last shot down himself) */
+    get hour() { return daylight.current(p) },
     get kills() { return score.hud.total },
     get score() { return score.hud },
     get rewards() { return bonuses.hud },

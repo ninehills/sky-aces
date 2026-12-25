@@ -9,18 +9,14 @@ const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
 
 /** colour grading per time of day (amount 0..1) */
 export function grade(c, tod, amount) {
-  if (tod === 'day' || amount <= 0) return c
-  let r, g, b
-  if (tod === 'sunset') {
-    r = 0.95 * c[0] + 0.1 * c[1] + 12
-    g = 0.72 * c[1] + 0.05 * c[0] + 4
-    b = 0.7 * c[2] + 0.08 * c[0] + 10
-  } else {
-    r = 0.22 * c[0] + 2
-    g = 0.3 * c[1] + 6
-    b = 0.5 * c[2] + 22
-  }
-  return [c[0] + (r - c[0]) * amount, c[1] + (g - c[1]) * amount, c[2] + (b - c[2]) * amount]
+  if (amount <= 0) return c
+  const { dusk, night, dawn } = tod
+  const [r, g, b] = c
+  return [
+    r + amount * (dusk * (0.1 * g - 0.05 * r + 13) + dawn * (0.05 * g - 0.07 * r + 14) + night * (3 - 0.77 * r)),
+    g + amount * (dusk * (0.06 * r - 0.28 * g + 5) + dawn * (0.03 * r - 0.21 * g + 6) + night * (6 - 0.69 * g)),
+    b + amount * (dusk * (0.13 * r - 0.39 * b + 14) + dawn * (0.06 * r - 0.19 * b + 19) + night * (22 - 0.48 * b)),
+  ]
 }
 
 export const baseColors = [5, 20, 36].map((key) => JET_PALETTE.find((row) => row[0] === key).slice(1, 4))
@@ -40,7 +36,7 @@ function tint(color, family, key) {
 }
 
 export function paintPalette([dim, palette, lit], colors, timeOfDay) {
-  const amount = timeOfDay === 'sunset' ? 0.5 : timeOfDay === 'night' ? 0.16 : 0
+  const amount = 0.5 - timeOfDay.night * 0.33
   for (const [index, r, g, b, family] of JET_PALETTE) {
     const color = [r, g, b]
     const rgb = family === 3 ? color : grade(tint(color, family, colors[family]), timeOfDay, amount)

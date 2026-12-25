@@ -1,15 +1,15 @@
 import { clamp, hash8 } from './math.js'
+import { N, NM, NSHIFT, PEAK } from './world-grid.js'
+import { shapeLand, plantForest, landCover } from './landscape.js'
+import { settle } from './settlements.js'
 
-export const N = 2048 // world size (wraps)
-export const NM = N - 1
-export const NSHIFT = 11
-
+export { N, NM, NSHIFT }
 export const NC = 1024 // cloud map size (wraps)
 export const NCM = NC - 1
 export const NCSHIFT = 10
 export const CK = 8 // cloud stack height
 export const CLOUD_ALT = 40
-export const ZTOP = CLOUD_ALT + CK // the tallest thing in the world
+export const ZTOP = CLOUD_ALT + CK
 const CUT_N = 1 << 16 // cells of cloud cut away at once
 const CUT_HEAL = 11 // seconds a cut in a cloud takes to close up
 
@@ -65,6 +65,24 @@ function normalise(field) {
   for (let i = 0; i < field.length; i++) field[i] = (field[i] - mn) * k
 }
 
+export function generateMap(params) {
+  const { terrain, seed, land } = params
+  const world = createWorld()
+  world.build(params)
+  const { heightMap, matMap, spawn, top, cloudN, nz } = world
+  return { heightMap, matMap, spawn, top, cloudN, nz, settings: { terrain, seed, land } }
+}
+
+function tileMap(source, target, dx, dy) {
+  if (!dx && !dy) return target.set(source)
+  for (let y = 0; y < N; y++) {
+    const from = y * N
+    const row = ((y + dy) & NM) * N
+    target.set(source.subarray(from, from + N - dx), row + dx)
+    target.set(source.subarray(from + N - dx, from + N), row)
+  }
+}
+
 export function createWorld() {
   const heightMap = new Uint8Array(N * N)
   const matMap = new Uint8Array(N * N)
@@ -77,7 +95,22 @@ export function createWorld() {
   let cutHead = 0
   let cutTail = 0
   const nz = new Uint8Array(256 * 256)
+  let top = ZTOP
   const spawn = { x: N / 2, y: N / 2 }
+
+  function install(map, anchor) {
+    const dx = anchor ? ((anchor.x | 0) - map.spawn.x) & NM : 0
+    const dy = anchor ? ((anchor.y | 0) - map.spawn.y) & NM : 0
+    tileMap(map.heightMap, heightMap, dx, dy)
+    tileMap(map.matMap, matMap, dx, dy)
+    spawn.x = (map.spawn.x + dx) & NM
+    spawn.y = (map.spawn.y + dy) & NM
+    nz.set(map.nz)
+    cloudN.set(map.cloudN)
+    cloudBase.set(cloudN)
+    cutHead = cutTail = 0
+    top = map.top
+  }
 
   function build(p) {
     const rnd = mulberry32((p.seed | 0) * 7919 + 13)
@@ -95,7 +128,7 @@ export function createWorld() {
     // sea level from the wanted share of land
     const bins = new Uint32Array(1024)
     for (let o = 0; o < E.length; o++) bins[(E[o] * 1023) | 0]++
-    const land = clamp(p.land, 0.02, 0.9)
+    const land = landCover(p)
     let acc = 0
     let sea = 1
     const target = (1 - land) * E.length
@@ -103,74 +136,9 @@ export function createWorld() {
       acc += bins[b]
       if (acc >= target) { sea = (b + 1) / 1023; break }
     }
-    const SAND = 0.012
-    const span = Math.max(0.05, 1 - sea - SAND)
-
-    for (let y = 0; y < N; y++) {
-      const row = y << NSHIFT
-      const rowNW = ((y - 2) & NM) << NSHIFT
-      const rowSE = ((y + 2) & NM) << NSHIFT
-      for (let x = 0; x < N; x++) {
-        const o = row | x
-        const e = E[o]
-        const hs = hash8(o)
-        const d = e - sea
-        if (d < 0) {
-          const dd = -d + (hs - 128) * 0.00004
-          matMap[o] = dd > 0.07 ? 0 : dd > 0.03 ? 1 : dd > 0.008 ? 2 : 3
-          heightMap[o] = 0
-          continue
-        }
-        if (d < SAND) {
-          matMap[o] = hs < 34 ? 5 : 4
-          heightMap[o] = 0
-          continue
-        }
-        const hr = (d - SAND) / span
-        // terraces: 8 grass levels (2 px each), 4 rock levels and the snow cap (3 px each)
-        let lv = hr < 0.5 ? 1 + ((hr * 16) | 0) : hr < 0.78 ? 9 + (((hr - 0.5) / 0.07) | 0) : 13 + (((hr - 0.78) / 0.09) | 0)
-        if (lv > 15) lv = 15
-        heightMap[o] = lv <= 8 ? lv * 2 : 16 + (lv - 8) * 3
-        const g = E[rowNW | ((x - 2) & NM)] - E[rowSE | ((x + 2) & NM)]
-        const lit = g < -0.007
-        const shaded = g > 0.007
-        if (lv >= 13) matMap[o] = shaded ? 16 : 15
-        else if (lv >= 9) matMap[o] = lit ? 14 : shaded ? 13 : hs < 26 ? 13 : 12
-        else matMap[o] = lit ? 8 : shaded ? 7 : hs < 22 ? 7 : hs > 240 ? 8 : 6
-      }
-    }
-
-    // forests: little cones of leaves
-    const STEP = 5
-    for (let gy = 0; gy < N; gy += STEP) {
-      for (let gx = 0; gx < N; gx += STEP) {
-        const hs = hash8(gy * 977 + gx * 131 + 7)
-        const cx = (gx + (hs & 3)) & NM
-        const cy = (gy + ((hs >> 2) & 3)) & NM
-        const o = (cy << NSHIFT) | cx
-        const m = matMap[o]
-        if (m < 6 || m > 8) continue
-        const h0 = heightMap[o]
-        if (h0 > 14) continue
-        const f = E[(((cy + 613) & NM) << NSHIFT) | ((N - 1 - cx + 911) & NM)]
-        const pr = (f - sea) * 30
-        if (pr <= 0 || pr * 255 < hash8(o + 99)) continue
-        const r = 2 + ((hs >> 4) & 1)
-        for (let dy = -r; dy <= r; dy++) {
-          for (let dx = -r; dx <= r; dx++) {
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            if (dist > r + 0.3) continue
-            const oo = (((cy + dy) & NM) << NSHIFT) | ((cx + dx) & NM)
-            if (matMap[oo] < 4) continue
-            const nh = h0 + 1 + Math.round((1 - dist / (r + 0.5)) * (r + 1))
-            if (nh > heightMap[oo]) {
-              heightMap[oo] = nh
-              matMap[oo] = dist < 1.1 ? 9 : dist < r - 0.5 ? 10 : 11
-            }
-          }
-        }
-      }
-    }
+    const grid = { heightMap, matMap, spawn }
+    shapeLand(grid, E, sea, p.terrain)
+    plantForest(grid, E, sea, p.terrain)
 
     // a start over open water next to land
     let best = -1
@@ -187,6 +155,9 @@ export function createWorld() {
       }
       if (landNear > best && landNear <= 5) { best = landNear; spawn.x = x; spawn.y = y }
     }
+
+    settle(grid, p)
+    top = p.terrain === 'islands' || p.terrain === 'ocean' ? ZTOP : PEAK
 
     // clouds: clusters of round puffs. Each cell holds (rank << 4) | thickness; a cloud shows
     // when its rank is under the cover setting, so the slider adds and removes whole clouds.
@@ -280,5 +251,5 @@ export function createWorld() {
     }
   }
 
-  return { build, spawn, heightMap, matMap, cloudN, nz, groundAt, groundAhead, cutCloud, restoreClouds }
+  return { build, install, spawn, get top() { return top }, heightMap, matMap, cloudN, nz, groundAt, groundAhead, cutCloud, restoreClouds }
 }

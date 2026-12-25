@@ -169,9 +169,8 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     const ly = -sunlight.sunY
     const lz = 1.1
     const ll = Math.sqrt(lx * lx + ly * ly + lz * lz)
-    const night = p.timeOfDay === 'night'
-    const litAt = night ? 0.74 : 0.9
-    const dimAt = night ? 0.4 : 0.66
+    const litAt = 0.9 - 0.16 * sunlight.night
+    const dimAt = 0.66 - 0.26 * sunlight.night
     const lit = (side) => {
       const nx = ax.ux + side * 0.4 * ax.rx
       const ny = ax.uy + side * 0.4 * ax.ry

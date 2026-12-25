@@ -301,13 +301,21 @@ export const sections = [
     title: '环境',
     controls: [
       {
+        prop: 'terrain', control: 'segmented', label: '地形', keywords: '地貌 城市 海洋 群岛 山脉 雪山 森林 航母',
+        options: ['mixed', 'alpine', 'ocean', 'forest', 'city', 'islands'], default: 'mixed',
+      },
+      {
         prop: 'timeOfDay',
         control: 'segmented',
         label: '时段',
-        options: ['day', 'sunset', 'night'],
-        default: 'day',
+        options: ['auto', 'dawn', 'day', 'sunset', 'night'],
+        default: 'auto',
       },
-      { prop: 'land', control: 'slider', label: '岛屿密度', min: 0.05, max: 0.75, step: 0.01, default: 0.33 },
+      {
+        prop: 'dayLength', control: 'slider', label: '昼夜周期（分钟）', min: 1, max: 30, step: 1, default: 6,
+        visibleWhen: { prop: 'timeOfDay', equals: 'auto' },
+      },
+      { prop: 'land', control: 'slider', label: '陆地密度', min: 0.05, max: 0.75, step: 0.01, default: 0.33 },
       { prop: 'clouds', control: 'slider', label: '云量', min: 0, max: 1, step: 0.05, default: 0.45 },
       { prop: 'seed', control: 'number', label: '地图种子', default: 7 },
       { prop: 'shadow', control: 'switch', label: '飞机阴影', default: true },
@@ -377,6 +385,7 @@ export const sections = [
 export const defaults = Object.fromEntries(sections.flatMap((group) => group.controls.map((c) => [c.prop, c.default])))
 
 export const optionLabels = {
+  mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',
   random: '随机重生',
   ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),
   auto: '自动',
@@ -385,7 +394,7 @@ export const optionLabels = {
   top: '俯视',
   chase: '追尾',
   cockpit: '座舱',
-  day: '白天',
+  dawn: '清晨', day: '白天',
   sunset: '黄昏',
   night: '夜晚',
   pixel: '像素',
