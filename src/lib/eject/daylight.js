@@ -34,15 +34,17 @@ export function createDaylight() {
     const dawn = weight('dawn')
     const dusk = weight('sunset')
     const warm = dawn + dusk
-    const moon = tick < 5.42 || tick >= 18.96
-    const phase = moon ? (tick + 12) % 24 : tick
-    const elevation = Math.sin((phase - 5.52) * Math.PI / 13.5)
+    const rise = 5.42
+    const set = 18.96
+    const moon = tick < rise || tick >= set
+    const progress = moon ? (tick < rise ? tick + 24 - set : tick - set) / (24 + rise - set) : (tick - rise) / (set - rise)
+    const elevation = Math.sin(progress * Math.PI)
     const tilt = Math.max(0.005, elevation * (moon ? 0.188 : 0.242))
-    const bearing = moon ? 1.42 + (phase - 12) * 0.172 : 0.511 + (phase - 5.52) * 0.071
-    const length = (0.43 + (1 - elevation) * 0.83) * step(-0.05, 0.2, elevation)
+    const bearing = moon ? 0.55 + progress * 1.8 : 0.504 + progress * 0.962
+    const length = (0.43 + (1 - elevation) * 0.83) * step(0, 0.2, elevation)
     const sunX = -Math.sin(bearing) * length
     const sunY = Math.cos(bearing) * length
-    const visibility = step(-0.04, 0.18, elevation)
+    const visibility = step(0, 0.18, elevation)
     const color = (day, sunset, midnight, sunrise = sunset) => {
       const choices = { day, sunset, night: midnight, dawn: sunrise }
       const ca = rgb(choices[key])

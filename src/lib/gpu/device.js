@@ -1,0 +1,71 @@
+import view from './view.wgsl?raw'
+import world from './world.wgsl?raw'
+import landscape from './landscape.wgsl?raw'
+import surface from './surface.wgsl?raw'
+import post from './post.wgsl?raw'
+import output from './present.wgsl?raw'
+import fleet from './fleet.wgsl?raw'
+import { JET_ENGINE_A, JET_ENGINE_R, JET_ENGINE_Y, JET_NOZZLE_K, JET_PIVOT_K } from '../jet-model.js'
+
+const engines = `
+const engineOffset: f32 = ${JET_ENGINE_A};
+const engineRadius: f32 = ${JET_ENGINE_R};
+const engineHeight: f32 = ${JET_ENGINE_Y};
+const nozzle: f32 = ${JET_PIVOT_K - JET_NOZZLE_K};
+`
+
+let boot
+
+async function compile() {
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })
+  if (!adapter) return null
+  const device = await adapter.requestDevice()
+  const format = navigator.gpu.getPreferredCanvasFormat()
+  let healthy = true
+  function fail(problem) {
+    if (!healthy) return
+    healthy = false
+    boot = null
+    console.warn('GPU 渲染已切换为软件模式', problem)
+  }
+  device.addEventListener('uncapturederror', e => fail(e.error.message))
+  device.lost.then(info => fail(info.message))
+  const shader = (label, code) => device.createShaderModule({ label, code })
+  const land = shader('地形深度', view + world + landscape)
+  const fleetShader = shader('飞机体素', view + engines + fleet)
+  const color = shader('地表与天空', view + world + surface)
+  const effects = shader('光照与色彩', view + post)
+  const show = shader('像素输出', output)
+  const pipelines = {}
+  async function compute(module, entryPoint) {
+    pipelines[entryPoint] = await device.createComputePipelineAsync({
+      label: entryPoint, layout: 'auto', compute: { module, entryPoint },
+    })
+  }
+  try {
+    const jobs = [compute(land, 'landscape'), compute(fleetShader, 'aircraft'), compute(color, 'composite')]
+    for (const name of ['highlights', 'horizontal', 'vertical', 'finish']) jobs.push(compute(effects, name))
+    jobs.push(device.createRenderPipelineAsync({
+      layout: 'auto',
+      vertex: { module: show, entryPoint: 'fullScreen' },
+      fragment: { module: show, entryPoint: 'present', targets: [{ format }] },
+    }).then(p => { pipelines.present = p }))
+    await Promise.all(jobs)
+  } catch (e) {
+    const info = await Promise.all([land, fleetShader, color, effects, show].map(module => module.getCompilationInfo()))
+    const messages = info.flatMap(item => item.messages.filter(m => m.type === 'error').map(m => m.lineNum + ' ' + m.message))
+    fail(messages.join('\n') || e.message)
+    device.destroy()
+    return null
+  }
+  return { device, format, pipelines, get healthy() { return healthy } }
+}
+
+export function prepareGraphics() {
+  if (!navigator.gpu) return Promise.resolve(null)
+  boot ??= compile().catch(error => {
+    console.warn('无法初始化 WebGPU', error.message)
+    return null
+  })
+  return boot
+}

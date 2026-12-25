@@ -34,7 +34,8 @@ const NEAR = { canopy: 0.3, glass: 0.5, panel: 0.72, deck: 1, lever: 1.12, stick
  * while the layer is sliding, so it glides instead of stepping. Where the sun reaches it, it
  * is lit: the light falls in a slanted band with broken edges, crossed by the hoop's shadow.
  */
-function lay(fb, art, src, dx, dy, fy, top, bottom, light) {
+function lay(fb, art, layer, dx, dy, fy, top, bottom, light) {
+  const { pixels: src, spans, rows } = layer
   const { W, H, aw, ah, pad } = art
   const w1 = fy > 0.004 ? Math.round(fy * 256) : 0 // how much of the row above shows in each row
   const y0 = Math.max(0, top + dy)
@@ -44,13 +45,6 @@ function lay(fb, art, src, dx, dy, fy, top, bottom, light) {
     if (sy < 0 || sy > ah || (sy === ah && w1 === 0)) continue
     let i = sy * aw + pad - dx
     let o = ty * W
-    if (!light && w1 === 0) {
-      for (let x = 0; x < W; x++, o++, i++) {
-        const c = src[i]
-        if (c !== 0) fb[o] = c
-      }
-      continue
-    }
     const here = sy < ah
     const above = w1 > 0 && sy > 0
     let xa = 0
@@ -63,6 +57,23 @@ function lay(fb, art, src, dx, dy, fy, top, bottom, light) {
       xb = mid + light.half
       sh0 = mid - light.half * 0.22
       sh1 = mid + light.half * 0.02
+    }
+    if (w1 === 0) {
+      for (let run = rows[sy]; run < rows[sy + 1]; run += 2) {
+        const left = Math.max(0, spans[run] + dx - pad)
+        const right = Math.min(W, spans[run + 1] + dx - pad)
+        if (right <= left) continue
+        for (let x = left; x < right; x++) fb[o + x] = src[i + x]
+        if (!light || right <= xa || left >= xb) continue
+        const end = Math.min(right, Math.ceil(xb))
+        for (let x = Math.max(left, Math.ceil(xa)); x < end; x++) {
+          if (x >= sh0 && x < sh1) continue
+          const edge = Math.min(x - xa, xb - x)
+          if (edge < 4 && BAYER[((ty & 3) << 2) | (x & 3)] > edge * 4) continue
+          fb[o + x] = mix(src[i + x], light.col, light.k)
+        }
+      }
+      continue
     }
     for (let x = 0; x < W; x++, o++, i++) {
       let c = here ? src[i] : 0

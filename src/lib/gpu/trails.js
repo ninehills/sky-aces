@@ -1,0 +1,78 @@
+export function createTrails() {
+  let left = new Int32Array(0)
+  let right = new Int32Array(0)
+  let depth = new Float32Array(0)
+  let data = new Uint32Array(0)
+  let words
+  let stride
+  let width
+  let offset
+  let lo
+  let hi
+  let active
+  let base
+
+  function reset({ W, H, colLo, colHi, rowLo, rowHi }) {
+    if (H > left.length) {
+      left = new Int32Array(H)
+      right = new Int32Array(H)
+    }
+    if (W * H > depth.length) depth = new Float32Array(W * H)
+    stride = W
+    width = colHi - colLo
+    offset = colLo
+    lo = rowLo
+    hi = rowHi
+    base = 0
+    clear()
+  }
+
+  function clear() {
+    left.fill(offset + width, lo, hi)
+    right.fill(offset, lo, hi)
+    active = false
+  }
+
+  function pixel(x, y, distance) {
+    if (x < offset || x >= offset + width || y < lo || y >= hi) return
+    active = true
+    if (x < left[y]) left[y] = x
+    if (x >= right[y]) right[y] = x + 1
+    depth[y * stride + x] = distance
+  }
+
+  function upload(queue, buffer, fb) {
+    if (!active) return 0
+    const header = (hi - lo) * 3
+    let total = header
+    for (let y = lo; y < hi; y++) total += Math.max(0, right[y] - left[y]) * 2
+    if ((base + total) * 4 > buffer.size) throw new RangeError('烟雾绘制区域超出设备容量')
+    if (total > data.length) {
+      data = new Uint32Array(Math.max(16384, 2 ** Math.ceil(Math.log2(total))))
+      words = new Float32Array(data.buffer)
+    }
+    let start = header
+    for (let y = lo; y < hi; y++) {
+      const row = (y - lo) * 3
+      const min = left[y], max = right[y]
+      data[row] = min
+      data[row + 1] = max
+      data[row + 2] = base + start
+      if (max <= min) continue
+      let at = y * stride + min
+      for (let x = min; x < max; x++, at++) {
+        data[start++] = fb[at]
+        words[start++] = depth[at]
+        depth[at] = 0
+        fb[at] = 0
+      }
+    }
+    const address = base + 1
+    queue.writeBuffer(buffer, base * 4, data, 0, start)
+    base += start
+    clear()
+    return address
+  }
+
+  return { reset, pixel, upload }
+}

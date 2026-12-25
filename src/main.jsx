@@ -7,6 +7,7 @@ import { Controls } from './components/controls.jsx'
 import { defaults } from './controls.js'
 import { aircraft, countAvailable } from './lib/aircraft.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
+import { prepareGraphics } from './lib/gpu/device.js'
 import { createSound } from './lib/sound.js'
 import './style.css'
 
@@ -65,6 +66,7 @@ function App() {
     document.addEventListener('fullscreenchange', change)
     return () => document.removeEventListener('fullscreenchange', change)
   }, [])
+  useEffect(() => { prepareGraphics() }, [])
   useEffect(() => { setSaved(saveSettings(settings)) }, [settings])
   useEffect(() => { saveRecord(record) }, [record])
   useEffect(() => {
@@ -80,6 +82,10 @@ function App() {
         return
       }
       if (e.target.closest('input,textarea,[contenteditable=true]')) return
+      if (e.code === 'F3') {
+        e.preventDefault()
+        update('showPerformance', !settings.showPerformance)
+      }
       if (e.code === 'KeyU') toggleSound()
       if (e.code === 'KeyV') fullscreen?.()
       if (e.code === 'Comma') toggle()

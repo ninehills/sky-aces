@@ -95,10 +95,13 @@ export function createWorld() {
   let cutHead = 0
   let cutTail = 0
   const nz = new Uint8Array(256 * 256)
+  let revision = 0
+  let cloudRevision = 0
   let top = ZTOP
   const spawn = { x: N / 2, y: N / 2 }
 
   function install(map, anchor) {
+    revision++
     const dx = anchor ? ((anchor.x | 0) - map.spawn.x) & NM : 0
     const dy = anchor ? ((anchor.y | 0) - map.spawn.y) & NM : 0
     tileMap(map.heightMap, heightMap, dx, dy)
@@ -113,6 +116,7 @@ export function createWorld() {
   }
 
   function build(p) {
+    revision++
     const rnd = mulberry32((p.seed | 0) * 7919 + 13)
     for (let i = 0; i < nz.length; i++) nz[i] = (rnd() * 256) | 0
 
@@ -231,6 +235,7 @@ export function createWorld() {
         if (d <= r) next = 0
         else if (d <= r + 3 && cv === cloudBase[oo] && (cv & 15) > 1) next = (cv & 0xf0) | Math.max(1, (cv & 15) - 2)
         if (next === cv) continue
+        cloudRevision++
         cloudN[oo] = next
         const full = ((cutHead + 1) & (CUT_N - 1)) === cutTail
         if (full) { cloudN[cutIdx[cutTail]] = cloudBase[cutIdx[cutTail]]; cutTail = (cutTail + 1) & (CUT_N - 1) }
@@ -246,10 +251,16 @@ export function createWorld() {
     while (cutTail !== cutHead && time - cutAt[cutTail] > CUT_HEAL) {
       const oo = cutIdx[cutTail]
       // (a cell still inside a newer cut stays cut: that one will put it back)
+      cloudRevision++
       cloudN[oo] = cloudBase[oo]
       cutTail = (cutTail + 1) & (CUT_N - 1)
     }
   }
 
-  return { build, install, spawn, get top() { return top }, heightMap, matMap, cloudN, nz, groundAt, groundAhead, cutCloud, restoreClouds }
+  return {
+    build, install, spawn, heightMap, matMap, cloudN, nz, groundAt, groundAhead, cutCloud, restoreClouds,
+    get top() { return top },
+    get revision() { return revision },
+    get cloudRevision() { return cloudRevision },
+  }
 }

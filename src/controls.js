@@ -227,7 +227,7 @@ export const sections = [
     controls: [
       { prop: 'jetScale', control: 'slider', label: '飞机尺寸', min: 0.6, max: 1.6, step: 0.05, default: 0.6 },
       { prop: 'spread', control: 'slider', label: '模型切片间距', min: 1, max: 7, step: 0.1, default: 1 },
-      { prop: 'pixelSize', control: 'slider', label: '像素大小（0 为自动）', min: 0, max: 12, step: 1, default: 3 },
+      { prop: 'pixelSize', control: 'slider', label: '像素大小（0 为自动）', min: 0, max: 12, step: 1, default: 0 },
       { prop: 'intro', control: 'switch', label: '开场时逐层组装飞机', default: false },
     ],
   },
@@ -325,6 +325,13 @@ export const sections = [
   {
     title: '画面',
     controls: [
+      { prop: 'hardware', control: 'switch', label: 'GPU 加速（WebGPU）', default: true },
+      { prop: 'syncDisplay', control: 'switch', label: '跟随屏幕刷新率（高刷优先）', default: true },
+      {
+        prop: 'frameLimit', control: 'slider', label: '帧率上限（FPS）', min: 30, max: 240, step: 30, default: 120,
+        visibleWhen: { prop: 'syncDisplay', equals: false },
+      },
+      { prop: 'showPerformance', control: 'switch', label: '显示帧率与分辨率（F3）', default: false },
       {
         prop: 'bloom',
         control: 'slider',

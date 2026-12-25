@@ -85,6 +85,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
   if (lidB0 > lidB1) { lidB0 = 6; lidB1 = 14; lidY0 = Math.round(PIV_Y) + 3 } // a jet with no glass: a guess
   const SEAT_B = (lidB0 + lidB1) / 2
   const SEAT_H = lidY0 - PIV_Y
+  const model = { sliceA, sliceB, sliceC }
   const seats = {
     fighter: { forward: SEAT_B, height: SEAT_H + 0.5 },
     interceptor: { forward: 17, height: 4 },
@@ -135,8 +136,9 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     transform(3, ax.fx, ax.fy, ax.fz, 1)
     transform(6, ax.ux, ax.uy, ax.uz, stretch)
     const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
-    composeAircraft(planePainter, type, pose, lightIn, cx, cy, time, turrets, flame)
-    planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity)
+    const brush = frame.fleet?.airframe(distance, opacity, outlineCol, palette) ?? planePainter
+    composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame)
+    if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity)
   }
 
   function drawJet(frame, state, j, index) {
@@ -378,6 +380,15 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
         flameOut.count++
       }
     }
+    if (frame.fleet && !lidUp) {
+      frame.fleet.jet(model, {
+        center: [cU, cV, cW], across: [rU, rV, rW], forward: [fU, fV, fW], up: [uU, uV, uW],
+        palL, palR, outline: outlineCol, fade, order: sliceOrder, drop: dropOf, spread: spreadNow, m0, sc,
+        nOff, offX, offY, flameLen: flameOn && !smooth ? flameLen : 0, flameWide, flamePal, bend, arch, boost, behind, puy,
+      })
+      if (flameOn && smooth) smoothFlames()
+      return
+    }
     for (let n = 0; n < JET_H; n++) {
       const y = sliceOrder[n]
       const cnt = sliceC[y].length
@@ -504,10 +515,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
             const bg = _bg[o]
             const fg = _fb[o]
             const k = (fade * 256) | 0
-            const r = ((bg & 255) * (256 - k) + (fg & 255) * k) >> 8
-            const g = (((bg >> 8) & 255) * (256 - k) + ((fg >> 8) & 255) * k) >> 8
-            const b = (((bg >> 16) & 255) * (256 - k) + ((fg >> 16) & 255) * k) >> 8
-            _fb[o] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+            _fb[o] = blend(bg, fg, k)
           }
         } else if (_mk[o] === 0 && ((_mk[o - 1] | _mk[o + 1] | _mk[o - W] | _mk[o + W]) & 1) === 1 && _zb[o] >= cV - 2) {
           _fb[o] = outlineCol

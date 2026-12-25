@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createScene } from '../lib/eject/scene.js'
-import { createFlameLayer } from '../lib/flame-layer.js'
+import { createFrameClock, simulate } from '../lib/frame-clock.js'
+import { createFlightOutput } from './flight-output.js'
 import { capture, Command, PauseMenu } from './menus.jsx'
 import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
@@ -106,6 +107,8 @@ export default function FighterJetEject({
   const wrapRef = useRef(null)
   const instruments = useRef(null)
   const canvasRef = useRef(null)
+  const screenRef = useRef(null)
+  const statsRef = useRef(null)
   const fireRef = useRef(null)
   const sceneRef = useRef(null)
   const viewChange = useRef(onViewChange)
@@ -124,7 +127,6 @@ export default function FighterJetEject({
   })
   const mixRef = useRef(null)
   mixRef.current = { sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume }
-  const scaleRef = useRef(4)
   const layoutRef = useRef(() => {})
   // Intel: a list of the controls, opened from its button. The game stands still while it is open.
   const [intel, setIntel] = useState(false)
@@ -195,8 +197,6 @@ export default function FighterJetEject({
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
-    const ctx = canvas.getContext('2d', { alpha: false })
-    if (!ctx) return
     const scene = createScene(paramsRef.current, undefined, undefined, map)
     sceneRef.current = scene
     const noise = session.noise
@@ -213,60 +213,15 @@ export default function FighterJetEject({
       noise.pause(document.hidden || blockedRef.current)
     }
     document.addEventListener('visibilitychange', onHide)
-    let image = null
-    // the smooth flames have a canvas of their own over the picture, at the screen's full sharpness
-    const fire = fireRef.current
-    let layer = null
-    let fireDead = false
-    const onFireLost = (e) => {
-      e.preventDefault()
-      layer = null
-      fireDead = true
-      setNoFire(true)
-    }
-    fire?.addEventListener('webglcontextlost', onFireLost)
-    const layout = () => {
-      needsFrame.current = true
-      const cw = wrap.clientWidth
-      const ch = wrap.clientHeight
-      if (!cw || !ch) return
-      const auto = Math.min(12, Math.max(2, Math.round(Math.sqrt((cw * ch) / 100000))))
-      const px = pixelRef.current > 0 ? Math.round(pixelRef.current) : auto
-      const lw = Math.ceil(cw / px)
-      const lh = Math.ceil(ch / px)
-      if (canvas.width !== lw || canvas.height !== lh) {
-        canvas.width = lw
-        canvas.height = lh
-        scene.resize(lw, lh)
-        image = null
-      }
-      canvas.style.width = lw * px + 'px'
-      canvas.style.height = lh * px + 'px'
-      canvas.style.left = Math.round((cw - lw * px) / 2) + 'px'
-      canvas.style.top = Math.round((ch - lh * px) / 2) + 'px'
-      if (fire) {
-        const dpr = Math.min(2, window.devicePixelRatio || 1)
-        const smooth = paramsRef.current.flameStyle === 'realistic'
-        const fw = smooth ? Math.round(lw * px * dpr) : 1
-        const fh = smooth ? Math.round(lh * px * dpr) : 1
-        fire.hidden = !smooth
-        if (fire.width !== fw || fire.height !== fh) {
-          fire.width = fw
-          fire.height = fh
-        }
-        fire.style.width = canvas.style.width
-        fire.style.height = canvas.style.height
-        fire.style.left = canvas.style.left
-        fire.style.top = canvas.style.top
-      }
-      scaleRef.current = px
-    }
-    layoutRef.current = layout
-    layout()
-    const ro = new ResizeObserver(layout)
-    ro.observe(wrap)
+    const output = createFlightOutput({
+      wrap, canvas, screen: screenRef.current, fire: fireRef.current, stats: statsRef.current, scene,
+      disableFire: () => setNoFire(true),
+      invalidate() { needsFrame.current = true },
+    })
+    layoutRef.current = () => output.configure(paramsRef.current, pixelRef.current)
+    layoutRef.current()
     let raf = 0
-    let last = performance.now()
+    const clock = createFrameClock()
     const triggers = triggersRef.current // who is holding the cannon's trigger
     triggers.pad = false
     triggers.mouse = false
@@ -398,15 +353,20 @@ export default function FighterJetEject({
     let rescuing = false
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
-      last = now
       if (!scene.width) return
       readPad()
-      if (blockedRef.current && !needsFrame.current) return
+      if (blockedRef.current && !needsFrame.current) {
+        clock.reset()
+        return
+      }
+      const settings = paramsRef.current
+      const limit = settings.syncDisplay ? 0 : settings.frameLimit
+      const dt = clock.frame(now, limit, needsFrame.current)
+      if (dt < 0) return
       const force = needsFrame.current
       needsFrame.current = false
       if (!blockedRef.current) {
-        scene.step(dt)
+        simulate(scene, dt)
         if (tutor.on) {
           tutor.setFlyer(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
           tutor.tick(dt)
@@ -485,20 +445,8 @@ export default function FighterJetEject({
           sub: '',
         })
       }
-      const bytes = scene.render()
-      if (!image) image = new ImageData(bytes, scene.width, scene.height)
-      ctx.putImageData(image, 0, 0)
+      output.render(now, blockedRef.current)
       instruments.current?.(scene, now, force)
-      // smooth flames, if the scene asked for any this frame
-      const flames = scene.flames
-      if (fire && flames.count > 0 && !layer && !fireDead) {
-        layer = createFlameLayer(fire)
-        if (!layer) {
-          fireDead = true
-          setNoFire(true)
-        }
-      }
-      if (fire && !fire.hidden && layer) layer.draw(flames.count, flames.data, fire.width / scene.width, now / 1000)
     }
     raf = requestAnimationFrame(frame)
 
@@ -599,14 +547,12 @@ export default function FighterJetEject({
     window.addEventListener('blur', onBlur)
     return () => {
       cancelAnimationFrame(raf)
-      ro.disconnect()
+      output.dispose()
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('gamepadconnected', onPadOn)
       window.removeEventListener('gamepaddisconnected', onPadOff)
-      fire?.removeEventListener('webglcontextlost', onFireLost)
-      layer?.dispose()
       document.removeEventListener('visibilitychange', onHide)
       noise.dispose()
       soundRef.current = null
@@ -620,7 +566,7 @@ export default function FighterJetEject({
   }, [signature, map])
   useEffect(() => {
     layoutRef.current()
-  }, [pixelSize, params.flameStyle])
+  }, [pixelSize, params.flameStyle, params.hardware])
   useEffect(() => {
     soundRef.current?.configure(mixRef.current)
   }, [sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume])
@@ -643,7 +589,8 @@ export default function FighterJetEject({
   }, [blocked])
   const toScene = (e) => {
     const r = canvasRef.current.getBoundingClientRect()
-    return [(e.clientX - r.left) / scaleRef.current, (e.clientY - r.top) / scaleRef.current]
+    const { width, height } = sceneRef.current
+    return [(e.clientX - r.left) * width / r.width, (e.clientY - r.top) * height / r.height]
   }
 
   // Fingers fly differently from a mouse: a finger steers for as long as it is down, a quick
@@ -809,7 +756,9 @@ export default function FighterJetEject({
         aria-label="像素空战。方向键或 WASD 驾驶，Shift 加力，空格切换视角，右键或 J 开火，M 发射导弹，I 查看操作说明，Esc 暂停。"
         role="img"
       />
+      <canvas ref={screenRef} className="gpu-output" aria-hidden="true" hidden />
       <canvas ref={fireRef} aria-hidden="true" />
+      <output ref={statsRef} hidden={!params.showPerformance} className="performance pixel-box" aria-live="off" />
       {!blocked && (
         <div className="help-actions" {...capture}>
           {showHint && <Command label="操作说明" shortcut="I" icon="help" onClick={() => openIntel(true)} />}

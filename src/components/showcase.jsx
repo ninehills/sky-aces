@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { createScene } from '../lib/eject/scene.js'
+import { createFlightOutput } from './flight-output.js'
+import { createFrameClock, simulate } from '../lib/frame-clock.js'
 
 function previewSettings(values, width, height) {
   const type = values.playerType === 'random' ? 'fighter' : values.playerType
@@ -16,6 +18,7 @@ function previewSettings(values, width, height) {
 
 export function Showcase({ settings, map }) {
   const ref = useRef(null)
+  const screen = useRef(null)
   const update = useRef(null)
   const latest = useRef({ settings, map })
   latest.current = { settings, map }
@@ -23,56 +26,48 @@ export function Showcase({ settings, map }) {
     const canvas = ref.current
     const view = canvas.parentElement
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    const ctx = canvas.getContext('2d', { alpha: false })
     const scene = createScene(previewSettings(settings, view.clientWidth, view.clientHeight), undefined, undefined, map)
-    let image
+    const clock = createFrameClock()
+    let dirty = true
     let elapsed = 0
-    let last = 0
     let raf = 0
-    function paint() {
-      const data = scene.render()
-      if (!image) image = new ImageData(data, scene.width, scene.height)
-      ctx.putImageData(image, 0, 0)
-    }
-    function layout() {
-      const w = view.clientWidth
-      const h = view.clientHeight
-      if (!w || !h) return
-      const px = Math.max(2, Math.ceil(Math.sqrt(w * h / 180000)))
-      const width = Math.ceil(w / px)
-      const height = Math.ceil(h / px)
-      if (canvas.width !== width || canvas.height !== height || !image) {
-        canvas.width = width
-        canvas.height = height
-        scene.resize(width, height)
-        image = null
-      }
-      scene.setParams(previewSettings(latest.current.settings, w, h), latest.current.map)
-      paint()
-    }
+    const output = createFlightOutput({
+      wrap: view, canvas, screen: screen.current, fire: null, stats: null, scene, disableFire: null,
+      invalidate() {
+        dirty = true
+        scene.setParams(previewSettings(latest.current.settings, view.clientWidth, view.clientHeight), latest.current.map)
+      },
+    })
     const frame = now => {
       raf = requestAnimationFrame(frame)
-      const delta = now - last
-      if (delta < 1000 / 30 - 1 || document.hidden || reduced.matches || !image) return
-      last = now
-      const dt = Math.min(delta, 55) * 0.00049
+      if (document.hidden || (reduced.matches && !dirty)) {
+        clock.reset()
+        return
+      }
+      const opts = latest.current.settings
+      const limit = view.dataset.graphics === 'webgpu' ? (opts.syncDisplay ? 0 : opts.frameLimit) : 30
+      const dt = clock.frame(now, limit, dirty) * 0.49
+      if (dt < 0 || !scene.width) return
+      dirty = false
       elapsed += dt
       scene.setKeys(0.025 * Math.sin(elapsed * 0.45), 0, false)
-      scene.step(dt)
+      simulate(scene, dt)
       scene.takeSounds()
-      paint()
+      output.render(now, false)
     }
-    update.current = layout
-    const observer = new ResizeObserver(layout)
-    observer.observe(view)
-    layout()
+    update.current = () => output.configure(latest.current.settings, 0)
     raf = requestAnimationFrame(frame)
     return () => {
       cancelAnimationFrame(raf)
-      observer.disconnect()
+      output.dispose()
       update.current = null
     }
   }, [])
   useEffect(() => update.current?.(), [settings, map])
-  return <canvas ref={ref} className="showcase" aria-hidden="true" />
+  return (
+    <>
+      <canvas ref={ref} className="showcase" aria-hidden="true" />
+      <canvas ref={screen} className="showcase" aria-hidden="true" hidden />
+    </>
+  )
 }

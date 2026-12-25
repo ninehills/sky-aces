@@ -7,7 +7,9 @@
   cursor: crosshair; touch-action: none; user-select: none; background: #2468b4;
   -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
-.flight-screen > canvas:not([hidden]) { position: absolute; display: block; pointer-events: none }
+.flight-screen > canvas:not([hidden]) {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
+}
 .pixel-box {
   border: 2px solid var(--ink); background: #11253eea;
   box-shadow: inset 0 2px #47658a, inset 0 -2px #0d1a30, var(--shadow);
@@ -125,3 +127,13 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
   .flight-note { animation: hide-note 2.4s steps(1) forwards }
 }
 @keyframes hide-note { to { visibility: hidden } }
+.performance {
+  pointer-events: none; position: absolute; bottom: var(--bottom); left: 50%; translate: -50% 0;
+  padding: 2px 8px; white-space: pre; color: var(--cyan);
+}
+@container (width < 820px) {
+  .performance { bottom: calc(var(--bottom) + 40px) }
+}
+@container (width < 820px) or (height < 450px) {
+  .flight-screen:has(.touch-panel) .performance { bottom: calc(var(--bottom) + 128px) }
+}

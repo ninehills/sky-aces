@@ -1,0 +1,106 @@
+import { defaults } from '../src/controls.js'
+import { createScene } from '../src/lib/eject/scene.js'
+import { generateMap } from '../src/lib/eject/world.js'
+import { prepareGraphics } from '../src/lib/gpu/device.js'
+import { createRenderer } from '../src/lib/gpu/renderer.js'
+import { simulate } from '../src/lib/frame-clock.js'
+
+const canvas = document.querySelector('canvas')
+const report = document.querySelector('#report')
+const tile = document.createElement('canvas')
+tile.width = 640
+tile.height = 360
+const probe = tile.getContext('2d', { willReadFrequently: true })
+probe.imageSmoothingEnabled = false
+
+function check(ok, message) {
+  if (!ok) throw new Error(message)
+}
+
+function compare(scene, renderer) {
+  const { width, height } = scene
+  scene.render(renderer)
+  probe.drawImage(canvas, 0, 0, width, height)
+  const pixels = probe.getImageData(0, 0, width, height).data
+  const soft = scene.render()
+  let sum = 0, large = 0
+  for (let i = 0; i < soft.length; i += 4) {
+    const diff = (Math.abs(soft[i] - pixels[i]) + Math.abs(soft[i + 1] - pixels[i + 1]) + Math.abs(soft[i + 2] - pixels[i + 2])) / 3
+    sum += diff
+    if (diff > 32) large++
+  }
+  const error = sum / (width * height)
+  check(error < 4 && large < width * height * 0.02, '两种渲染结果差异过大 ' + error.toFixed(2))
+  return +error.toFixed(2)
+}
+
+async function run(driver, renderer, scene, count) {
+  const queue = driver.device.queue
+  const times = []
+  const frame = () => {
+    simulate(scene, 1 / 120)
+    scene.takeSounds()
+    scene.render(renderer)
+  }
+  for (let i = 0; i < 48; i++) {
+    frame()
+    await queue.onSubmittedWorkDone()
+  }
+  const started = performance.now()
+  for (let i = 0; i < count; i++) {
+    if (i === 60) scene.roll()
+    const t = performance.now()
+    frame()
+    await queue.onSubmittedWorkDone()
+    times.push(performance.now() - t)
+  }
+  const elapsed = performance.now() - started
+  check(driver.healthy, '图形设备发生错误')
+  times.sort((a, b) => a - b)
+  const ms = p => +times[Math.ceil(times.length * p) - 1].toFixed(2)
+  return {
+    fps: +(count * 1000 / elapsed).toFixed(2),
+    p50: ms(0.5), p95: ms(0.95), p99: ms(0.99), max: ms(1),
+    long: times.filter(t => t > 1000 / 60).length,
+  }
+}
+
+async function verify() {
+  const driver = await prepareGraphics()
+  check(driver?.healthy, '当前环境无法初始化 WebGPU')
+  const renderer = createRenderer(driver, canvas)
+  const count = 360
+  const lines = ['3840 × 2160 / 640 × 360　逐帧等待 GPU 完成　每组 ' + count + ' 帧']
+  const results = []
+  const base = { ...defaults, terrain: 'city', enemies: 4, interceptors: 3, bombers: 3 }
+  const map = generateMap(base)
+  try {
+    for (const playerType of ['fighter', 'interceptor', 'bomber']) {
+      for (const view of ['chase', 'cockpit', 'top']) {
+        const params = { ...base, playerType, view }
+        const scene = createScene({ ...params, grain: 0 }, undefined, undefined, map)
+        scene.resize(tile.width, tile.height)
+        for (let step = 0; step < 65; step++) simulate(scene, 1 / 120)
+        check(scene.radar.foes.length === 10, '敌机编队数量错误')
+        const error = compare(scene, renderer)
+        scene.setParams(params)
+        scene.setKeys(0.23, 0, true)
+        scene.setFire(true)
+        const stats = await run(driver, renderer, scene, count)
+        results.push({ playerType, view, error, ...stats })
+        lines.push([scene.aircraft.label, view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
+        report.textContent = lines.join('\n')
+      }
+    }
+    report.dataset.results = JSON.stringify(results)
+    check(results.every(row => row.fps >= 120), '部分组合的逐帧处理速度低于 120 FPS')
+    report.dataset.status = 'passed'
+  } finally {
+    renderer.dispose()
+  }
+}
+
+verify().catch(error => {
+  report.dataset.status = 'failed'
+  report.textContent += '\n' + error.message
+})

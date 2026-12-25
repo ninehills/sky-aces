@@ -1,0 +1,158 @@
+import { createTrails } from './trails.js'
+import { createFleet } from './fleet.js'
+import { createMaps, createProjection } from './maps.js'
+
+const storage = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
+
+function group(device, pipeline, entries) {
+  return device.createBindGroup({
+    layout: pipeline.getBindGroupLayout(0),
+    entries: entries.flatMap((entry, binding) => {
+      if (!entry) return []
+      return [{ binding, resource: entry instanceof GPUBuffer ? { buffer: entry } : entry }]
+    }),
+  })
+}
+
+function targets(driver, size, fixed) {
+  const { device, pipelines } = driver
+  const { w, h, capacity } = size
+  const resources = []
+  const memory = (label, bytes) => {
+    const buffer = device.createBuffer({ label, size: bytes, usage: storage() })
+    resources.push(buffer)
+    return buffer
+  }
+  const surface = (label, usage) => {
+    const texture = device.createTexture({ label, size: [w, h], format: 'rgba8unorm', usage })
+    resources.push(texture)
+    return texture
+  }
+  const hits = memory('地形深度', capacity * 4)
+  const ink = memory('飞机深度与材质', capacity * 4)
+  const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, (capacity + 2 * Math.ceil(Math.sqrt(capacity))) * 16))
+  const image = memory('合成画面', w * h * 4)
+  const half = ((w + 1) >> 1) * ((h + 1) >> 1)
+  const glow = memory('高光', half * 16)
+  const temp = memory('模糊缓存', half * 16)
+  const overlay = surface('前景', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
+  const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
+  const raw = [fixed.view, fixed.depths, ...fixed.maps.views.slice(0, 3), hits]
+  const passes = []
+  function compute(key, bindings, x, y) {
+    const pipeline = pipelines[key]
+    passes.push({ key, pipeline, group: group(device, pipeline, bindings), x, y })
+  }
+  const hx = Math.ceil(w / 16), hy = Math.ceil(h / 16)
+  compute('landscape', raw, 0, 0)
+  compute('aircraft', [fixed.view, ...fixed.fleet.geometry, ink], 0, 1)
+  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3), overlay.createView(), image, ink, fixed.fleet.colors, rear],
+    Math.ceil(w / 8), Math.ceil(h / 8))
+  compute('highlights', [fixed.view, image, fixed.hot, glow], hx, hy)
+  compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
+  compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
+  compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
+  const output = group(device, pipelines.present, [result.createView()])
+  return { ...size, hits, ink, rear, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
+}
+
+export function createRenderer(driver, canvas) {
+  const { device, format, pipelines } = driver
+  const { queue } = device
+  const ctx = canvas.getContext('webgpu')
+  if (!ctx) return null
+  ctx.configure({ device, format, alphaMode: 'opaque' })
+  const data = createProjection()
+  const colors = new Uint32Array(336)
+  const upload = (label, size) => device.createBuffer({ label, size, usage: storage() })
+  const fixed = {
+    maps: createMaps(device),
+    fleet: createFleet(device),
+    trails: createTrails(),
+    view: device.createBuffer({
+      label: '投影参数', size: data.view.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    }),
+    depths: upload('地形采样', data.depths.byteLength),
+    palette: upload('环境色板', colors.byteLength),
+    hot: upload('发光材质', 32768),
+  }
+  let target
+  let lastLight
+  let frames = 0
+  let count = 0
+
+  function begin(frame, state) {
+    const { frameW: w, frameH: h, colLo, colHi, rowLo, rowHi } = frame
+    const area = (colHi - colLo) * (rowHi - rowLo)
+    if (!target || target.w !== w || target.h !== h || target.capacity < area) {
+      const max = Math.floor(device.limits.maxStorageBufferBindingSize / 4)
+      const capacity = Math.min(max, Math.ceil(Math.hypot(w, 2 * h) + 8) ** 2)
+      if (area > capacity) throw new RangeError('画面超出设备缓冲区容量')
+      target?.dispose()
+      target = targets(driver, { w, h, capacity }, fixed)
+    }
+    fixed.fleet.reset()
+    fixed.trails.reset(frame)
+    fixed.maps.sync(state.world)
+    if (state.sunlight !== lastLight) {
+      state.terrain.writeColors(colors)
+      queue.writeBuffer(fixed.palette, 0, colors)
+      queue.writeBuffer(fixed.hot, 0, state.post.hot)
+      lastLight = state.sunlight
+    }
+    count = data.prepare(frame, state)
+    target.passes[0].x = Math.ceil((colHi - colLo) / 32)
+    target.passes[0].y = Math.ceil((count - 1) / 4)
+  }
+
+  function backdrop(frame) {
+    data.view[50] = fixed.trails.upload(queue, target.rear, frame.fb)
+    data.view[51] = 0
+  }
+
+  function weapons(frame) {
+    data.view[51] = fixed.trails.upload(queue, target.rear, frame.fb)
+  }
+
+  function present(bytes, look) {
+    const { w, h, passes, output, hits, ink, overlay } = target
+    passes[1].x = fixed.fleet.flush()
+    const { view, depths } = data
+    view.set([look.bloom, look.vivid, look.vignette, look.grain, look.flash, ++frames % 65536], 44)
+    queue.writeBuffer(fixed.view, 0, view)
+    queue.writeBuffer(fixed.depths, 0, depths, 0, count * 4)
+    queue.writeTexture({ texture: overlay }, bytes, { bytesPerRow: w * 4 }, [w, h])
+    const encoder = device.createCommandEncoder()
+    encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
+    encoder.clearBuffer(ink, 0, view[2] * view[3] * 4)
+    const pass = encoder.beginComputePass()
+    for (let i = 0; i < passes.length; i++) {
+      const entry = passes[i]
+      if (entry.x === 0 || entry.y === 0) continue
+      if (look.bloom <= 0.01 && (entry.key === 'highlights' || entry.key === 'horizontal' || entry.key === 'vertical')) continue
+      pass.setPipeline(entry.pipeline)
+      pass.setBindGroup(0, entry.group)
+      pass.dispatchWorkgroups(entry.x, entry.y)
+    }
+    pass.end()
+    const render = encoder.beginRenderPass({
+      colorAttachments: [{
+        view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1],
+      }],
+    })
+    render.setPipeline(pipelines.present)
+    render.setBindGroup(0, output)
+    render.draw(3)
+    render.end()
+    queue.submit([encoder.finish()])
+  }
+
+  function dispose() {
+    ctx.unconfigure()
+    target?.dispose()
+    fixed.maps.dispose()
+    fixed.fleet.dispose()
+    for (const resource of [fixed.view, fixed.palette, fixed.hot, fixed.depths]) resource.destroy()
+  }
+  return { begin, backdrop, weapons, present, dispose, fleet: fixed.fleet, trails: fixed.trails, get healthy() { return driver.healthy } }
+}

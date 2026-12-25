@@ -1,0 +1,233 @@
+@group(0) @binding(5) var<storage, read> hits: array<u32>;
+@group(0) @binding(6) var<storage, read> palette: array<u32>;
+@group(0) @binding(7) var noise: texture_2d<u32>;
+@group(0) @binding(8) var skyline: texture_2d<u32>;
+@group(0) @binding(9) var silhouettes: texture_2d<u32>;
+@group(0) @binding(10) var foreground: texture_2d<f32>;
+@group(0) @binding(11) var<storage, read_write> picture: array<u32>;
+
+struct Livery {
+  depth: f32, opacity: f32, outline: u32, layers: u32, tones: array<u32, 288>,
+}
+@group(0) @binding(12) var<storage, read> aircraftInk: array<u32>;
+@group(0) @binding(13) var<storage, read> paintwork: array<Livery>;
+@group(0) @binding(14) var<storage, read> rear: array<u32>;
+
+fn paint(index: u32) -> vec3f {
+  return unpack4x8unorm(palette[index]).rgb;
+}
+
+fn hashed(a: u32) -> u32 {
+  let h = (a ^ (a >> 13u)) * 0x5bd1e995u;
+  return ((h ^ (h >> 15u)) * 0x2c1b3c6du) >> 24u;
+}
+fn detail(u: i32, v: i32) -> f32 {
+  return f32(textureLoad(noise, vec2i(u, v) & vec2i(255), 0).r);
+}
+fn skyTex(u: i32, v: i32) -> u32 {
+  return textureLoad(skyline, vec2i(u & 4095, v), 0).r;
+}
+
+fn atmosphere(pixel: vec2i) -> vec3f {
+  let point = vec2f(pixel);
+  let up = view.sky.y - point.y;
+  let haze = paint(273u);
+  if (up <= 0.0 || view.lens.y < 1e-7) { return haze; }
+  let dx = point.x - view.bounds.z;
+  let ray = atan2(dx, view.sky.w) - view.lens.w;
+  let index = i32(floor(ray * 651.89865)) & 4095;
+  let coord = up * 651.89865 * inverseSqrt(view.sky.w * view.sky.w + dx * dx);
+  let bayer = array<u32, 16>(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  let threshold = f32(bayer[(pixel.y & 3) * 4 + (pixel.x & 3)]);
+  var col = paint(280u + min(27u, u32(up * view.sky.z + threshold / 32.0)));
+  let uv = (point - view.sun.xy) / view.sun.z;
+  let d = dot(uv, uv);
+  let moon = view.light.y > 0.0;
+  let glow = paint(325u);
+  let time = view.origin.w;
+  if (d < 1.0 && view.sun.w > 0.0) {
+    let crater = moon && (d > 0.85 || length(uv + vec2f(0.31, -0.26)) < 0.249 ||
+      length(uv + vec2f(-0.37, 0.37)) < 0.187);
+    col = mix(col, paint(select(324u, 326u, crater)), view.sun.w);
+  } else if (d < 35.0) {
+    let shine = max(0.0, 1.0 - sqrt(d / 35.0));
+    let strength = shine * shine * select(236.0, 169.0, moon) * view.sun.w;
+    col = mix(col, glow, floor(strength / 12.0) * (12.0 / 256.0));
+  } else if (view.light.x > 0.15 && coord > 80.0) {
+    if (hashed(u32(index / 2) * 73u + u32(coord * 0.5) * 9973u) == 0u) {
+      col = mix(col, paint(327u), view.light.x * (146.0 + 92.0 * sin(time * 1.7 + f32(index) * 3.0)) / 256.0);
+    }
+  }
+  if (coord < 394.0 && view.light.w > 0.0) {
+    let cv = skyTex(index - i32(time * 2.5), i32(coord));
+    if (cv != 0u && cv >> 3u < u32(view.light.w)) {
+      let tone = cv & 7u;
+      let opacity = select(select(171.0, 215.0, tone == 4u), 92.0, tone > 4u);
+      let cloud = mix(paint(308u + tone), glow, max(0.0, 36.0 - d) * 3.4 * view.sun.w / 256.0);
+      col = mix(col, cloud, opacity / 256.0);
+    }
+  }
+  if (coord < 160.0) {
+    let mountain = f32(skyTex(index, 394)) * view.sky.x - 9.0;
+    let distant = f32(skyTex(index + 1312, 394)) * view.sky.x * 0.91;
+    if (coord < distant) { col = paint(328u); }
+    if (coord < mountain) {
+      let tone = skyTex(index, 395 + i32((coord + 9.0) / view.sky.x));
+      col = paint(316u + select(tone, 2u, tone == 0u));
+    }
+    col = mix(haze, col, min(1.0, coord * 5.2 / 256.0));
+  }
+  return col;
+}
+
+fn shade(pos: vec2f, height: i32) -> bool {
+  let sun = view.direction.xy;
+  if (cloudAt(pos + sun * 40.0) > 1u) { return true; }
+  for (var j = 0u; j < u32(view.sheet.w); j++) {
+    let s = view.shadow[j];
+    let d = pos - s.center + sun * f32(height);
+    let xy = vec2f(dot(d, s.across) + s.size.x * 0.5, s.pivot - dot(d, s.forward));
+    if (all(xy >= vec2f(0)) && all(xy < s.size)) {
+      if (textureLoad(silhouettes, vec2i(xy) + vec2i(0, i32(s.row)), 0).x != 0u) { return true; }
+    }
+  }
+  return false;
+}
+
+fn sea(color: vec3f, x: f32, row: vec4f, uv: vec2i, kind: u32, shadow: bool) -> vec3f {
+  let time = view.origin.w;
+  let a = i32(time * 6.0) & 1023;
+  let b = i32(time * 4.0) & 1023;
+  var out = color;
+  if (kind == 3u) {
+    if (((u32(detail(uv.x, uv.y)) + u32(view.drift.w)) & 255u) < 120u) {
+      out = paint(select(276u, 66u, shadow));
+    }
+  } else if (!shadow && row.w < 1.8) {
+    let n = detail((uv.x + a) >> 2u, uv.y);
+    if (n > 243.0 && detail((uv.x + 1024 - b) >> 2u, uv.y + 91) > 128.0) {
+      out = paint(select(274u, 275u, n > 252.0));
+    }
+  }
+  if (shadow || kind == 3u || view.lens.y < 0.0001 || view.direction.z <= 0.1) { return out; }
+  let height = view.origin.z + view.lens.z / view.lens.y;
+  let angle = height / max(1.0, row.x + 1.0 / view.lens.y);
+  let sheen = clamp(1.0 - abs(angle - view.direction.w / view.direction.z) * 1.55, 0.0, 1.0);
+  let width = max(1.0, view.size.x * (0.036 + 0.085 * (1.0 - sheen)));
+  let strength = max(0.0, 1.0 - abs(x - view.drift.z) / width) * sheen * view.sun.w;
+  let glint = detail((uv.x + b) >> 3u, uv.y);
+  if (glint * strength > 46.0) {
+    out = mix(out, paint(select(325u, 275u, glint > 193.0)), strength * (244.0 / 256.0));
+  }
+  return out;
+}
+
+fn groundColor(pixel: vec2i, code: u32, row: vec4f, near: vec4f) -> vec3f {
+  if (code >= 80u) { return paint(256u + code - 81u); }
+  if (code == 64u) { return paint(272u); }
+  if (code == 48u) {
+    let level = i32(floor((near.z - f32(pixel.y) - 1.0) / near.y)) - 40;
+    return paint(264u + u32(clamp(level, 0, 7)));
+  }
+  if (code == 3u) { return paint(27u); }
+  if (code == 4u) { return paint(151u); }
+  let x = f32(pixel.x);
+  let pos = floor(worldPoint(x, row));
+  let uv = terrainPoint(pos);
+  let h = altitude(uv);
+  let kind = material(uv);
+  let shaded = shade(pos, h);
+  let windows = view.light.x + view.light.z * 0.65;
+  let offset = select(0u, 64u, shaded);
+  let roof = paint(offset + kind);
+  if (kind < 4u) { return sea(roof, x, row, vec2i(pos), kind, shaded); }
+  if (code == 1u) {
+    if (kind == 28u && u32(view.origin.w * 2.0) % 3u == 0u) { return vec3f(1.0, 0.392, 0.251); }
+    if (kind == 26u || kind == 29u) { return mix(roof, paint(277u), windows); }
+    return roof;
+  }
+  var side = paint(128u + offset + kind);
+  if (kind >= 30u && kind <= 35u) {
+    if (altitude(uv + vec2i(-1, 0)) < h || altitude(uv + vec2i(1, 0)) < h) {
+      side = paint(192u + kind);
+    }
+    if (((uv.x + uv.y) & 3) != 0 && row.w < 3.0) {
+      let story = i32(f32(pixel.y - lineAt(near, h)) * row.w);
+      let lit = detail(story * 7 + uv.y, uv.x + uv.y);
+      if ((story & 3) == 2 && lit >= 100.0 * windows) {
+        return paint(select(278u, 277u, lit > 201.0));
+      }
+    }
+  }
+  return side;
+}
+
+fn background(xy: vec2i, key: u32) -> vec3f {
+  if (key == 0u) { return atmosphere(xy); }
+  let i = 4097u - (key >> 8u);
+  let row = rows[i];
+  let color = groundColor(xy, key & 255u, row, rows[i - 1u]);
+  let start = 300.0 + 2.0 * view.origin.z;
+  if (view.lens.y <= 0.0 || row.x <= start) { return color; }
+  let fog = sqrt((row.x - start) / (1200.0 + view.origin.z));
+  return mix(color, paint(273u), min(1.0, floor(fog * 10.0 + 0.5) * 0.1));
+}
+
+fn trailColor(xy: vec2i, key: u32, address: f32) -> vec4f {
+  if (address == 0.0) { return vec4f(0); }
+  let row = u32(address) - 1u + 3u * u32(xy.y - i32(view.bounds.y));
+  let x = u32(xy.x);
+  if (x < rear[row] || x >= rear[row + 1u]) { return vec4f(0); }
+  let index = rear[row + 2u] + (x - rear[row]) * 2u;
+  if (key != 0u && rows[4097u - (key >> 8u)].x < bitcast<f32>(rear[index + 1u])) { return vec4f(0); }
+  return unpack4x8unorm(rear[index]);
+}
+
+fn visiblePart(at: vec2i) -> u32 {
+  if (any(vec2u(at - vec2i(view.bounds.xy)) >= vec2u(view.size.zw))) { return 0u; }
+  let mark = aircraftInk[rasterIndex(at)];
+  if ((mark & 511u) >= 256u && paintwork[mark >> 27u].layers != 0u) { return 0u; }
+  return mark;
+}
+
+fn aircraftColor(xy: vec2i, at: u32, key: u32, behind: vec3f) -> vec3f {
+  let mark = aircraftInk[at];
+  let a = visiblePart(xy + vec2i(1, 0));
+  let b = visiblePart(xy - vec2i(1, 0));
+  let c = visiblePart(xy + vec2i(0, 1));
+  let d = visiblePart(xy - vec2i(0, 1));
+  let near = max(max(a, b), max(c, d));
+  let id = max(mark, near) >> 27u;
+  if (id == 0u) { return behind; }
+  if (key != 0u && rows[4097u - (key >> 8u)].x < paintwork[id].depth - 1.0) { return behind; }
+  let alpha = paintwork[id].opacity;
+  let edge = unpack4x8unorm(paintwork[id].outline).rgb;
+  if ((mark >> 27u) != id) {
+    if (paintwork[id].layers != 0u && alpha < 1.0) { return behind; }
+    return mix(behind, edge, alpha);
+  }
+  var color = unpack4x8unorm(paintwork[id].tones[mark & 511u]).rgb;
+  if (paintwork[id].layers == 0u && (near >> 9u) > (mark >> 9u) + 1536u) {
+    color = mix(color, edge, 0.5);
+  }
+  return mix(behind, color, alpha);
+}
+
+@compute @workgroup_size(8, 8)
+fn composite(@builtin(global_invocation_id) gid: vec3u) {
+  if (any(gid.xy >= vec2u(view.size.xy))) { return; }
+  let xy = unroll(gid.xy);
+  let at = rasterIndex(xy);
+  let key = hits[at];
+  let fg = textureLoad(foreground, vec2i(gid.xy), 0);
+  var col = fg.rgb;
+  if (fg.a < 1.0) {
+    let back = trailColor(xy, key, view.fx.z);
+    let front = trailColor(xy, key, view.fx.w);
+    let below = back.rgb + background(xy, key) * (1.0 - back.a);
+    let model = aircraftColor(xy, at, key, below);
+    col += (front.rgb + model * (1.0 - front.a)) * (1.0 - fg.a);
+  }
+  col = mix(col, vec3f(1.0, 0.957, 0.839), min(1.0, view.fx.x) * (150.0 / 256.0));
+  picture[gid.x + gid.y * u32(view.size.x)] = pack4x8unorm(vec4f(col, 1.0));
+}

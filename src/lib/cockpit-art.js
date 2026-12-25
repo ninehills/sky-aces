@@ -98,6 +98,24 @@ export class Sheet {
   }
 }
 
+function foreground(pixels, width, height) {
+  const spans = []
+  const rows = new Uint32Array(height + 1)
+  for (let y = 0; y < height; y++) {
+    const start = y * width
+    let x = 0
+    while (x < width) {
+      while (x < width && !pixels[start + x]) x++
+      if (x === width) break
+      spans.push(x)
+      while (x < width && pixels[start + x]) x++
+      spans.push(x)
+    }
+    rows[y + 1] = spans.length
+  }
+  return { pixels, rows, spans: new Uint32Array(spans) }
+}
+
 /** paints the fixed parts of the cockpit for a frame of W × H */
 export function buildCockpit(W, H, pal) {
   const s = H / 300
@@ -553,7 +571,8 @@ export function buildCockpit(W, H, pal) {
 
   return {
     W, H, s, cx, pad, aw, ah,
-    rear: rv.buf, canopy: cv.buf, panel: pv.buf, deck: kv.buf,
+    rear: foreground(rv.buf, aw, ah), canopy: foreground(cv.buf, aw, ah),
+    panel: foreground(pv.buf, aw, ah), deck: foreground(kv.buf, aw, ah),
     panelTop, deckTop, rearBottom,
     radar, status, ball, dials, lamps, panelKeys, deckKeys, throttle, stick, pal,
   }

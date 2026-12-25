@@ -48,7 +48,14 @@ input[type=number] { appearance: textfield }
 input::-webkit-inner-spin-button, input::-webkit-outer-spin-button, input::-webkit-search-cancel-button { appearance: none }
 svg { display: block; flex: none }
 canvas { image-rendering: pixelated }
-.workspace { height: 100dvh; display: flex; isolation: isolate; position: relative }
+.workspace {
+  --ui-scale: 1;
+  height: calc(100dvh / var(--ui-scale)); zoom: var(--ui-scale);
+  display: flex; isolation: isolate; position: relative;
+}
+@media (min-width: 1850px) and (min-height: 1000px) { .workspace { --ui-scale: 1.5 } }
+@media (min-width: 2480px) and (min-height: 1360px) { .workspace { --ui-scale: 2 } }
+@media (min-width: 3650px) and (min-height: 2000px) { .workspace { --ui-scale: 3 } }
 .workspace main { flex: 1; min-width: 0; display: flex; flex-direction: column }
 .game { flex: 1; position: relative; min-height: 0; container-type: size; overflow: hidden }
 .scrim { display: none }

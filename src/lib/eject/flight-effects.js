@@ -73,7 +73,7 @@ export function exhaustSmoke(jets, smoke, smokeHead, { length, bend, boost, afte
   return smokeHead
 }
 
-export function drawTrails({ W, H, fb, zbuf, project }, { jets, wreck, jetFade, trailPal, time }) {
+export function drawTrails({ W, H, fb, zbuf, project, trails }, { jets, wreck, jetFade, trailPal, time }) {
   const LIFE = 2.6
   const _fb = fb
   const _zb = zbuf
@@ -107,7 +107,9 @@ export function drawTrails({ W, H, fb, zbuf, project }, { jets, wreck, jetFade, 
                 for (let xx = x0; xx < x0 + thick; xx++) {
                   if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue
                   if (_zb[yy * W + xx] < prV - 1) continue // behind a hill or a cloud
-                  if (alpha * 16 > BAYER[((yy & 3) << 2) | (xx & 3)]) _fb[yy * W + xx] = col
+                  if (alpha * 16 <= BAYER[((yy & 3) << 2) | (xx & 3)]) continue
+                  _fb[yy * W + xx] = col
+                  trails?.pixel(xx, yy, prV - 1)
                 }
               }
             }
@@ -121,7 +123,7 @@ export function drawTrails({ W, H, fb, zbuf, project }, { jets, wreck, jetFade, 
   }
 }
 
-export function drawWake({ W, H, fb, zbuf, project, vQ, vTan }, { wake, time, sunlight, heightMap, matMap, sc }) {
+export function drawWake({ W, H, fb, zbuf, project, vQ, vTan, trails }, { wake, time, sunlight, heightMap, matMap, sc }) {
   // (seen from behind, what lies flat on the sea is squashed; from overhead it is not)
   const flat = vQ > 1e-6 ? clamp(vTan / Math.sqrt(1 + vTan * vTan), 0.22, 1) : 1
   for (let i = 0; i < WAKE_N; i++) {
@@ -158,13 +160,14 @@ export function drawWake({ W, H, fb, zbuf, project, vQ, vTan }, { wake, time, su
           // broken up at its edge, and more and more as it fades: foam, not paint
           if (BAYER[((yy & 3) << 2) | (xx & 3)] < d2 * 7 + u * 12 - 5) continue
           fb[to] = blend(fb[to], sunlight.foamCol, strength)
+          trails?.pixel(xx, yy, prV - 2)
         }
       }
     }
   }
 }
 
-export function drawSmoke({ W, H, fb, zbuf, project }, { smoke, time, darkness }) {
+export function drawSmoke({ W, H, fb, zbuf, project, trails }, { smoke, time, darkness }) {
   const _fb = fb
   const _zb = zbuf
   const night = 1 - darkness * 0.45
@@ -204,7 +207,9 @@ export function drawSmoke({ W, H, fb, zbuf, project }, { smoke, time, darkness }
         const r = ((bg & 255) * (256 - k) + cr * k) >> 8
         const g = (((bg >> 8) & 255) * (256 - k) + cg * k) >> 8
         const b = (((bg >> 16) & 255) * (256 - k) + cb * k) >> 8
-        _fb[at] = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
+        trails?.pixel(x, y, prV - 1)
+        const a = 255 - (((255 - (bg >>> 24)) * (256 - k)) >> 8)
+        _fb[at] = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
       }
     }
   }

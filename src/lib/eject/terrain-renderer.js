@@ -4,6 +4,7 @@ import { N, NM, NSHIFT, NC, NCM, NCSHIFT, CK, CLOUD_ALT } from './world.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
 import { blend } from './pixels.js'
+import { MAX_ROWS, projectDepths } from './depth-rows.js'
 import { createSky } from './sky.js'
 import { PEAK } from './world-grid.js'
 import { materials, rgb, SURFACE as M } from './terrain-materials.js'
@@ -11,7 +12,6 @@ import { materials, rgb, SURFACE as M } from './terrain-materials.js'
 const VIEW_DIST = 1500 // how far the chase view sees
 const FOG_START = 300
 const FOG_STEPS = 10 // shades of haze between here and the horizon
-const EPS = 1e-5
 
 const MAT_TOP = materials.map(pair => rgb(pair[0]))
 const MAT_SIDE = materials.map(pair => rgb(pair[1]))
@@ -26,6 +26,7 @@ export function createTerrainRenderer(world) {
   const cloudTop = new Uint32Array(CK)
   const cloudSide = new Uint32Array(CK)
   const sky = createSky()
+  const depths = new Float64Array(MAX_ROWS * 4)
   let light
   let hazeCol = 0
   let cloudUnder = 0
@@ -79,7 +80,7 @@ export function createTerrainRenderer(world) {
   // is a column of stacked layers: its top is drawn where the column ends and its wall where it
   // starts, and a pixel that is already taken stays taken (nearer things win).
   function drawWorld(frame, { p, time, introT, jets, wreck, scale }) {
-    const { W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy } = frame
+    const { W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, cam, vCos, vSin, vQ, vS, vTan, vCx } = frame
     const _fb = fb
     const _zb = zbuf
     if (rowLo === 0 && rowHi === H && colLo === 0 && colHi === W) {
@@ -98,7 +99,6 @@ export function createTerrainRenderer(world) {
     const S = vS
     const tn = vTan
     const Cx = vCx
-    const Cy = vCy
     const A = cam.alt
     const bx = cam.x - Math.floor(cam.x / N) * N + N * 2
     const by = cam.y - Math.floor(cam.y / N) * N + N * 2
@@ -160,40 +160,17 @@ export function createTerrainRenderer(world) {
         (((((col >> 8) & 255) * keep + hzG * fog) >> 8) << 8) |
         (((col & 255) * keep + hzR * fog) >> 8)) >>> 0
 
-    // start where the tallest thing sits on the bottom row; stop when the sea leaves the top
-    // of the frame, or at the view distance once there is a horizon
-    // (a camera down among the hills and clouds starts right in front of itself instead)
-    const below = rowHi - Cy
-    const nearest = q > 0 ? -0.85 / q : -1e9
-    const camHigh = q > 0 ? A + tn / q : 1e9
-    const dn = S * tn + q * below
-    let v = camHigh > peak + 1 && dn > 1e-6 ? Math.max(nearest, (S * (A - peak) - below) / dn - 2) : nearest
-    // from higher up it sees further, and the haze starts further out
     const viewDist = VIEW_DIST + 3 * A
     const fogStart = FOG_START + 2 * A
-    const above = Cy - rowLo + 2
-    let vEnd = viewDist
-    if (S * tn > q * above) vEnd = Math.min(viewDist, (S * A + above) / (S * tn - q * above))
-    let den = 1 + q * v
-    let m = S / den
-    let R = Cy - m * (tn * v - A) + EPS
-    for (let z = 0; z <= peak; z++) rowNow[z] = Math.floor(R - m * z)
-    const rowsK = S * (tn + q * A)
-    for (let guard = 0; v < vEnd && guard < 4000; guard++) {
-      // one step deeper: about one screen row of sea, never coarser than a few pixels across
-      let dv = (den * den) / rowsK
-      const cap = (2.5 * den) / S
-      if (dv > cap) dv = cap
-      if (dv < 0.5) dv = 0.5
-      v += dv
-      den = 1 + q * v
-      m = S / den
-      R = Cy - m * (tn * v - A) + EPS
+    const count = projectDepths(depths, frame, peak)
+    for (let z = 0; z <= peak; z++) rowNow[z] = Math.floor(depths[2] - depths[1] * z)
+    for (let step = 1; step < count; step++) {
+      const i = step * 4
+      const v = depths[i], m = depths[i + 1], R = depths[i + 2], inv = depths[i + 3]
       for (let z = 0; z <= peak; z++) {
         rowPrev[z] = rowNow[z]
         rowNow[z] = Math.floor(R - m * z)
       }
-      const inv = den / S
       const ax = c * inv
       const ay = -s * inv
       let wx = bx - Cx * ax - v * s
@@ -367,5 +344,16 @@ export function createTerrainRenderer(world) {
     }
   }
 
-  return { recolor, drawWorld, drawSky: sky.draw }
+  function writeColors(out) {
+    out.set(topLit, 0)
+    out.set(topShade, 64)
+    out.set(sideLit, 128)
+    out.set(sideShade, 192)
+    out.set(cloudTop, 256)
+    out.set(cloudSide, 264)
+    out.set([cloudUnder, hazeCol, sparkA, sparkB, foamCol, light.windowLit, light.windowDim], 272)
+    sky.writeColors(out)
+  }
+
+  return { recolor, writeColors, drawWorld, drawSky: sky.draw }
 }

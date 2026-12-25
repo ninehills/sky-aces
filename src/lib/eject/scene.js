@@ -215,6 +215,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let sheetZ = new Float32Array(0)
   let pivotY = 0 // the screen row the cockpit view rolls about
   let turnY = 0 // the screen row this frame is turned about: that one in the cockpit, the jet's own from behind
+  let gpuLayers = false
   let cockpit = null
   let cockpitDue = 0.3 // seconds until the cockpit is (re)painted; it is done ahead of time, never mid-move
   let colLo = 0 // the columns and rows being drawn (all of them, except on the sheet)
@@ -635,6 +636,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     jetMask = new Uint8Array(W * H)
     colY = new Int32Array(W)
     zbuf = new Float32Array(W * H)
+    gpuLayers = false
     // the square sheet reaches every corner of the frame however far the view is rolled
     pivotY = Math.round(H * 0.34)
     cockpit = null
@@ -2051,6 +2053,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // ── crash and ejection: how it is drawn. Each piece is placed in the world and drawn facing
   // the camera, at the size of the jet's own pixels, behind the same hills and clouds as a jet.
 
+  let worldLayer = null
+
   /** a filled box */
   function box(x0, y0, x1, y1, col, V) {
     if (x0 < 0) x0 = 0
@@ -2059,7 +2063,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (y1 > H) y1 = H
     for (let y = y0; y < y1; y++) {
       let o = y * W + x0
-      for (let x = x0; x < x1; x++, o++) if (zbuf[o] >= V - 1) fb[o] = col
+      for (let x = x0; x < x1; x++, o++) {
+        if (zbuf[o] < V - 1) continue
+        fb[o] = col
+        worldLayer?.pixel(x, y, V - 1)
+      }
     }
   }
   /** a disc; k is its strength out of 256, and ragged breaks its edge up into pixels */
@@ -2078,6 +2086,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         if (zbuf[at] < V - 1) continue
         if (ragged && d2 > 0.6 && BAYER[((y & 3) << 2) | (x & 3)] < (d2 - 0.6) * 40) continue
         fb[at] = k >= 256 ? col : blend(fb[at], col, k)
+        worldLayer?.pixel(x, y, V - 1)
       }
     }
   }
@@ -2089,7 +2098,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const y = Math.round(ya + ((yb - ya) * i) / n)
       if (x < 0 || y < 0 || x >= W || y >= H) continue
       const at = y * W + x
-      if (zbuf[at] >= V - 1) fb[at] = k >= 256 ? col : blend(fb[at], col, k)
+      if (zbuf[at] < V - 1) continue
+      fb[at] = k >= 256 ? col : blend(fb[at], col, k)
+      worldLayer?.pixel(x, y, V - 1)
     }
   }
   // The pilot and his seat are voxel models, turned the way they face and inked by the painter.
@@ -2199,6 +2210,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
           if (zbuf[at] < V - 6) continue
           fb[at] = blend(fb[at], col, k)
           fb[at + 1] = blend(fb[at + 1], col, k)
+          worldLayer?.pixel(x, y, V - 6)
+          worldLayer?.pixel(x + 1, y, V - 6)
         }
       }
       // the sea thrown up
@@ -2246,6 +2259,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         painter.begin(projected.x, projected.y, seatModel.reach * gs)
         painter.add(seatModel, pose, projected.x, projected.y, 0, lightIn)
         painter.end(fb, zbuf, W, H, projected.distance, inkPals, outlineCol, (1.6 * gs) / projected.scale)
+        if (worldLayer) {
+          for (let y = Math.max(0, painter.top); y <= Math.min(H - 1, painter.bottom); y++) {
+            for (let x = Math.max(0, painter.left); x <= Math.min(W - 1, painter.right); x++) {
+              if (fb[y * W + x]) worldLayer.pixel(x, y, projected.distance - 1)
+            }
+          }
+        }
       } else if (kind === 4) {
         // a spark: white hot, yellowing, then orange as it dies; a pixel or two, with a short tail
         const age = (time - debris[o + 6]) / (0.7 + (hash8(i * 67 + 5) / 255) * 0.9)
@@ -2287,6 +2307,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
             if (zbuf[at] < V - 6) continue
             fb[at] = blend(fb[at], SPRAY[0], k)
             fb[at + 1] = blend(fb[at + 1], SPRAY[0], k)
+            worldLayer?.pixel(x, y, V - 6)
+            worldLayer?.pixel(x + 1, y, V - 6)
           }
         }
         for (let i = 0; i < 9; i++) {
@@ -2377,7 +2399,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (projected.scale * sc > 1.6 || theirs) thread(tx + 1, ty, projected.x + 1, projected.y, tracer[1], projected.distance, k)
       const hx = Math.round(projected.x)
       const hy = Math.round(projected.y)
-      if (hx >= 0 && hy >= 0 && hx < W && hy < H && zbuf[hy * W + hx] >= projected.distance - 1) fb[hy * W + hx] = tracer[0]
+      if (hx >= 0 && hy >= 0 && hx < W && hy < H && zbuf[hy * W + hx] >= projected.distance - 1) {
+        fb[hy * W + hx] = tracer[0]
+        worldLayer?.pixel(hx, hy, projected.distance - 1)
+      }
     }
     // the spent cases, tumbling: seen end on and side on by turns, catching the light now and then
     for (let i = 0; i < CASE_N; i++) {
@@ -2805,13 +2830,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     return cockpit
   }
-  const radarLand = (right, ahead) => {
-    const lead = pilotAt()
-    const sn = Math.sin(lead.yaw)
-    const cs = Math.cos(lead.yaw)
-    const m = matMap[((((lead.y + right * sn - ahead * cs) | 0) & NM) << NSHIFT) | (((lead.x + right * cs + ahead * sn) | 0) & NM)]
-    return m >= 12 ? 3 : m >= 4 ? 2 : m >= 2 ? 1 : 0
-  }
   const blips = []
   function drawCockpitView() {
     const lead = pilotAt()
@@ -2868,7 +2886,12 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       sunReach: 0.72 - 0.28 * sunFront,
       sunColor: sunlight.glass,
       sunPower: 1 + 0.1 * sunlight.warm - 0.55 * sunlight.night,
-      land: radarLand,
+      land(right, ahead) {
+        const x = lead.x + right * cs + ahead * sn
+        const y = lead.y + right * sn - ahead * cs
+        const m = matMap[((y & NM) << NSHIFT) | (x & NM)]
+        return m >= 12 ? 3 : m >= 4 ? 2 : m >= 2 ? 1 : 0
+      },
       blips, friendlyBlips,
       jet: aircraftPlan(stats.type), propellers: stats.type === 'bomber',
     })
@@ -2887,7 +2910,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     return project(x, y, z) ? { ...projected } : null
   }
 
-  function render() {
+  function render(gpu) {
     if (W === 0) return bytes
     if (daylight.sample(p) !== sunlight) rebuildPalettes()
     updateView()
@@ -2934,26 +2957,50 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     const frame = {
       W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
-      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, trails: gpu?.trails,
     }
-    terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
-    terrain.drawSky(frame, p, time)
+    if (gpu) {
+      gpu.begin(frame, { p, time, introT, jets, wreck, scale: jetSize(), world, terrain, post, sunlight, rolled, vRoll, turnY })
+      if (!gpuLayers) {
+        z0.fill(1e9)
+        sheetZ.fill(1e9)
+        gpuLayers = true
+      }
+      fb.fill(0, rowLo * W, rowHi * W)
+    } else {
+      gpuLayers = false
+      terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
+      terrain.drawSky(frame, p, time)
+    }
     if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
     drawWake(frame, { wake, time, sunlight, heightMap, matMap, sc: jetSize() })
     drawSmoke(frame, { smoke, time, darkness: sunlight.night })
     // far jets first
+    worldLayer = frame.trails
     drawWreckage()
+    gpu?.backdrop(frame)
+    worldLayer = null
     planes.draw(frame, {
       p, time, introT, sunlight, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
       boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
       flameLength: flameLength(), flameBend: flameBend(), cockpit: cockpitIn(),
     }, { jets, wreck, foes, allies })
+    const cockpitSheet = !!gpu && rolled && ej === EJ_FLY && jetFade === 0 && !chute.on && !wreck
+    if (ej === EJ_FLY) worldLayer = frame.trails
     drawWeapons()
+    if (!cockpitSheet && worldLayer) {
+      gpu.weapons(frame)
+      worldLayer = null
+    }
     drawPilot()
     if (ej === EJ_FLY && jetFade > 0) effects.draw(frame, jets[0], jetSize(), time, jetFade)
     if (p.weapons) {
       drawSights(frame, { framed: !rolled, foes, allies, lockOn, lockT, armed: armed(), time, sc: jetSize(), outlineCol })
       drawCannonSight(frame, { solution: currentSight(), me: jets[0], foes, gunLoad: cannon.load(), scale: jetSize() })
+    }
+    if (cockpitSheet) {
+      gpu.weapons(frame)
+      worldLayer = null
     }
     if (rolled) {
       W = w0
@@ -2965,7 +3012,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       backdrop = b0
       vCx = W >> 1
       vCy = y0
-      turnSheet()
+      if (cockpitSheet) fb.fill(0)
+      else turnSheet()
       // the smooth flames were placed on the sheet: turn them with it
       const half = sheetSide >> 1
       const rc = Math.cos(vRoll)
@@ -2997,7 +3045,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     look.vignette = p.vignette + 0.6 * slowAmt
     look.grain = p.grain
     look.flash = flash * clamp(p.flash, 0, 1)
-    post.apply(fb, W, H, look)
+    if (gpu) gpu.present(bytes, look)
+    else post.apply(fb, W, H, look)
     return bytes
   }
 

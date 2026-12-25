@@ -66,6 +66,7 @@ export function createPost() {
   }
 
   return {
+    hot,
     /** which colours shine, and how strongly (0..1): the scene's own flat colours for fire, the sun and so on */
     setHot(list) {
       hot.fill(0)

@@ -122,5 +122,11 @@ export function createSky() {
       }
     }
   }
-  return { recolor, draw }
+  function writeColors(out) {
+    out.set(sky, 280)
+    out.set(clouds, 308)
+    out.set(peaks, 316)
+    out.set([light.sunCol, light.sunGlow, crater, stars, farPeak], 324)
+  }
+  return { recolor, draw, writeColors }
 }

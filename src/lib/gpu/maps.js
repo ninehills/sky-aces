@@ -1,0 +1,101 @@
+import { N, NC } from '../eject/world.js'
+import { WIDTH, HEIGHT, cloudMap, ridges } from '../eject/horizon.js'
+import { MAX_ROWS, projectDepths } from '../eject/depth-rows.js'
+import { aircraftPlan } from '../airframes.js'
+import { axes } from '../eject/kinematics.js'
+
+const types = ['fighter', 'interceptor', 'bomber']
+const atlasRows = HEIGHT + 162
+const wrap = n => n - Math.floor(n / N) * N + N * 2
+
+export function createMaps(device) {
+  const { queue } = device
+  const texture = (label, width, height) => device.createTexture({
+    label, size: [width, height], format: 'r8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+  })
+  const field = texture('地形高度', N, N)
+  const land = texture('地表材质', N, N)
+  const clouds = texture('云层', NC, NC)
+  const noise = texture('地表细节', 256, 256)
+  const horizon = texture('天际线', WIDTH, atlasRows)
+  const plans = texture('机体投影', 256, 128 * types.length)
+  const put = (target, data, width, height, y) => queue.writeTexture(
+    { texture: target, origin: [0, y] }, data, { bytesPerRow: width }, [width, height],
+  )
+  put(horizon, cloudMap, WIDTH, HEIGHT, 0)
+  put(horizon, ridges.heights, WIDTH, 1, HEIGHT)
+  put(horizon, ridges.face, WIDTH, 160, HEIGHT + 1)
+  types.forEach((type, i) => {
+    const { cells, w, h } = aircraftPlan(type)
+    put(plans, cells, w, h, i * 128)
+  })
+  const entries = [field, land, clouds, noise, horizon, plans]
+  let map
+  let rev = -1
+  let cloudRev = -1
+  function sync(world) {
+    const changed = world !== map || rev !== world.revision
+    if (changed) {
+      put(field, world.heightMap, N, N, 0)
+      put(land, world.matMap, N, N, 0)
+      put(noise, world.nz, 256, 256, 0)
+      map = world
+      rev = world.revision
+    }
+    if (changed || cloudRev !== world.cloudRevision) {
+      put(clouds, world.cloudN, NC, NC, 0)
+      cloudRev = world.cloudRevision
+    }
+  }
+  return { sync, views: entries.map(t => t.createView()), dispose: () => entries.forEach(t => t.destroy()) }
+}
+
+function shadows(view, originX, originY, frame, state) {
+  const { jets, wreck, scale, p, introT, sunlight } = state
+  if (!p.shadow || introT <= 0.3) return 0
+  let n = 0
+  for (const jet of wreck ? [wreck, ...jets] : jets) {
+    if (jet.away) continue
+    const type = jet.type ?? 'fighter'
+    const plan = aircraftPlan(type)
+    const sn = Math.sin(jet.yaw), cs = Math.cos(jet.yaw)
+    const x = originX + (jet.x - frame.cam.x) + sunlight.sunX * jet.z
+    const y = originY + (jet.y - frame.cam.y) + sunlight.sunY * jet.z
+    const width = Math.max(0.3, Math.abs(axes(jet).cr)) * scale
+    view.set([x, y, cs / width, sn / width, sn / scale, -cs / scale, plan.w, plan.h, plan.pivot, types.indexOf(type) * 128, 0, 0], 64 + n * 12)
+    if (++n === 3) break
+  }
+  return n
+}
+
+export function createProjection() {
+  const view = new Float32Array(104)
+  const depths = new Float32Array(MAX_ROWS * 4)
+  function prepare(frame, state) {
+    const { p, world, time, sunlight: light, rolled, vRoll, turnY } = state
+    const { frameW: w, frameH: h, W, vCx, vCy, vCos: c, vSin: s, vTan, vQ, vS, vYaw, cam,
+      colLo, colHi, rowLo, rowHi } = frame
+    const { sunX, sunY, tilt, night, warm, moon, visibility } = light
+    const count = projectDepths(depths, frame, world.top)
+    const focal = vS / Math.max(1e-7, vQ)
+    const horizon = vCy - focal * vTan
+    const hazeDepth = Math.min(h * 0.143, Math.max(0, focal * cam.alt / (1500 + 3 * cam.alt)))
+    const span = Math.min(0.78 * h, Math.max(h * 0.37, 0.52 * focal))
+    const length = Math.max(0.001, Math.hypot(sunX, sunY))
+    const depth = (sunX * s + sunY * c) / length
+    const side = (sunY * s - sunX * c) / length
+    const sx = depth > 0.28 ? vCx + focal * side / depth : -1e6
+    const sy = depth > 0.28 ? horizon - focal * tilt / depth : -1e6
+    const radius = Math.min(w, h * 1.8) * (moon ? 0.029 : 0.024 + warm * 0.014)
+    const mountain = p.terrain === 'alpine' ? 1.17 : p.terrain === 'forest' ? 0.73 : p.terrain === 'ocean' ? 0.16 : 0.51
+    const bx = wrap(cam.x), by = wrap(cam.y)
+    const cast = shadows(view, bx, by, frame, state)
+    view.set([w, h, colHi - colLo, rowHi - rowLo, colLo, rowLo, vCx, vCy, vS, vQ, vTan, vYaw, bx, by, cam.alt, time])
+    view.set([c, s, Math.cos(vRoll), Math.sin(vRoll), rolled ? W >> 1 : 0, turnY, count, cast], 16)
+    view.set([mountain, horizon + hazeDepth, 28 / span, focal, sx, sy, radius, visibility], 24)
+    view.set([night, Number(moon), warm, Math.round(p.clouds * 16), sunX, sunY, depth, tilt], 32)
+    view.set([time * 7 % NC, time * 3 % NC, depth > 0.1 ? vCx + focal * side / depth : -1e6, time * 36 % 256], 40)
+    return count
+  }
+  return { prepare, view, depths }
+}
