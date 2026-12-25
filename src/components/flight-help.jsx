@@ -44,7 +44,10 @@ const lessonsFor = (input, o) => {
     ['Lock on', 'Keep an enemy ahead until the box turns red'],
     ['Missile', pad ? (ps ? '○' : 'B') : touch ? 'Missile' : 'M'],
   ]
-  if (o.gunSight) fight.push(['Lead sight', 'Place the cross on the cyan ring. Green means the shot is lined up.'])
+  if (o.gunFocus) fight.push(['Precision', 'Hold fire to zoom in and make finer turns and climbs.'])
+  if (o.gunSight) fight.push(['Lead sight', o.aimAssist > 0
+    ? `Aim at the cyan ring. Green indicates a firing solution. Shots adjust by up to ${o.aimAssist}°.`
+    : 'Place the cross on the cyan ring. Green means the shot is lined up.'])
   if (o.hunted) {
     fight.push(['Dodge a missile', 'Roll as the two rings meet'])
     fight.push(['Counter', `Missile straight after a dodge fires three${o.missiles > 0 ? ', and costs none' : ''}`])
@@ -171,6 +174,8 @@ export function FlightHelp({ intel, openIntel, step, runTutorial, lessonFor, set
             armed: params.weapons,
             hunted: params.weapons && params.foeFire && params.enemies + params.interceptors > 0,
             gunSight: params.gunSight,
+            gunFocus: params.gunFocus,
+            aimAssist: params.aimAssist,
             ammo: params.ammo,
             missiles: params.missiles,
             reload: params.reload,

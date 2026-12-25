@@ -691,11 +691,8 @@ export default function FighterJetEject({
             moved: false,
           }
           sceneRef.current?.pointerMove(x, y)
-        } else {
-          sceneRef.current?.pointerMove(x, y)
-          if (e.button === 0) sceneRef.current?.press()
-          else if (e.button === 2) fire(true)
-        }
+        } else if (e.button === 0) sceneRef.current?.press()
+        else if (e.button === 2) fire(true)
         wrapRef.current?.focus({
           preventScroll: true,
         })

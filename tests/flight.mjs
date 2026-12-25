@@ -147,7 +147,7 @@ function completeTraining() {
   assert.equal(finished.size, count)
   assert.equal(flight.did.rounds, 24)
   assert.equal(flight.did.launched, 4)
-  assert.equal(flight.did.downed, 1)
+  assert.equal(flight.did.downed, 2)
   assert.equal(flight.did.evades, 1)
   assert.equal(flight.did.counters, 1)
   assert.equal(flight.did.out, false)

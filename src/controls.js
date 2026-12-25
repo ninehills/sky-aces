@@ -35,6 +35,23 @@ export const sections = [
         visibleWhen: { prop: 'weapons', equals: true },
       },
       {
+        prop: 'gunFocus',
+        control: 'switch',
+        label: '机炮精瞄（按住开火时减速转向并放大）',
+        default: true,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
+        prop: 'aimAssist',
+        control: 'slider',
+        label: '机炮辅助瞄准（°，0 为关闭）',
+        min: 0,
+        max: 10,
+        step: 0.5,
+        default: 5,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
         prop: 'killRewards',
         control: 'switch',
         label: '击落奖励',

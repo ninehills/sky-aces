@@ -32,6 +32,8 @@ import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
 import { axes, makeJet, spinOf, loopOf, TRAIL_N, LOOP_T } from './kinematics.js'
 import { BAYER, blend } from './pixels.js'
+import { createFlightControls, FOCUS_ZOOM } from './flight-controls.js'
+import { createFlightState, flyPlayer } from './flight-model.js'
 
 const PIV_K = JET_PIVOT_K // pivot along the fuselage
 const PIV_Y = JET_PIVOT_Y // pivot slice (wing level)
@@ -42,7 +44,6 @@ const NOZZLE_K = JET_NOZZLE_K
 const WINGTIP_A = JET_WINGTIP_A
 const WINGTIP_K = JET_WINGTIP_K
 const WINGTIP_Y = JET_WINGTIP_Y
-
 
 const SMOKE_N = 360 // puffs of smoke kept alive at once
 const SMOKE_F = 10 // numbers kept per puff
@@ -97,8 +98,6 @@ const CHUTE = 1.15 // the size of the parachute against the jet (1 = a canopy 25
 const PILOT_SIZE = 0.27 // the size of one of the pilot's voxels, in jet pixels: he fits under the canopy, and is that size out of it too
 
 const HOLD = 0.2 // seconds: shorter is a click (roll), longer is a hold (thrusters)
-const STEEP = 1.4 // the steepest it climbs, rad: all but straight up
-const DIVE = 0.62 // the steepest the stick dives it, rad: a pilot pulls far harder than he can push
 
 const TILT = 0.9 // how far the camera behind the jet looks up the sky in a vertical climb (and down in a dive), rad
 const TILT_IN = 1.2 // the steepest the cockpit's camera can look up or down, rad
@@ -266,25 +265,14 @@ export function createScene(initial, chooseReward = randomReward) {
   let spreadNow = p.spread
   let holding = false
   let holdT = 0
-  let pointerOn = false
-  let pointerX = 0
-  let pointerY = 0
-  let pointerIdle = 99
-  let autoStunt = 6
+  const { input, pointerMove, setKeys } = createFlightControls()
+  const flight = createFlightState()
+  let focusAmount = 0
   let burn = 0 // afterburner, eased in after the intro
   let boost = 0 // 0..1: how hard the thrusters are being pushed (hold)
-  let boostKey = false
-  let padThrust = 0 // 0..1: how far a game controller's trigger is squeezed
-  let keyTurn = 0 // flying with the keys: −1 left … +1 right
-  let keyClimb = 0 // −1 dive … +1 climb
-  let keyMode = false // the keys fly the jet until the pointer moves again
-  let climbV = 0 // how fast it is climbing, px per second (smoothed)
-  let climbTilt = 0 // the jet's climb angle, which the chase camera leans with
-  let climbCmd = 0 // the climb angle being asked for, rad (eased: the stick is not a switch)
-  let climbNow = 0 // the angle it is really climbing at, rad
+
   let riseNow = 0 // how fast the lead jet is gaining height this moment, px per second
-  let flipping = false // true while it is being flown right round by hand: on over the top, or on under
-  let flipDir = 1 // … which way: 1 back over the top, -1 forward and under
+
   let energy = 1 // the jet's speed against what its engines give it: it gathers some in a dive and loses some in a climb
   let worldDirty = 0 // seconds until the world is rebuilt (waits for a slider to settle)
   let reseat = false
@@ -364,7 +352,7 @@ export function createScene(initial, chooseReward = randomReward) {
   let centred = 0 // 0..1: how far the frame has moved from the flying one (jet low) to the rescue's (middle)
   let rig = 0 // 0..1: how much room the frame is leaving above the pilot for his parachute
   let dropZ = 0 // how far above the seat he was when he cut the parachute
-  let diveHold = 0 // seconds a dive has been held against the safe height
+
   let safeT = 0 // seconds after a pick-up during which the jet will not crash again
   let speedEase = 1 // the new jet gathers speed again afterwards
   let cine = 0 // 0..1: how far the camera has moved round to watch
@@ -439,7 +427,7 @@ export function createScene(initial, chooseReward = randomReward) {
   let lockT = 0 // … and for how long it has been held there
   let kills = 0
   let drill = ''
-  let hands = false // the player is flying the jet himself (not the autopilot)
+
   // what the player has done so far and how things stand, for the tutorial to tick off
   const did = {
     rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, downed: 0, struck: 0, evades: 0, counters: 0,
@@ -456,17 +444,12 @@ export function createScene(initial, chooseReward = randomReward) {
   const heard = []
   const sound = (name) => { if (heard.length < 16) heard.push(name) }
   const audio = { boost: 0, speed: 1, cockpit: 0, jet: 1, air: 0, alarm: 0, spray: 0, gun: 0, lock: 0, cloud: 0, threat: 0, slow: 0 }
-  let warn = false // true while a dive is being pushed past the safe height
-  /** what the camera follows: the jet, or the pilot while he is out of one */
+
   /** where the pilot is: his jet, or the stand-in for him while he is out of one */
   const pilotAt = () => (ej !== EJ_FLY && handed < 1 ? ghost : jets[0])
   /** what the camera follows */
   const focus = pilotAt
-  // the pilot's head, swaying with the flying (design pixels; right and down are positive)
-  let headX = 0
-  let headY = 0
-  let headVX = 0
-  let headVY = 0
+
   // Smooth flames are not drawn into the picture: the fire layer over it draws them. For each:
   // nozzle x y, a point straight behind it x y, tip x y (frame px), radius at the nozzle,
   // how much larger things are at the tip, thrust 0..1, strength 0..1, how much of the nozzle,
@@ -510,6 +493,7 @@ export function createScene(initial, chooseReward = randomReward) {
 
   function updateView() {
     const sc = jetSize()
+    const magnification = 1 + (FOCUS_ZOOM - 1) * focusAmount
     const lead = focus()
     const top = 1 - vC - vK
     const jolt = shake > 0 ? shake * 3.2 * clamp(p.shake, 0, 3) : 0
@@ -522,7 +506,7 @@ export function createScene(initial, chooseReward = randomReward) {
       vQ = 0
       vTan = 1
       vLean = 1
-      vS = highUp()
+      vS = highUp() * magnification
       vCy = H >> 1
       vSteerY = vCy
       vRoll = 0
@@ -553,7 +537,7 @@ export function createScene(initial, chooseReward = randomReward) {
       cam.y += (lead.y - cs * ahead - follow.y) * vK
       cam.alt += (lead.z + COCKPIT_EYE * sc - follow.alt) * vK
       vQ = vC / dist + vK / COCKPIT_LOOK
-      vS = Math.exp(top * Math.log(highUp()) + vC * Math.log(zoom) + vK * Math.log(focalIn / COCKPIT_LOOK))
+      vS = magnification * Math.exp(top * Math.log(highUp()) + vC * Math.log(zoom) + vK * Math.log(focalIn / COCKPIT_LOOK))
       // how steeply it looks down: 45° overhead, the chase angle behind, level in the cockpit.
       // The chase camera drops behind the jet as it climbs and rises over it as it dives, and
       // camFix lifts or lowers it to stay clear of the hills and out of the cloud layer.
@@ -614,9 +598,7 @@ export function createScene(initial, chooseReward = randomReward) {
     yawDiff = wrapAngle(chaseYaw - cam.yaw)
     introT = p.intro ? 0 : 99
     burn = p.intro ? 0 : 1
-    autoStunt = 7
-    climbV = 0
-    climbTilt = 0
+
     boost = 0
     ej = EJ_FLY
     wreck = null
@@ -633,11 +615,9 @@ export function createScene(initial, chooseReward = randomReward) {
     rig = 0
     shake = 0
     speedEase = 1
-    climbCmd = 0
-    climbNow = 0
-    flipping = false
+
     energy = 1
-    diveHold = 0
+
   }
   function syncWingmen() {
     const want = 1 + clamp(Math.round(p.wingmen), 0, 2)
@@ -715,15 +695,8 @@ export function createScene(initial, chooseReward = randomReward) {
     updateView()
   }
 
-  function pointerMove(x, y) {
-    keyMode = false
-    pointerOn = true
-    pointerX = x
-    pointerY = y
-    pointerIdle = 0
-  }
   function pointerLeave() {
-    pointerOn = false
+    input.pointer = null
     holding = false
     firing = false
   }
@@ -735,18 +708,7 @@ export function createScene(initial, chooseReward = randomReward) {
     if (holding && holdT < HOLD) startRoll() // a click rolls; a hold was the thrusters
     holding = false
   }
-  /**
-   * Arrow keys / WASD or a game controller's stick: turn −1..1, climb −1..1, whether the boost
-   * key is down, and how far a controller's trigger is squeezed (0..1: it opens the thrusters
-   * part of the way).
-   */
-  function setKeys(turn, climb, boostHeld, thrust = 0) {
-    keyTurn = clamp(turn, -1, 1)
-    keyClimb = clamp(climb, -1, 1)
-    boostKey = boostHeld
-    padThrust = clamp(thrust, 0, 1)
-    if (keyTurn !== 0 || keyClimb !== 0) keyMode = true
-  }
+
   function startRoll(mine = true) {
     const lead = jets[0]
     if (lead.stunt >= 0) return
@@ -767,7 +729,7 @@ export function createScene(initial, chooseReward = randomReward) {
    */
   function startLoop(dir = 1, from = 0) {
     const lead = jets[0]
-    if (lead.loop >= 0 || flipping || ej !== EJ_FLY || introT <= 1.9) return
+    if (lead.loop >= 0 || flight.flipping || ej !== EJ_FLY || introT <= 1.9) return
     const way = dir < 0 ? -1 : 1
     // (begun with the nose already down or up, it is taken up from there, not from level)
     let lo = 0
@@ -1180,7 +1142,7 @@ export function createScene(initial, chooseReward = randomReward) {
           // it is here. A roll begun in the last half second throws it off (so does a loop just begun):
           // it goes by, blind, and blows up behind. Otherwise it tells.
           const rolling = lead.stunt >= 0 && lead.stunt <= PARRY
-          const looping = (lead.loop >= 0 && lead.loop < 0.3) || (flipping && Math.abs(climbCmd) < 1.9)
+          const looping = (lead.loop >= 0 && lead.loop < 0.3) || (flight.flipping && Math.abs(flight.climbCmd) < 1.9)
           if (rolling || looping) {
             m.lost = true
             m.lostT = 0
@@ -1558,15 +1520,15 @@ export function createScene(initial, chooseReward = randomReward) {
       }
     }
   }
-  function fireRound(j, dt, offset, sideSpeed, spread, damage) {
+  function fireRound(j, direction, dt, offset, sideSpeed, spread, damage) {
     const o = shotHead * SHOT_F
     const n = shotHead * 7 + ((time * 60) | 0)
     shots[o] = mount.x - j.vx * (dt - offset)
     shots[o + 1] = mount.y - j.vy * (dt - offset)
     shots[o + 2] = mount.z - riseNow * (dt - offset)
-    shots[o + 3] = mount.fx * SHOT_SPEED + mount.rx * sideSpeed + j.vx + (hash8(n * 13) - 128) * spread
-    shots[o + 4] = mount.fy * SHOT_SPEED + mount.ry * sideSpeed + j.vy + (hash8(n * 29) - 128) * spread
-    shots[o + 5] = mount.fz * SHOT_SPEED + mount.rz * sideSpeed + riseNow + (hash8(n * 43) - 128) * spread
+    shots[o + 3] = direction.fx * SHOT_SPEED + mount.rx * sideSpeed + j.vx + (hash8(n * 13) - 128) * spread
+    shots[o + 4] = direction.fy * SHOT_SPEED + mount.ry * sideSpeed + j.vy + (hash8(n * 29) - 128) * spread
+    shots[o + 5] = direction.fz * SHOT_SPEED + mount.rz * sideSpeed + riseNow + (hash8(n * 43) - 128) * spread
     shots[o + 6] = time - dt + offset
     shots[o + 7] = 0
     shots[o + 8] = damage
@@ -1599,16 +1561,19 @@ export function createScene(initial, chooseReward = randomReward) {
       const interval = 1 / gunRate
       const spread = has('precision') ? 0 : 0.05
       const damage = has('power') ? 2 : 1
+      const solution = p.aimAssist > 0 && gunDue < dt ? solveCannon() : null
+      const direction = solution?.aim ?? mount
+      const convergence = solution?.aim ? Math.max(60, solution.time * SHOT_SPEED) : GUN_MEET
       while (gunDue < dt - 1e-9 && gunLoad <= 0) {
         const offset = gunDue
         gunDue += interval
         // a gun under each wing, firing in turn
         mountAt(gunSide * GUN_A, GUN_B, GUN_H)
-        const toe = (-gunSide * GUN_A * sc * SHOT_SPEED) / GUN_MEET
+        const toe = (-gunSide * GUN_A * sc * SHOT_SPEED) / convergence
         const n = shotHead * 7 + ((time * 60) | 0)
-        fireRound(j, dt, offset, toe, spread, damage)
+        fireRound(j, direction, dt, offset, toe, spread, damage)
         if (has('spread')) {
-          for (const side of [-1, 1]) fireRound(j, dt, offset, toe + side * 36, spread, damage)
+          for (const side of [-1, 1]) fireRound(j, direction, dt, offset, toe + side * 36, spread, damage)
         }
         lastRound = time - dt + offset
         did.rounds++
@@ -1842,7 +1807,7 @@ export function createScene(initial, chooseReward = randomReward) {
     old.glass = false
     old.lid = 0
     wreck = old
-    wreckVz = Math.min(climbV, -34)
+    wreckVz = Math.min(flight.climbV, -34)
     burning = false
     // a new jet is already on its way; it takes its place in the scene once the parachute is open
     const fresh = makeJet(old.x + N * 2, old.y, old.z, old.yaw)
@@ -1852,10 +1817,10 @@ export function createScene(initial, chooseReward = randomReward) {
     boost = 0
     kick = 0
     handed = 0
-    flipping = false
-    climbCmd = 0
-    climbNow = 0
-    diveHold = 0
+    flight.flipping = false
+    flight.climbCmd = 0
+    flight.climbNow = 0
+    input.diveHold = 0
     syncGhost()
   }
   function openChute() {
@@ -2126,8 +2091,8 @@ export function createScene(initial, chooseReward = randomReward) {
           ej = EJ_FLY
           speedEase = ejSpeed / Math.max(1, p.speed)
           kick = 1
-          climbV = 0
-          climbTilt = 0
+          flight.climbV = 0
+          flight.climbTilt = 0
           floorS = 0
           safeT = 1.4
           sound('kick')
@@ -2497,11 +2462,12 @@ export function createScene(initial, chooseReward = randomReward) {
     }
   }
 
-  function currentSight() {
-    if (!p.gunSight || !armed()) return null
+  function solveCannon() {
     mountAt(0, GUN_B, GUN_H)
-    return cannonSight(mount, jets[0], riseNow, foes, lockOn, GUN_MEET)
+    return cannonSight(mount, jets[0], riseNow, foes, lockOn, GUN_MEET, p.aimAssist)
   }
+
+  const currentSight = () => p.gunSight && armed() ? solveCannon() : null
 
   function drawCannonSight() {
     const solution = currentSight()
@@ -2540,7 +2506,7 @@ export function createScene(initial, chooseReward = randomReward) {
         y = Math.round(prY)
       const j = foes[target].j
       const gap = Math.hypot(impact.x - bore.x, impact.y - bore.y, impact.z - bore.z)
-      aligned = gap <= 7 * jetSize() + 2
+      aligned = !!solution.aim || gap <= 7 * jetSize() + 2
       const color = aligned ? green : cyan
       if (project(j.x, j.y, j.z) && onScreen(prX, prY)) {
         const d = Math.hypot(x - prX, y - prY)
@@ -2801,7 +2767,7 @@ export function createScene(initial, chooseReward = randomReward) {
     }
     time += dt
     introT += dt
-    pointerIdle += dt
+    input.idle += dt
     if (holding) holdT += dt
     if (worldDirty > 0) {
       worldDirty -= dt
@@ -2826,20 +2792,20 @@ export function createScene(initial, chooseReward = randomReward) {
     burn += ((introDone ? 1 : 0) - burn) * (1 - Math.exp(-dt * 5))
 
     // holding down opens the thrusters: longer flames, more speed
-    const pushing = introDone && ((holding && holdT >= HOLD) || boostKey)
+    const pushing = introDone && ((holding && holdT >= HOLD) || input.boost)
     // (flying off with the pilot, the thrusters swell and die away again by themselves)
     if (kick > 0) kick = Math.max(0, kick - dt / 1.8)
     const surge = 0.6 * Math.sin(Math.PI * kick) ** 2
-    const boostGoal = Math.max(pushing ? 1 : introDone ? padThrust : 0, surge)
+    const boostGoal = Math.max(pushing ? 1 : introDone ? input.thrust : 0, surge)
     boost += (boostGoal - boost) * (1 - Math.exp(-dt * (boostGoal > boost ? 5 : 2.4)))
     if (boost < 0.0005 && boostGoal === 0) boost = 0
     speedEase += (1 - speedEase) * (1 - Math.exp(-dt * 1.5))
     if (safeT > 0) safeT -= dt
     // (a dive lends it a little speed; a steep climb costs it some, unless the thrusters are open)
-    const slope = ej === EJ_FLY ? Math.sin(climbNow) : 0
+    const slope = ej === EJ_FLY ? Math.sin(flight.climbNow) : 0
     // (and a hard turn right round costs it a good deal: the thrusters are spent on the turning)
-    const bleed = flipping ? 0.42 : 0
-    energy += (1 - 0.2 * slope * (slope > 0 ? 1 - boost : 1) - bleed - energy) * (1 - Math.exp(-dt * (flipping ? 2.6 : 1.1)))
+    const bleed = flight.flipping ? 0.42 : 0
+    energy += (1 - 0.2 * slope * (slope > 0 ? 1 - boost : 1) - bleed - energy) * (1 - Math.exp(-dt * (flight.flipping ? 2.6 : 1.1)))
     const speed = p.speed * (1 + (clamp(p.boost, 1, 4) - 1) * boost) * speedEase * energy * (has('speed') ? 1.35 : 1)
     speedNow = speed
     spreadNow += (p.spread - spreadNow) * (1 - Math.exp(-dt * 11))
@@ -2854,188 +2820,22 @@ export function createScene(initial, chooseReward = randomReward) {
     floorS += (floorNow - floorS) * (1 - Math.exp(-dt * (floorNow > floorS ? 9 : 3)))
     const altLo = floorS
     const altHi = Math.max(altLo, p.altitude, clamp(p.ceiling, 20, 6000))
-    const climbMax = speed // (it can climb all but straight up)
-    const chase = vC + vK > 0.5 // flying from behind or from the seat
-
-    warn = false
+    const focused = p.gunFocus && firing && armed()
+    focusAmount += (Number(focused) - focusAmount) * (1 - Math.exp(-real * 12))
+    if (!focused && focusAmount < 0.001) focusAmount = 0
+    flight.warn = false
     riseNow = 0
     if (ej !== EJ_FLY) stepEject(dt)
     else {
-    // where to turn and, from behind, how high to fly
-    const crashOn = p.crash && safeT <= 0 && !has('immune')
-    let commit = false // true while a dive is being pushed past the safe height: it will crash
-    let ask = 0 // the climb angle the stick is asking for, rad
-    let want = 0
-    let flown = false // true while the player is choosing the height
-    const stick = p.invertY ? -1 : 1 // like a flight stick, down climbs and up dives
-    const steering = p.followPointer && pointerOn && pointerIdle < 5
-    if (!introDone) {
-      want = 0
-    } else if (keyMode) {
-      want = keyTurn * maxRate
-      ask = keyClimb * stick * (keyClimb * stick > 0 ? STEEP : DIVE)
-      flown = true
-      // held hard down against the safe height for a moment, the dive is meant: let it through
-      // (not with the thrusters open: that is the way into a loop forward, not into the ground)
-      if (crashOn && boost <= 0.3 && keyClimb * stick < -0.8 && lead.z <= altLo + 3) diveHold += dt
-      else diveHold = 0
-      commit = diveHold > 0.4
-    } else if (steering && (chase || project(lead.x, lead.y, lead.z))) {
-      const vx = pointerX - prX
-      const vy = pointerY - prY
-      if (chase) {
-        // from behind: point left or right of the jet to turn, above or below it to climb or dive
-        const t = clamp((pointerX - vCx) / (W * 0.26), -1, 1)
-        if (Math.abs(t) > 0.06) want = t * maxRate
-        const raw = pointerY < vSteerY ? (vSteerY - pointerY) / Math.max(1, vSteerY) : -(pointerY - vSteerY) / Math.max(1, H - vSteerY)
-        const up = stick * Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.08) / 0.92
-        // (the last of the way down is past the safe height: pointing there is a dive into the ground)
-        if (crashOn && up < -0.84 && boost <= 0.3) {
-          commit = true
-          ask = -0.9
-        } else {
-          // the farther from the middle, the steeper: gentle near it, all but straight up at the top
-          const a = up >= 0 ? Math.min(1, up / 0.86) : up / (crashOn ? 0.84 : 1) // (the top of the frame is the stick hard back)
-          ask = Math.sign(a) * Math.pow(Math.abs(a), 1.25) * (a > 0 ? STEEP : DIVE)
-        }
-        flown = true
-      } else {
-        flown = true // overhead: keep the height it was flown to
-        if (vx * vx + vy * vy > 18 * 18) {
-        const fx = vx * vCos + vy * vSin
-        const fy = -vx * vSin + vy * vCos
-          const err = wrapAngle(Math.atan2(fx, -fy) - lead.yaw)
-          want = clamp(err * 2.6, -maxRate, maxRate)
-        }
-      }
-    } else {
-      want = maxRate * (0.62 * Math.sin(time * 0.31 + 1.3) + 0.38 * Math.sin(time * 0.73 + 0.4) + 0.22 * Math.sin(time * 0.17))
-      want = clamp(want, -maxRate, maxRate)
-      if (p.stunts && !drill) {
-        autoStunt -= dt
-        if (autoStunt <= 0) {
-          // (a roll, or now and then a loop)
-          startRoll(false)
-          autoStunt = 9 + (hash8((time * 10) | 0) / 255) * 7
-        }
-      }
-    }
-    lead.yawRate += (want - lead.yawRate) * (1 - Math.exp(-dt * 2.6))
-    lead.yaw += lead.yawRate * dt
-    const bankMax = (p.bank * Math.PI) / 180
-    const rollTarget = clamp(lead.yawRate / maxRate, -1, 1) * bankMax
-    lead.roll += (rollTarget - lead.roll) * (1 - Math.exp(-dt * 5))
-    // in a loop it goes where its nose points, all the way round; otherwise it climbs at the angle
-    // asked for, and what it puts into climbing it does not have for covering ground
-    // The nose goes where the stick sends it, at one steady rate, and the jet goes where its nose
-    // points: that is all there is to climbing, diving and looping. Back, it comes up to all but
-    // straight up and holds there; forward, down into a dive and holds there. With the thrusters
-    // open it does not stop at either: it carries on round at the same rate, over the top or
-    // under, for as long as the stick is held. Let go before it is past the vertical and it eases
-    // back; after, and it finishes the loop itself.
-    const trick = lead.loop >= 0 && lead.loopDelay <= 0
-    const turnRate = ((Math.PI * 2) / LOOP_T) * (1 + 0.15 * boost)
-    const pushRate = turnRate * 0.85 // (a pilot can pull a little harder than he can push)
-    const hardBack = ask >= STEEP * 0.97 && !commit
-    const hardFwd = ask <= -DIVE * 0.97 && !commit
-    // (the thrusters, opened by the pilot: not the push the jet gives itself as it flies off after a rescue)
-    const thrusting = boost > 0.3 && (pushing || padThrust > 0.3)
-    // (left to itself, it makes its own way back to its cruising height)
-    if (!flown) ask = clamp((p.altitude - lead.z) * 0.012, -0.3, 0.35)
-    if (trick) {
-      flipping = false
-      climbCmd = 0 // (a loop flown for him ends level, wherever it began)
-    } else if (flipping) {
-      const held = flipDir > 0 ? hardBack : hardFwd
-      const on = held || Math.abs(climbCmd) > Math.PI / 2
-      climbCmd += flipDir * (on ? 1 : -1) * (flipDir > 0 ? turnRate : pushRate) * dt
-      if (Math.abs(climbCmd) >= Math.PI * 2) {
-        // right round: a whole turn is no turn
-        if (flipDir > 0) did.back++
-        else did.fwd++
-        climbCmd -= flipDir * Math.PI * 2
-        lead.pitch -= flipDir * Math.PI * 2
-        if (!held || !thrusting) flipping = false
-      } else if (!on && Math.abs(climbCmd) <= (flipDir > 0 ? STEEP : DIVE)) flipping = false
-    } else if (thrusting && hardBack) {
-      climbCmd += turnRate * dt
-      if (climbCmd >= STEEP) { flipping = true; flipDir = 1 }
-    } else if (thrusting && hardFwd) {
-      climbCmd -= pushRate * dt
-      if (climbCmd <= -DIVE) { flipping = true; flipDir = -1 }
-    } else {
-      // (it settles gently on the angle asked for; a dive that is meant goes steeper than the stick alone will)
-      climbCmd += clamp(((commit ? -0.9 : ask) - climbCmd) * (1 - Math.exp(-dt * 8)), -pushRate * dt, turnRate * dt)
-    }
-    hands = flown
-    const inLoop = trick || flipping
-    const round = trick ? loopOf(lead) : climbCmd
-    const zWas = lead.z
-    // up or down by as much as its nose points up or down …
-    let dz = speed * Math.sin(round) * dt
-    if (!inLoop && !commit) {
-      // … flattening out as it comes to the ground, or to its ceiling
-      if (dz < 0) dz *= clamp((lead.z - altLo) / 14, 0, 1)
-      else dz *= clamp((altHi - lead.z) / 14, 0, 1)
-    }
-    // … and along by the rest
-    const along = inLoop ? Math.cos(round) : Math.sqrt(Math.max(0.03, 1 - clamp(dz / Math.max(speed * dt, 1e-6), -1, 1) ** 2))
-    lead.vx = Math.sin(lead.yaw) * speed * along
-    lead.vy = -Math.cos(lead.yaw) * speed * along
-    lead.x += lead.vx * dt
-    lead.y += lead.vy * dt
-    const hard = groundAt(lead.x, lead.y) + clearance * 0.7
-    lead.z += dz + (inLoop ? 0 : Math.cos(time * 0.9) * 1.35 * dt) // (level, it is never quite still)
-    let struck = false
-    if (inLoop) {
-      // a loop is flown as it is: without the air for it under the jet, it ends in the ground.
-      // (The pilot is thrown clear a moment before, as from any crash.)
-      const ground = Math.max(groundAt(lead.x, lead.y), groundAt(lead.x + lead.vx * 0.12, lead.y + lead.vy * 0.12))
-      if (crashOn) struck = dz < 0 && lead.z - ground < Math.max(3.4, (-dz / Math.max(dt, 1e-4)) * 0.1)
-      else if (lead.z < hard) lead.z = hard // (with crashes turned off, the ground only stops it)
-      commit = false
-    } else if (!commit) {
-      // the ground rising under it lifts it; and, last resort, it is never closer to what is right
-      // underneath than most of the clearance
-      if (lead.z < altLo) lead.z += Math.min(climbMax * dt, (altLo - lead.z) * (1 - Math.exp(-dt * 4)))
-      if (lead.z < hard) lead.z += (hard - lead.z) * (1 - Math.exp(-dt * 22))
-    }
-    dz = lead.z - zWas
-    riseNow = dz / Math.max(dt, 1e-4)
-    // the warning: a dive that is meant, or a loop that is about to meet the ground
-    warn = commit || diveHold > 0.05 || (inLoop && crashOn && riseNow < -6 && (lead.z - hard) / -riseNow < 1.1)
-    climbV += (riseNow - climbV) * (1 - Math.exp(-dt * 6))
-    // nose up in a climb, down in a dive (the gentle cruise bob does not count)
-    const climbing = Math.sign(climbV) * Math.max(0, Math.abs(climbV) - 3)
-    climbTilt = clamp((climbing / Math.max(20, speed)) * 1.25, -0.5, 0.5)
-    const rising = Math.sign(riseNow) * Math.max(0, Math.abs(riseNow) - 2)
-    climbNow = inLoop ? 0 : Math.asin(clamp(rising / Math.max(20, speed), -0.995, 0.995))
-    if (inLoop) lead.pitch += (round - lead.pitch) * (1 - Math.exp(-dt * 14))
-    else {
-      // (coming out of a loop its nose is already where it should be: a whole turn is no turn)
-      if (lead.pitch > Math.PI) lead.pitch -= Math.PI * 2
-      else if (lead.pitch < -Math.PI) lead.pitch += Math.PI * 2
-      const pitchTarget = Math.abs(lead.yawRate / maxRate) * 0.1 + climbNow
-      lead.pitch += (pitchTarget - lead.pitch) * (1 - Math.exp(-dt * 14))
-    }
-    // the pilot's head: it leans into a turn, sinks in a climb and under thrust, lifts in a
-    // dive, and is never quite still. On a soft spring, so it overshoots a little and settles.
-    const hxGoal = clamp(lead.yawRate / maxRate, -1, 1) * 6.4 + Math.sin(time * 0.53) * 0.3
-    const hyGoal = clamp(climbTilt / 0.5, -1, 1) * 3.4 + boost * 1.6 + Math.sin(time * 0.71 + 1) * 0.25
-    headVX += ((hxGoal - headX) * 64 - headVX * 11) * dt
-    headVY += ((hyGoal - headY) * 64 - headVY * 11) * dt
-    headX = clamp(headX + headVX * dt, -8, 8)
-    headY = clamp(headY + headVY * dt, -5, 5)
-    // a dive that was meant: a moment before the jet meets the ground, the pilot is thrown clear
-    if (commit) {
-      const under = Math.max(
-        groundAt(lead.x, lead.y),
-        groundAt(lead.x + lead.vx * 0.2, lead.y + lead.vy * 0.2),
-        groundAt(lead.x + lead.vx * 0.4, lead.y + lead.vy * 0.4),
-      )
-      const gap = lead.z - under
-      if (gap < 3.4 || gap < Math.max(8, -climbV) * 0.4) startEject()
-    } else if (struck) startEject()
+      const chase = vC + vK > 0.5
+      const visible = !chase && project(lead.x, lead.y, lead.z)
+      const view = { chase, visible, width: W, height: H, steerY: vSteerY, jetX: prX, jetY: prY, cos: vCos, sin: vSin }
+      const movement = flyPlayer(lead, flight, input, view, {
+        p, dt, time, introDone, drill, boost, pushing, focused, maxRate, speed, clearance, altLo, altHi,
+        crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, did,
+      })
+      riseNow = movement.riseNow
+      if (movement.struck) startEject()
     }
     stepWreckage(dt)
     stepFoes(dt)
@@ -3083,7 +2883,7 @@ export function createScene(initial, chooseReward = randomReward) {
 
     for (const j of jets) {
       if (j.away) continue
-      const gNow = clamp(Math.abs(lead.yawRate) / maxRate + (j.stunt >= 0 || j.loop >= 0 ? 0.7 : 0) + boost * 0.9 + Math.abs(climbTilt), 0, 1)
+      const gNow = clamp(Math.abs(lead.yawRate) / maxRate + (j.stunt >= 0 || j.loop >= 0 ? 0.7 : 0) + boost * 0.9 + Math.abs(flight.climbTilt), 0, 1)
       j.g += (gNow - j.g) * (1 - Math.exp(-dt * 2.5))
       if (j.stunt >= 0) {
         if (j.stuntDelay > 0) j.stuntDelay -= dt
@@ -3207,7 +3007,7 @@ export function createScene(initial, chooseReward = randomReward) {
     }
     camFix += (fix - camFix) * (1 - Math.exp(-dt * 7))
     // the chase camera sits behind the jet and swings round a beat late in turns
-    chaseYaw += (-cl.yaw + 0.95 * cine - chaseYaw) * (1 - Math.exp(-dt * 3.4)) // (it swings round to one side to watch a pick-up)
+    chaseYaw += (-cl.yaw + 0.95 * cine - chaseYaw) * (1 - Math.exp(-dt * (3.4 + 5 * focusAmount))) // (it swings round to one side to watch a pick-up)
     const raw = chaseYaw - cam.yaw
     if (vC === 0 && vK === 0) yawDiff = wrapAngle(raw)
     else yawDiff += wrapAngle(raw - yawDiff)
@@ -3525,7 +3325,7 @@ export function createScene(initial, chooseReward = randomReward) {
     const flameWide = 1.15 * (1 + 0.22 * boost)
     const behind = vC + vK > 0.5 // seen from behind, the flames sit in front of the whole tail
     const bend = flameBend()
-    const arch = climbTilt * 0.35
+    const arch = flight.climbTilt * 0.35
     const smooth = p.flameStyle === 'realistic' && !j.foe // (the smooth flames are kept for the player's own flight)
     const dropOf = (y) => {
       // the intro: slices fall in from the top one after another and land on the stack
@@ -3858,7 +3658,7 @@ export function createScene(initial, chooseReward = randomReward) {
       speedMax: p.speed * clamp(p.boost, 1, 4) * 1.08,
       alt: lead.z,
       altMax: Math.max(p.altitude, clamp(p.ceiling, 20, 6000)),
-      climb: clamp(climbTilt / 0.5, -1, 1),
+      climb: clamp(flight.climbTilt / 0.5, -1, 1),
       turn: clamp(lead.yawRate / Math.max(0.1, p.agility), -1, 1),
       boost,
       pivotY,
@@ -3866,8 +3666,8 @@ export function createScene(initial, chooseReward = randomReward) {
       horizonY: vCy,
       focal: vS / vQ,
       // the head sways with the flying, and shudders while the thrusters are open
-      headX,
-      headY: headY + (boost > 0.2 ? ((((time * 30) | 0) & 1) - 0.5) * 1.5 * boost : 0),
+      headX: flight.headX,
+      headY: flight.headY + (boost > 0.2 ? ((((time * 30) | 0) & 1) - 0.5) * 1.5 * boost : 0),
       // light pours over the pilot's shoulder with the sun behind; the hood shades the panel with it ahead
       sunSide,
       sunReach: 0.72 - 0.28 * sunFront,
@@ -4001,6 +3801,7 @@ export function createScene(initial, chooseReward = randomReward) {
     roll() { if (introT > 1.9) startRoll() },
     /** where everyone is, for a map or a test: the lead jet, each enemy (state 0 is flying), and the lock */
     get sight() { return currentSight() },
+    get magnification() { return 1 + (FOCUS_ZOOM - 1) * focusAmount },
     get radar() {
       const lead = jets[0]
       return {
@@ -4093,7 +3894,7 @@ export function createScene(initial, chooseReward = randomReward) {
       did.boost = boost
       did.lock = lockOn < 0 || !armed() ? 0 : Math.min(1, lockT / LOCK_TIME)
       did.threat = threatT
-      did.hands = hands
+      did.hands = flight.hands
       did.out = ej !== EJ_FLY
       did.counterOpen = counterT > 0 && armed()
       did.foe = foes.some((f) => f.state === 0)
@@ -4124,7 +3925,7 @@ export function createScene(initial, chooseReward = randomReward) {
       const far = lead.away ? 1e9 : Math.hypot(lead.x - cam.x, lead.y - cam.y, lead.z - cam.alt)
       audio.jet = ej === EJ_FLY ? 1 : 1 / (1 + (far / (46 * jetSize())) ** 2)
       audio.air = out ? 1 : 0
-      audio.alarm = warn ? 1 : 0
+      audio.alarm = flight.warn ? 1 : 0
       audio.spray = spray
       audio.gun = Math.max(armed() && time - lastRound < 1 / DEFAULT_RATE ? 1 : 0, foeGun * 0.6)
       audio.cloud = inCloud && ej === EJ_FLY ? 1 : 0

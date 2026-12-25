@@ -23,11 +23,13 @@ function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
   return closing > 0 ? c / closing : Infinity
 }
 
-export function cannonSight(origin, player, climb, foes, lock, range) {
+export function cannonSight(origin, player, climb, foes, lock, range, assistDegrees) {
+  const threshold = Math.cos(assistDegrees * Math.PI / 180)
   let target = -1
   let time = range / CANNON_SPEED
   let score = 0.72
   let impact = null
+  let aim = null
   for (let i = 0; i < foes.length; i++) {
     const { j, vz, state } = foes[i]
     if (state !== 0) continue
@@ -51,10 +53,17 @@ export function cannonSight(origin, player, climb, foes, lock, range) {
       if (difference < 1e-5) break
     }
     if (t < 0.015 || t > SHOT_LIFE) continue
-    const dot = (dx + vx * t) * origin.fx + (dy + vy * t) * origin.fy + (dz + vertical * t) * origin.fz
-    const alignment = dot / (CANNON_SPEED * t)
-    const priority = alignment + (i === lock ? 0.035 : 0) - t * 0.02
-    if (priority <= score) continue
+    const travel = CANNON_SPEED * t
+    const fx = (dx + vx * t) / travel
+    const fy = (dy + vy * t) / travel
+    const fz = (dz + vertical * t) / travel
+    const alignment = fx * origin.fx + fy * origin.fy + fz * origin.fz
+    const assisted = assistDegrees > 0 && alignment >= threshold
+    // A distant missile lock must not hide a closer cannon solution.
+    if (aim && !assisted) continue
+    const priority = assisted ? alignment : alignment + (i === lock ? 0.035 : 0) - t * 0.02
+    if (assisted === !!aim && priority <= score) continue
+    aim = assisted ? { fx, fy, fz } : null
     target = i
     score = priority
     time = t
@@ -65,7 +74,7 @@ export function cannonSight(origin, player, climb, foes, lock, range) {
     y: origin.y + (origin.fy * CANNON_SPEED + player.vy) * time,
     z: origin.z + (origin.fz * CANNON_SPEED + climb) * time,
   }
-  return { target, time, bore, impact }
+  return { target, time, bore, impact, aim }
 }
 
 function aimTurret(turret, ax, origin, lead, climb, dt) {

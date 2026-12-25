@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
+import { FOCUS_GAIN } from '../src/lib/eject/flight-controls.js'
 
 const empty = { ...defaults, enemies: 0, interceptors: 0, bombers: 0, stunts: false }
 function flight(options) {
@@ -158,7 +159,7 @@ function engage(type, fps) {
     const { x, y, z, yaw, pitch } = me
     const yawRate = (yaw - lastYaw) * fps
     lastYaw = yaw
-    const { impact, bore, time } = scene.sight
+    const { impact, bore, time, aim } = scene.sight
     let error = Math.atan2(foe.x - x, -(foe.y - y)) - yaw
     let elevation = Math.atan2(foe.z - z, Math.hypot(foe.x - x, foe.y - y))
     let aligned = false
@@ -169,7 +170,7 @@ function engage(type, fps) {
       const travel = time * 620
       error = (dx * Math.cos(yaw) + dy * Math.sin(yaw)) / travel
       elevation = pitch + dz / travel
-      aligned = Math.hypot(dx, dy, dz) < 6
+      aligned = !!aim
       if (Math.hypot(impact.x - foe.x, impact.y - foe.y) > 10) tracked = true
     }
     const nose = elevation - Math.abs(yawRate) * 0.08
@@ -180,9 +181,10 @@ function engage(type, fps) {
       turnRate += (rate - turnRate) * (1 - Math.exp(-12 / fps))
     }
     lastError = error
+    const gain = aligned ? FOCUS_GAIN : 1
     scene.setKeys(
-      (error * 9 + turnRate + (turnRate - yawRate) * 2.2) / defaults.agility,
-      climb / (climb > 0 ? 1.4 : 0.62),
+      (error * 9 + turnRate + (turnRate - yawRate) * 2.2) / defaults.agility / gain,
+      climb / gain / (climb > 0 ? 1.4 : 0.62),
       false,
     )
     scene.setFire(aligned)
@@ -202,6 +204,41 @@ function engage(type, fps) {
   assert.equal(scene.radar.foes[0].type, { enemies: 'fighter', interceptors: 'interceptor', bombers: 'bomber' }[type])
 }
 
+function checkAim() {
+  for (const firing of [false, true]) {
+    const scene = flight({})
+    const start = scene.radar.me.yaw
+    scene.setFire(firing)
+    scene.setKeys(1, 0, false)
+    scene.pointerMove(10, 100)
+    for (let i = 0; i < 6; i++) scene.step(1 / 60)
+    scene.setKeys(0, 0, false)
+    for (let i = 0; i < 60; i++) scene.step(1 / 60)
+    const angle = (scene.radar.me.yaw - start) * 180 / Math.PI
+    assert.ok(Math.abs(angle - (firing ? 0.67 : 1.68)) < 0.05)
+    assert.ok(firing ? scene.magnification > 1.15 : scene.magnification === 1)
+    scene.setFire(false)
+    for (let i = 0; i < 60; i++) scene.step(1 / 60)
+    assert.equal(scene.magnification, 1)
+  }
+  for (const aimAssist of [0, 2, 5]) {
+    const scene = flight({ enemies: 1, foeFire: false, killRewards: false, aimAssist })
+    scene.setKeys(-1, 0, false)
+    for (let i = 0; i < 140; i++) {
+      if (i === 18) scene.setKeys(0, 0, false)
+      if (i === 29) {
+        assert.equal(!!scene.sight.aim, aimAssist === 5)
+        scene.setFire(true)
+      }
+      if (i === 60) scene.setFire(false)
+      scene.step(1 / 60)
+    }
+    assert.equal(scene.did.rounds, 10)
+    assert.equal(scene.kills, aimAssist === 5 ? 1 : 0)
+  }
+}
+
+checkAim()
 checkRate()
 checkRoster()
 checkTurrets()
