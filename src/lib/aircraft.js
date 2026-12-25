@@ -1,4 +1,5 @@
 export const MAX_ENEMIES = 10
+export const MAX_RATE = 60
 
 export const aircraft = [
   {
@@ -6,7 +7,13 @@ export const aircraft = [
     prop: 'enemies',
     label: '普通战斗机',
     detail: '机炮和导弹',
-    hp: 5,
+    hp: 6,
+    speed: 92,
+    agility: 1,
+    gunRate: 18,
+    ammo: 300,
+    gunOffset: 9,
+    missiles: 6,
     reach: 19,
     colors: [
       [136, 58, 50],
@@ -19,7 +26,13 @@ export const aircraft = [
     prop: 'interceptors',
     label: '高速截击机',
     detail: '高速突击，双发双垂尾',
-    hp: 6,
+    hp: 5,
+    speed: 146,
+    agility: 0.82,
+    gunRate: 24,
+    ammo: 240,
+    gunOffset: 8,
+    missiles: 8,
     reach: 28,
     colors: [
       [104, 140, 170],
@@ -33,6 +46,12 @@ export const aircraft = [
     label: '重型轰炸机',
     detail: '五座炮塔，无导弹',
     hp: 18,
+    speed: 56,
+    agility: 0.55,
+    gunRate: 12,
+    ammo: 600,
+    gunOffset: 0,
+    missiles: 0,
     reach: 48,
     colors: [
       [151, 163, 163],
@@ -43,6 +62,26 @@ export const aircraft = [
 ]
 
 export const byType = Object.fromEntries(aircraft.map((model) => [model.type, model]))
+
+export const randomAircraft = (models) => models[Math.floor(Math.random() * models.length)]
+
+export function loadout(type, params) {
+  const model = byType[type]
+  const scaled = (key) => params[key] * model[key] / byType.fighter[key]
+  const capacity = (key) => params[key] && model[key] ? Math.max(1, Math.round(scaled(key))) : 0
+  return {
+    type,
+    label: model.label,
+    hp: model.hp,
+    speed: scaled('speed'),
+    agility: scaled('agility'),
+    gunRate: Math.min(MAX_RATE, Math.max(1, Math.round(scaled('gunRate')))),
+    ammo: capacity('ammo'),
+    missiles: capacity('missiles'),
+    hasRails: model.missiles > 0,
+    gunOffset: model.gunOffset,
+  }
+}
 
 export function countAvailable(values, prop) {
   return MAX_ENEMIES - aircraft.reduce((used, m) => used + (m.prop === prop ? 0 : values[m.prop]), 0)

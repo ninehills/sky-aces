@@ -336,7 +336,7 @@ export function drawCockpit(fb, art, live) {
     for (let i = 0; i + 1 < live.blips.length; i += 2) {
       const bx = mx + Math.round(live.blips[i] / zoom)
       const by = my - Math.round(live.blips[i + 1] / zoom)
-      if (bx > r.x + 1 && bx < r.x + r.w - 2 && by > r.y + 1 && by < r.y + r.h - 2) v.box(bx, by, bx + 2, by + 2, CRT[5])
+      if (bx > r.x + 1 && bx < r.x + r.w - 2 && by > r.y + 1 && by < r.y + r.h - 2) v.box(bx, by, bx + 2, by + 2, i < live.friendlyBlips ? rgb(95, 205, 255) : CRT[5])
     }
     for (const [ox, oy] of [[0, -2], [0, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [2, 1]]) v.put(mx + ox, my + oy, CRT[5])
     for (let i = 0; i < 3; i++) v.box(r.x + 3, r.y + 3 + i * 3, r.x + 3 + (i === 1 ? 9 : 13), r.y + 5 + i * 3, CRT[3])

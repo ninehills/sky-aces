@@ -1,5 +1,4 @@
-import { aircraft } from './lib/aircraft.js'
-import { DEFAULT_RATE, MAX_RATE } from './lib/gunnery.js'
+import { aircraft, byType, MAX_RATE } from './lib/aircraft.js'
 
 export const sections = [
   {
@@ -19,12 +18,13 @@ export const sections = [
       { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
       {
         prop: 'gunRate',
+        keywords: '重生机型属性 生命',
         control: 'slider',
         label: '机炮射速（发/秒）',
         min: 1,
         max: MAX_RATE,
         step: 1,
-        default: DEFAULT_RATE,
+        default: byType.fighter.gunRate,
         visibleWhen: { prop: 'weapons', equals: true },
       },
       {
@@ -37,14 +37,14 @@ export const sections = [
       {
         prop: 'gunFocus',
         control: 'switch',
-        label: '机炮精瞄（按住开火时减速转向并放大）',
+        label: '开火精瞄（灵敏度 40%，放大 1.16 倍）',
         default: true,
         visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'aimAssist',
         control: 'slider',
-        label: '机炮辅助瞄准（°，0 为关闭）',
+        label: '玩家机炮辅助瞄准（°，0 关闭）',
         min: 0,
         max: 10,
         step: 0.5,
@@ -66,7 +66,7 @@ export const sections = [
         max: 1000,
         step: 10,
         visibleWhen: { prop: 'weapons', equals: true },
-        default: 300,
+        default: byType.fighter.ammo,
       },
       {
         prop: 'missiles',
@@ -76,7 +76,7 @@ export const sections = [
         max: 12,
         step: 1,
         visibleWhen: { prop: 'weapons', equals: true },
-        default: 6,
+        default: byType.fighter.missiles,
       },
       {
         prop: 'reload',
@@ -147,7 +147,7 @@ export const sections = [
     title: '飞行',
     controls: [
       { prop: 'crash', control: 'switch', label: '俯冲触地后弹射逃生', default: true },
-      { prop: 'speed', control: 'slider', label: '巡航速度', min: 20, max: 220, step: 1, default: 92 },
+      { prop: 'speed', control: 'slider', label: '巡航速度', min: 20, max: 220, step: 1, default: byType.fighter.speed },
       {
         prop: 'boost',
         control: 'slider',

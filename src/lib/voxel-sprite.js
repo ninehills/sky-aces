@@ -1,3 +1,4 @@
+import { blend } from './eject/pixels.js'
 // A small voxel model drawn as pixel art, from any side: the pilot and his seat.
 //
 // The jet is a stack of slices, and only ever seen from above or behind. The pilot tumbles out
@@ -165,7 +166,7 @@ export function createVoxelPainter() {
      * view the figure is, and anything in the world's depth buffer nearer than that hides it.
      * Given a `mask` (a byte per pixel of the picture), every pixel it paints is marked 1 there.
      */
-    end(fb, zbuf, W, H, V, pals, outline, gap, mask = null) {
+    end(fb, zbuf, W, H, V, pals, outline, gap, mask = null, opacity = 1) {
       if (x1 < 0) return
       for (let y = y0 - 1; y <= y1 + 1; y++) {
         const fy = y + cy
@@ -192,7 +193,7 @@ export function createVoxelPainter() {
           }
           const to = fy * W + fx
           if (zbuf && zbuf[to] < V - 1) continue
-          fb[to] = col
+          fb[to] = opacity === 1 ? col : blend(fb[to], col, Math.round(opacity * 256))
           if (mask) mask[to] = 1
         }
       }

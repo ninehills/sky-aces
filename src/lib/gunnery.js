@@ -1,17 +1,13 @@
 import { BARREL_LENGTH } from './aircraft.js'
 
+export const LOCK_TIME = 0.8
+export const PARRY = 0.6
 export const CANNON_SPEED = 620
 export const ENEMY_SHOT_SPEED = 380
 export const SHOT_LIFE = 0.95
-export const MAX_RATE = 60
-export const DEFAULT_RATE = 18
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const angle = (value) => Math.atan2(Math.sin(value), Math.cos(value))
-
-export function cannonRate(rate) {
-  return clamp(Math.round(rate) || DEFAULT_RATE, 1, MAX_RATE)
-}
 
 function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
   const a = vx * vx + vy * vy + vz * vz - speed * speed
@@ -23,7 +19,7 @@ function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
   return closing > 0 ? c / closing : Infinity
 }
 
-export function cannonSight(origin, player, climb, foes, lock, range, assistDegrees) {
+export function playerCannonSight(origin, player, climb, foes, lock, range, assistDegrees) {
   const threshold = Math.cos(assistDegrees * Math.PI / 180)
   let target = -1
   let time = range / CANNON_SPEED
@@ -77,8 +73,7 @@ export function cannonSight(origin, player, climb, foes, lock, range, assistDegr
   return { target, time, bore, impact, aim }
 }
 
-function aimTurret(turret, ax, origin, lead, climb, dt) {
-  const { mount } = turret
+function solutionFor(mount, ax, origin, { j: lead, vz: climb }) {
   const dx = lead.x - origin.x,
     dy = lead.y - origin.y,
     dz = lead.z - origin.z
@@ -93,34 +88,42 @@ function aimTurret(turret, ax, origin, lead, climb, dt) {
   const bearing = Math.atan2(across, forward)
   const relative = angle(bearing - mount.bearing)
   const pitch = Math.atan2(up, Math.hypot(across, forward))
+  const reachable = t <= SHOT_LIFE && t > 0.09 && Math.abs(relative) <= mount.arc &&
+    pitch >= mount.low && pitch <= mount.high
+  return { bearing, relative, pitch, reachable, time: t }
+}
+
+function aimTurret(turret, ax, origin, targets, dt) {
+  const { mount } = turret
+  let best
+  for (const target of targets) {
+    if (target.state !== 0) continue
+    const next = solutionFor(mount, ax, origin, target)
+    if (!best || (next.reachable && !best.reachable) ||
+        (next.reachable === best.reachable && next.time < best.time)) best = next
+  }
+  if (!best) return false
+  const { bearing, relative, pitch, reachable } = best
   const yawGoal = mount.bearing + clamp(relative, -mount.arc, mount.arc)
   const turn = mount.arc === Math.PI ? angle(yawGoal - turret.yaw) : yawGoal - turret.yaw
   turret.yaw += clamp(turn, -2.45 * dt, 2.45 * dt)
   turret.pitch += clamp(clamp(pitch, mount.low, mount.high) - turret.pitch, -1.9 * dt, 1.9 * dt)
-  return (
-    t <= SHOT_LIFE &&
-    t > 0.09 &&
-    Math.abs(relative) <= mount.arc &&
-    pitch >= mount.low &&
-    pitch <= mount.high &&
-    Math.abs(angle(bearing - turret.yaw)) < 0.05 &&
-    Math.abs(pitch - turret.pitch) < 0.05
-  )
+  return reachable && Math.abs(angle(bearing - turret.yaw)) < 0.05 && Math.abs(pitch - turret.pitch) < 0.05
 }
 
-export function stepTurrets(foe, ax, lead, climb, scale, dt, enabled, fire) {
-  const j = foe.j
+export function stepTurrets({ j, turrets, wob }, ax, targets, scale, dt, fire) {
   let active = false
-  for (const turret of foe.turrets) {
+  for (const turret of turrets) {
     const { x, y, z } = turret.mount
     turret.flash = Math.max(0, turret.flash - dt)
+    if (turret.manual) continue
     turret.cooldown = Math.max(0, turret.cooldown - dt)
     const origin = {
       x: j.x + (x * ax.rx + y * ax.fx + z * ax.ux) * scale,
       y: j.y + (x * ax.ry + y * ax.fy + z * ax.uy) * scale,
       z: j.z + (x * ax.rz + y * ax.fz + z * ax.uz) * scale,
     }
-    if (!enabled || !aimTurret(turret, ax, origin, lead, climb, dt)) {
+    if (!aimTurret(turret, ax, origin, targets, dt)) {
       turret.burst = 0
       continue
     }
@@ -137,7 +140,7 @@ export function stepTurrets(foe, ax, lead, climb, scale, dt, enabled, fire) {
     turret.fired++
     turret.flash = 0.075
     turret.burst = (turret.burst + 1) % 3
-    turret.cooldown = turret.burst ? 0.18 : 2.4 + (1 + Math.sin(foe.wob + turret.fired + x)) * 0.7
+    turret.cooldown = turret.burst ? 0.18 : 2.4 + (1 + Math.sin(wob + turret.fired + x)) * 0.7
   }
   return active
 }

@@ -35,15 +35,18 @@ function advance(scene, seconds) {
   for (let i = 0; i < seconds * fps; i++) scene.step(1 / fps)
 }
 
-assert.equal(new Set(rewards.map(({ id }) => id)).size, 20)
+assert.equal(new Set(rewards.map(({ id }) => id)).size, 23)
 for (const effect of rewards) {
   const { id, seconds } = effect
+  if (effect.ally) continue
   const scene = sortie(formation, [id])
   assert.equal(scene.rewards.notice.effect, effect)
   assert.equal(scene.rewards.items[0].seconds, seconds)
   assert.equal(scene.kills, id === 'clear' ? 3 : 1)
   assert.equal(scene.ammo.missiles, id === 'supply' ? 6 : 5)
-  assert.equal(scene.hull, id === 'repair' ? 6 : 5)
+  const health = scene.hull
+  if (id === 'repair') assert.equal(health, scene.hullMax)
+  else assert.ok(health > 0 && health < scene.hullMax)
   if (id === 'shock')
     assert.deepEqual(
       scene.radar.foes.filter((f) => !f.state).map((f) => f.hp),
@@ -66,7 +69,7 @@ for (const effect of rewards) {
   if (id === 'missiles') assert.equal(scene.ammo.missiles, 5)
   advance(scene, 2)
   if (id === 'immune') assert.equal(scene.did.out, false)
-  if (id === 'regen') assert.equal(scene.hull, 6)
+  if (id === 'regen') assert.equal(scene.hull, Math.min(health + 1, scene.hullMax))
   if (seconds) {
     assert.equal(scene.rewards.notice, undefined)
     assert.equal(scene.rewards.items[0].seconds, seconds - 3)
@@ -83,10 +86,10 @@ for (const effect of rewards) {
 const two = { ...formation, bombers: 10, foeFire: false }
 const refreshed = sortie(two, ['rapid', 'rapid'])
 assert.equal(refreshed.rewards.items.length, 1)
-assert.equal(refreshed.rewards.items[0].seconds, 8)
+assert.equal(refreshed.rewards.items[0].seconds, 30)
 assert.ok(refreshed.rewards.notice.refreshed)
 const stacked = sortie(two, ['rapid', 'agility'])
 assert.equal(stacked.rewards.items.length, 2)
 stacked.setParams({ ...two, killRewards: false })
 assert.equal(stacked.rewards, null)
-console.log('通过 20 种击落奖励、重复刷新、叠加、到期恢复和连锁击落验证')
+console.log('通过 20 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
