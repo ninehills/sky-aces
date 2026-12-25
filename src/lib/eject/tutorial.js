@@ -1,5 +1,3 @@
-/** what is flying the jet: a pointer and keys, fingers, a PlayStation controller, or another controller */
-
 const STEPS = [
   { id: 'turn', group: 'Fly', drill: 'calm' },
   { id: 'climb', group: 'Fly', drill: 'calm' },
@@ -17,74 +15,49 @@ const STEPS = [
   { id: 'eject', group: 'Bail out', drill: 'calm' },
 ]
 
-/** where the tutorial has got to, for the card on screen (null while it is not running) */
-
-/** the words of a step, for whatever is flying the jet (stick: down climbs and up dives, like a flight stick) */
 export function lessonWords(id, flyer, stick, view) {
   const pad = flyer === 'ps' || flyer === 'pad'
-  const ps = flyer === 'ps'
   const touch = flyer === 'touch'
-  const overhead = view === 'top'
-  const climbKey = stick ? 'S' : 'W'
-  const diveKey = stick ? 'W' : 'S'
-  const rollWith = pad ? (ps ? 'press ✕' : 'press A') : touch ? 'tap' : 'click'
-  const missileWith = pad ? (ps ? 'press ○' : 'press B') : touch ? 'tap Missile' : 'press M'
+  const control = (pointer, finger, sony, other) => pad ? (flyer === 'ps' ? sony : other) : touch ? finger : pointer
+  const pitch = up => {
+    const down = up === stick
+    const dir = down ? '下' : '上'
+    const key = down ? 'S' : 'W'
+    const mouse = view === 'top' ? '' : `将鼠标移到机身${dir}方，或`
+    if (pad) return down ? '向后拉左摇杆。' : '向前推左摇杆。'
+    return touch ? `向${dir}拖动。` : `${mouse}按住 ${key} 键。`
+  }
+  const missile = control('按 M 键', '点击导弹', '按 ○', '按 B')
+  const roll = control('单击左键', '轻触画面', '按 ×', '按 A')
   switch (id) {
     case 'turn':
-      return {
-        title: 'Turn',
-        how: pad ? 'Left stick, left and right.' : touch ? 'Drag left and right.' : overhead ? 'Move the pointer to where you want to go, or hold A or D.' : 'Point left or right of the jet, or hold A or D.',
-      }
+      return { title: '转向', how: pad ? '左右移动左摇杆。' : touch ? '左右拖动。' : '左右移动鼠标，或按住 A / D 键。' }
     case 'climb':
-      return {
-        title: 'Climb',
-        how: pad
-          ? stick ? 'Pull the stick back.' : 'Push the stick forward.'
-          : touch
-            ? stick ? 'Drag down.' : 'Drag up.'
-            : overhead ? `Hold ${climbKey}. (From overhead the pointer only turns.)` : `Point ${stick ? 'below' : 'above'} the jet, or hold ${climbKey}.`,
-      }
+      return { title: '爬升', how: pitch(true) }
     case 'dive':
-      return {
-        title: 'Dive',
-        how:
-          (pad
-            ? stick ? 'Push the stick forward.' : 'Pull the stick back.'
-            : touch
-              ? stick ? 'Drag up.' : 'Drag down.'
-              : overhead ? `Hold ${diveKey}.` : `Point ${stick ? 'above' : 'below'} the jet, or hold ${diveKey}.`) + ' Level out before the ground.',
-      }
+      return { title: '俯冲', how: pitch(false) + '接近地面时及时改平。' }
     case 'thrust':
-      return { title: 'Thrusters', how: pad ? `Squeeze ${ps ? 'R2' : 'RT'} and hold it.` : touch ? 'Hold Boost.' : 'Hold the left mouse button, or Shift.' }
+      return { title: '加力', how: '按住' + control('鼠标左键或 Shift 键。', '加力。', ' R2。', ' RT。') }
     case 'view':
-      return {
-        title: 'Change view',
-        how: `${pad ? `Press ${ps ? '△' : 'Y'}.` : touch ? 'Tap View.' : 'Press Space.'} Overhead, chase, cockpit: each press is the next.`,
-      }
+      return { title: '切换视角', how: control('按空格键', '点击视角', '按 △', '按 Y') + '，在俯视、追尾和座舱之间切换。' }
     case 'roll':
-      return { title: 'Roll', how: pad ? `Press ${ps ? '✕' : 'A'}.` : touch ? 'Tap the sky.' : 'Click once.' }
+      return { title: '横滚', how: roll + '，完成一次横滚。' }
     case 'backflip':
-      return {
-        title: 'Back flip',
-        how: `Thrusters on, climb as hard as it goes, and hold both until it has come right round. ${pad ? (ps ? 'L1' : 'LB') : touch ? 'Loop' : 'F'} flies one for you.`,
-      }
+      return { title: '后空翻', how: '加力并保持最大角度爬升，直到翻转一周。也可' + control('按 F 键。', '点击筋斗。', '按 L1。', '按 LB。') }
     case 'frontflip':
-      return {
-        title: 'Front flip',
-        how: `Thrusters on, dive as hard as it goes, and hold both right round. It needs height.${touch ? '' : ` ${pad ? (ps ? 'R1' : 'RB') : 'G'} flies one for you.`}`,
-      }
-    case 'cannon':
-      return { title: 'Cannon', how: `${pad ? `Hold ${ps ? '□' : 'X'}` : touch ? 'Hold Gun' : 'Hold the right mouse button'} to fire. Five hits bring a jet down.` }
+      return { title: '前空翻', how: '先升高，再加力并保持最大角度俯冲，直到翻转一周。' + control('也可按 G 键。', '', '也可按 R1。', '也可按 RB。') }
     case 'lock':
-      return { title: 'Lock on', how: 'A practice drone has come in ahead, off to one side. Turn to it and hold it in front of you until its box turns red.' }
+      return { title: '锁定目标', how: '转向前方的靶机，将它保持在正前方，直到目标框变红。' }
+    case 'cannon':
+      return { title: '机炮射击', how: '对准靶机，按住' + control('鼠标右键', '机炮', ' □', ' X') + '连续射击。' }
     case 'missile':
-      return { title: 'Missile', how: `With the box red, ${missileWith}. The missile finds the drone by itself.` }
+      return { title: '发射导弹', how: `等目标框变红后${missile}，导弹会自动追踪靶机。` }
     case 'dodge':
-      return { title: 'Dodge a missile', how: `An enemy is going to fire at you. Roll (${rollWith}) just as the two rings meet. In training it cannot hurt you.` }
+      return { title: '闪避导弹', how: `来袭导弹的两道圆环重合时${roll}，用横滚闪避。训练时不会受伤。` }
     case 'counter':
-      return { title: 'Counter-attack', how: `Dodge another, and ${missileWith} the moment you have: three missiles go at once.` }
+      return { title: '闪避反击', how: `再次闪避导弹，成功后立即${missile}，触发三连反击。` }
     case 'eject':
-      return { title: 'Bail out', how: 'Last one. Thrusters off, dive into the ground, and hold it.' }
+      return { title: '弹射逃生', how: '松开加力，持续俯冲至触地，弹射后等待救援。' }
   }
 }
 
@@ -215,8 +188,8 @@ export function createTutorial(scene, tell) {
       lastZ = d.z
       if (d.struck > base.struck) { base.struck = d.struck; hitT = 0 }
       hitT += dt
-      const flat = scene.view === 'top' && flyer === 'touch' ? 'Tap View first: from overhead a drag only turns.' : ''
-      if (d.out && id !== 'eject') hint = 'A new jet is coming for you. Sit tight.'
+      const flat = scene.view === 'top' && flyer === 'touch' ? '俯视时拖动只能转向，请先切换视角。' : ''
+      if (d.out && id !== 'eject') hint = '救援飞机正在接近。'
       else {
         switch (id) {
           case 'turn':
@@ -231,7 +204,7 @@ export function createTutorial(scene, tell) {
           case 'dive':
             if (d.hands && dz < 0 && dz > -30) fell -= dz
             progress = fell / 45
-            hint = flat || (d.height < 50 ? 'Too low to dive: climb a little first.' : '')
+            hint = flat || (d.height < 50 ? '高度过低，先爬升再俯冲。' : '')
             break
           case 'thrust':
             if (d.boost > 0.6) held += dt
@@ -249,32 +222,32 @@ export function createTutorial(scene, tell) {
             break
           case 'frontflip':
             progress = d.fwd > base.fwd ? 1 : 0
-            hint = flat || (d.height < 170 ? 'Climb higher first: it needs room underneath.' : '')
+            hint = flat || (d.height < 170 ? '继续爬升，为翻转留出高度。' : '')
             break
           case 'cannon':
             progress = (d.rounds - base.rounds) / 24
-            hint = d.gunDry ? 'Out of rounds: it is reloading.' : ''
+            hint = d.gunDry ? '机炮正在装填。' : ''
             break
           case 'lock':
             progress = d.lock
-            hint = d.foe ? '' : 'A new drone is on its way.'
+            hint = d.foe ? '' : '下一架靶机正在接近。'
             break
           case 'missile':
             progress = d.downed > base.downed ? 1 : 0
-            hint = !d.foe ? 'A new drone is on its way.' : d.missilesDry ? 'Out of missiles: they are reloading.' : d.lock < 1 && d.launched === base.launched ? 'Lock on first: hold it ahead until the box turns red.' : ''
+            hint = !d.foe ? '下一架靶机正在接近。' : d.missilesDry ? '导弹正在装填。' : d.lock < 1 && d.launched === base.launched ? '保持靶机在前方，等待目标框变红。' : ''
             break
           case 'dodge':
             progress = d.evades > base.evades ? 1 : 0
-            hint = d.threat < 90 ? 'Missile inbound. Roll as the rings meet.' : hitT < 3.5 ? 'It got you. Here comes another.' : 'An enemy is coming round behind you.'
+            hint = d.threat < 90 ? '导弹来袭，两环重合时横滚。' : hitT < 3.5 ? '本次未能闪避，准备下一次。' : '敌机正在接近机尾。'
             break
           case 'counter':
             progress = d.counters > base.counters ? 1 : 0
-            hint = d.counterOpen ? 'Now! Fire!' : d.threat < 90 ? 'Missile inbound. Dodge it first.' : 'Wait for the next missile.'
+            hint = d.counterOpen ? '立即发射导弹！' : d.threat < 90 ? '导弹来袭，准备闪避。' : '等待下一枚导弹。'
             break
           case 'eject':
             if (d.out) bailed = true
             progress = bailed ? (d.out ? 0.5 : 1) : 0
-            hint = bailed ? 'Good. A new jet is coming for you.' : d.boost > 0.3 ? 'Thrusters off: with them on it flips instead.' : ''
+            hint = bailed ? '弹射成功，等待救援。' : d.boost > 0.3 ? '请松开加力，避免触发前空翻。' : ''
             break
         }
       }

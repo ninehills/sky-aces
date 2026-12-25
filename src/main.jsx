@@ -5,35 +5,10 @@ import { defaults, sections, optionLabels } from './controls.js'
 import { aircraft, countAvailable, MAX_ENEMIES } from './lib/aircraft.js'
 import { NumberEntry } from './components/number-entry.jsx'
 import { AircraftCounter } from './components/aircraft-counter.jsx'
+import { AircraftStats } from './components/aircraft-stats.jsx'
 import { RewardCatalog } from './components/reward-display.jsx'
+import { PixelIcon as Icon } from './components/pixel-icon.jsx'
 import './style.css'
-
-const paths = {
-  restart: 'M3 8V3m0 5h5M3 8a8 8 0 1 1 0 8',
-  panel: 'M3 5h9m4 0h5M3 12h3m4 0h11M3 19h11m4 0h3M13 2v6M8 9v6m8 1v6',
-  down: 'm6 9 6 6 6-6',
-  check: 'm4 12 5 5L20 6',
-  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
-  remix: 'M12 12 8 8a4 4 0 1 0 0 8l8-8a4 4 0 1 1 0 8l-2-2',
-}
-
-function Icon({ name, size = 14 }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={paths[name]} />
-    </svg>
-  )
-}
 
 function VariantMenu({ restart, reset }) {
   const [open, setOpen] = useState(false)
@@ -65,8 +40,8 @@ function VariantMenu({ restart, reset }) {
           setQuery('')
         }}
       >
-        fighterv2
-        <Icon name="down" size={12} />
+        FIGHTER V2
+        <Icon name="down" />
       </button>
       {open && (
         <div className="variants" role="dialog" aria-label="游戏版本">
@@ -77,9 +52,9 @@ function VariantMenu({ restart, reset }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          {'fighterv2'.includes(query.toLowerCase()) && (
+          {'fighterv2'.includes(query.toLowerCase().replaceAll(' ', '')) && (
             <button onClick={() => setOpen(false)}>
-              fighterv2
+              FIGHTER V2
               <Icon name="check" />
             </button>
           )}
@@ -171,18 +146,18 @@ function Controls({ settings, update }) {
   return (
     <aside aria-label="游戏参数">
       <div className="panel-title">
-        参数设置 <span>fighterv2</span>
+        <Icon name="panel" /> 参数设置 <span>FIGHTER V2</span>
       </div>
       <div className="filter">
-        <Icon name="search" size={13} />
+        <Icon name="search" />
         <input type="search" placeholder="搜索参数" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="groups" key={filter}>
         {sections.map(({ title, controls }) => {
           const visible = controls.filter(
-            ({ label, prop, detail, options, visibleWhen }) =>
+              ({ label, prop, detail, options, visibleWhen, keywords }) =>
               (!visibleWhen || settings[visibleWhen.prop] === visibleWhen.equals) &&
-              [title, label, prop, detail || '', ...(options || []).map((option) => optionLabels[option])].some(
+              [title, label, prop, detail || '', keywords || '', ...(options || []).map((option) => optionLabels[option])].some(
                 (text) => text.toLowerCase().includes(filter),
               ),
           )
@@ -195,7 +170,7 @@ function Controls({ settings, update }) {
                 aria-expanded={expanded}
                 onClick={() => setCollapsed({ ...collapsed, [title]: expanded })}
               >
-                <Icon name="down" size={12} />
+                <Icon name="down" scale={1} />
                 {title}
                 {controls[0].control === 'aircraft' && (
                   <span className="total" aria-live="polite" data-full={total === MAX_ENEMIES}>
@@ -217,6 +192,7 @@ function Controls({ settings, update }) {
                       ) : (
                         <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
                       )}
+                      {c.prop === 'gunRate' && <AircraftStats settings={settings} />}
                       {c.prop === 'gunSight' && settings.gunSight && (
                         <div className="sight-key">
                           <span>
@@ -267,7 +243,7 @@ function App() {
         <header>
           <div className="brand">
             <a href="https://ui8.ai/forge" target="_blank" rel="noreferrer">
-              Forge
+              <Icon name="jet" /> Forge
             </a>
             <span>战斗机</span>
           </div>
@@ -279,7 +255,7 @@ function App() {
               target="_blank"
               rel="noreferrer"
             >
-              <Icon name="remix" size={13} />
+              <Icon name="remix" />
               在线原版
             </a>
             <button
@@ -289,7 +265,7 @@ function App() {
               aria-pressed={show}
               onClick={() => setShow(!show)}
             >
-              <Icon name="panel" size={16} />
+              <Icon name="panel" />
             </button>
           </div>
         </header>

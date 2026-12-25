@@ -1,0 +1,93 @@
+.workspace aside {
+  width: 338px; padding: 0 6px 0 10px; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--navy); box-shadow: inset 0 2px var(--tile);
+}
+.panel-title, .filter, .param, .section-title, .sight-key, .sight-key span { display: flex; align-items: center }
+.panel-title { flex: none; height: 46px; gap: 10px; padding: 0 8px 0 4px }
+.panel-title svg { color: var(--cyan) }
+.panel-title span { margin-left: auto; letter-spacing: 1px; color: var(--muted) }
+.filter { position: relative; margin: 0 6px 8px 0; background: var(--ink); box-shadow: inset 0 -2px var(--tile) }
+.filter svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none }
+.filter input { padding: 0 8px 0 34px; width: 100%; height: 34px; appearance: none }
+.groups { overflow-y: auto; scrollbar-gutter: stable; padding: 0 4px 32px 0; overscroll-behavior: contain }
+.groups section + section { margin-top: 10px }
+.section-title {
+  gap: 8px; width: 100%; height: 32px; padding: 0 8px 0 4px; color: var(--amber);
+  letter-spacing: 1px; text-align: left;
+}
+.section-title::after { content: ''; order: 1; flex: 1; height: 2px; background: var(--tile) }
+.section-title[aria-expanded=false] svg { transform: rotate(-90deg) }
+.section-title:hover { color: white }
+.total { order: 2; color: var(--light); letter-spacing: normal }
+.total[data-full=true] { color: var(--red) }
+.groups ul { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px }
+.groups section ~ .empty { display: none }
+.empty { padding: 12px; color: var(--muted); text-align: center }
+.param {
+  position: relative; justify-content: space-between; gap: 6px; width: 100%; min-height: 34px;
+  padding: 0 10px; background: var(--tile); box-shadow: inset 0 -2px #172c46;
+}
+.param:hover { background: #263f60 }
+.param > span:first-child, .num label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left }
+.switch { flex: none; width: 30px; height: 16px; padding: 3px; background: var(--ink) }
+.switch::after { content: ''; display: block; height: 10px; width: 10px; background: #88a4b9; box-shadow: inset 0 -2px #587794 }
+[aria-checked=true] .switch { background: #126162 }
+[aria-checked=true] .switch::after { transform: translateX(14px); background: var(--cyan); box-shadow: inset 0 -2px #28a69f }
+.segments { padding-right: 4px; gap: 2px }
+.segments span { flex: 1; margin-right: 4px }
+.segments button { padding: 0 8px; height: 26px; color: var(--muted) }
+.segments button:hover { color: white; background: var(--raised) }
+.segments button[aria-checked=true] { background: var(--cyan); color: var(--ink); box-shadow: inset 0 -2px #349c9b }
+.num { isolation: isolate; padding-right: 4px; cursor: ew-resize }
+.fill {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: -1;
+  background: #284a69; box-shadow: inset 0 -2px #61bccb;
+}
+.num:hover .fill { background: #2c5779; box-shadow: inset 0 -2px var(--cyan) }
+.num input[type=range], .color input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100% }
+.num input[type=range] { cursor: ew-resize; margin: 0 }
+.num input[type=number] {
+  position: relative; flex: none; width: 48px; height: 24px; padding-right: 6px; text-align: right;
+  color: var(--cyan); background: var(--panel);
+}
+.num input[type=number]:focus { background: var(--ink) }
+.param:has(input:focus-visible) { outline: 2px solid var(--amber); outline-offset: -2px }
+.color i { width: 20px; height: 20px; margin-left: auto; border: 2px solid var(--ink) }
+.color span:last-of-type { color: var(--muted) }
+.squad-row {
+  display: grid; grid-template-columns: 78px 1fr auto; align-items: center; min-height: 56px; padding-right: 8px;
+  background: var(--tile); box-shadow: inset 0 2px #2d4967, inset 0 -2px #13253e;
+}
+.squad-row label { cursor: pointer }
+.squad-row small { display: block; color: var(--muted); line-height: 16px; margin-top: 2px }
+.squad-row[data-inactive=true] :is(canvas, label) { opacity: 0.6 }
+.stepper { display: flex; align-items: center; padding: 2px; background: var(--ink) }
+.stepper button, .stepper input { height: 26px; width: 26px; text-align: center }
+.stepper button { background: var(--raised); box-shadow: inset 0 2px #446487, inset 0 -2px var(--navy) }
+.stepper button:hover:not(:disabled) { background: #406581; color: var(--cyan) }
+.stepper button:disabled { background: var(--panel); color: #597695; cursor: default; box-shadow: none }
+.stepper input { color: var(--cyan) }
+.sight-key { padding: 4px 10px 2px; color: var(--muted); justify-content: space-between }
+.sight-key span { gap: 6px }
+.sight-key b { color: white; background: linear-gradient(white,white) center/2px 100% no-repeat, linear-gradient(white,white) center/100% 2px no-repeat; width: 10px; height: 10px; font-size: 0 }
+.sight-key i { width: 10px; height: 10px; border: 2px solid var(--cyan); clip-path: polygon(20% 0,80% 0,80% 20%,100% 20%,100% 80%,80% 80%,80% 100%,20% 100%,20% 80%,0 80%,0 20%,20% 20%) }
+.sight-key span:last-child i { border-color: var(--green) }
+.groups details { background: var(--panel) }
+.groups summary { display: flex; gap: 8px; align-items: center; min-height: 26px; padding: 0 10px; list-style: none; color: var(--cyan) }
+.groups summary::-webkit-details-marker { display: none }
+.groups summary::before { content: '+'; width: 8px }
+.groups details[open] summary::before { content: '−' }
+.groups summary:hover { background: var(--tile) }
+.groups details > p { padding: 4px 10px 8px; color: var(--muted) }
+.aircraft-stats table { border-collapse: collapse; width: calc(100% - 12px); margin: 0 6px 4px; text-align: center }
+.aircraft-stats tr { height: 24px; border-bottom: 2px solid var(--tile) }
+.aircraft-stats thead { background: var(--ink); color: var(--muted) }
+.aircraft-stats tbody th { color: var(--cyan) }
+@media (max-width: 759px) {
+  .workspace aside { position: absolute; max-width: calc(100% - 4px); inset: 48px 0 0 auto; z-index: 31 }
+}
+@media (max-width: 328px) {
+  .squad-row { grid-template-columns: 66px 1fr auto }
+  .squad-row canvas { width: 64px }
+  .stepper button, .stepper input { width: 22px }
+}

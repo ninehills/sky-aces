@@ -1,0 +1,82 @@
+const controls = {
+  restart: '0e 31 40 dc f8 60 01 3e',
+  panel: '00 24 ff 24 00 48 ff 48',
+  down: '00 00 c3 66 3c 18 00 00',
+  check: '00 01 03 86 cc 78 30 00',
+  search: '3c 42 81 81 81 42 3e 03',
+  remix: '00 7f 03 07 0e 5c 78 70',
+  help: '7e c3 c3 06 1c 00 18 18',
+  training: '00 18 3c 7e ff 18 3c 24',
+  close: '00 c3 66 3c 3c 66 c3 00',
+  play: '40 60 70 78 7c 78 70 60',
+  hull: '00 66 ff ff ff 7e 3c 18',
+  kills: '18 7e db 99 99 db 7e 18',
+  gun: '00 00 03 3f 7e f0 c0 00',
+  view: '00 3c 66 db db 66 3c 00',
+  loop: '3c 66 c3 03 6b 7e 78 60',
+  boost: '00 88 cc 66 33 66 cc 88',
+  key: '00 fe 82 aa 82 ba 82 fe',
+}
+
+const rewards = {
+  repair: '000 0f0 0f0 0f0 7fe 7fe 7fe 7fe 0f0 0f0 0f0 000',
+  supply: '000 1f8 108 7fe c03 c03 fff c63 c03 c03 7fe 000',
+  clear: '040 062 463 766 3fc 1f8 fff 1f8 3fc 666 c62 040',
+  salvo: '060 0f0 0f0 6f6 fff f6f f6f 606 666 060 606 000',
+  shock: '7de 818 838 878 0f0 1fc 038 071 063 6c6 38c 198',
+  shield: '060 1f8 7fe 606 606 606 606 30c 30c 198 0f0 060',
+  immune: '060 1f8 7fe 606 616 636 766 3cc 38c 198 0f0 060',
+  regen: '0fc 386 603 60b c3f c00 003 fc3 d86 c06 61c 3f0',
+  armor: '000 fff fff 606 30c 198 0f0 c60 600 30c 198 0f0',
+  rapid: '03c 078 078 0f0 1e0 3fe 7fc 078 0f0 0e0 1c0 180',
+  power: '060 0f0 1f8 198 198 198 1f8 000 1f8 000 198 108',
+  spread: '060 0f0 1f8 060 867 c63 e67 f6f 666 360 06c 060',
+  precision: '060 0f0 368 666 402 c63 c63 402 666 16c 0f0 060',
+  rounds: '000 000 000 39c 7fe e67 e67 7fe 39c 000 000 000',
+  missiles: '00f 01f 03f 07b 0ff 3fe 7fc 078 0f8 1c8 380 700',
+  reload: '1fe 306 600 c30 c30 cf0 c00 607 30f 1ff 007 003',
+  lock: 'f0f c03 c03 060 0f0 1f8 1f8 0f0 060 c03 c03 f0f',
+  jam: '801 c03 626 334 198 0f0 0f0 198 2cc 466 803 001',
+  speed: '000 888 ccc 666 333 199 333 666 ccc 888 000 000',
+  agility: '0f8 39c 306 603 600 f80 f83 f06 60c 018 030 060',
+  'ally-fighter': '060 060 060 0f0 1f8 3fc 7fe fff 060 0f0 1f8 108',
+  'ally-interceptor': '060 060 060 0f0 0f0 1f8 3fc 7fe 666 0f0 198 198',
+  'ally-bomber': '060 060 060 666 fff fff 666 060 060 0f0 1f8 060',
+  jet: '060 060 060 0f0 1f8 3fc 7fe fff 666 060 1f8 108',
+}
+
+function glyph(rows) {
+  const grid = rows.split(' ')
+  const size = grid.length
+  const bits = grid.map(row => parseInt(row, 16))
+  const paths = ['', '']
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const mask = 1 << (size - x - 1)
+      if (!(bits[y] & mask)) continue
+      const shine = size === 12 && !(bits[y - 1] & mask)
+      paths[Number(shine)] += `M${x} ${y}h1v1h-1z`
+    }
+  }
+  return { size, paths }
+}
+
+const icons = Object.fromEntries(Object.entries({ ...controls, ...rewards }).map(([id, rows]) => [id, glyph(rows)]))
+
+export function PixelIcon({ name, scale = 2, className }) {
+  const { size, paths } = icons[name]
+  return (
+    <svg
+      className={className}
+      width={size * scale}
+      height={size * scale}
+      viewBox={`0 0 ${size} ${size}`}
+      shapeRendering="crispEdges"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d={paths[0]} />
+      {paths[1] && <path d={paths[1]} fill="#f2fcff" />}
+    </svg>
+  )
+}

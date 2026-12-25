@@ -58,9 +58,12 @@ export default function FighterJetEject({
   const [rewards, setRewards] = useState(null)
   const killsRef = useRef(0)
   const [hull, setHull] = useState([1, 1]) // hits the jet will still take, of how many
-  const hullRef = useRef(-1)
+  const hullRef = useRef('')
   // what is left to fire: rounds and missiles (max 0: no limit), and how far through reloading each is (0: it is not)
   const [ammo, setAmmo] = useState({
+    type: 'fighter',
+    hasRails: true,
+    focused: false,
     rounds: 0,
     roundsMax: 0,
     gunLoad: 0,
@@ -362,6 +365,7 @@ export default function FighterJetEject({
     window.addEventListener('gamepadconnected', onPadOn)
     window.addEventListener('gamepaddisconnected', onPadOff)
     let lastRewards = null
+    let rescuing = false
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
@@ -390,8 +394,9 @@ export default function FighterJetEject({
         killsRef.current = scene.kills
         setKills(scene.kills)
       }
-      if (scene.hull !== hullRef.current) {
-        hullRef.current = scene.hull
+      const health = scene.hull + '/' + scene.hullMax
+      if (health !== hullRef.current) {
+        hullRef.current = health
         setHull([scene.hull, scene.hullMax])
       }
       {
@@ -399,10 +404,14 @@ export default function FighterJetEject({
         const a = scene.ammo
         const gl = Math.ceil(a.gunLoad * 20) / 20
         const ml = Math.ceil(a.missileLoad * 20) / 20
-        const sig = `${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}`
+        const focused = scene.magnification > 1.02
+        const sig = `${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}`
         if (sig !== ammoRef.current) {
           ammoRef.current = sig
           setAmmo({
+            type: a.type,
+            hasRails: a.hasRails,
+            focused,
             rounds: a.rounds,
             roundsMax: a.roundsMax,
             gunLoad: gl,
@@ -412,19 +421,30 @@ export default function FighterJetEject({
           })
         }
       }
+      if (rescuing && !scene.rescuing && !tutor.on) {
+        const model = scene.aircraft
+        setNote({
+          n: ++noteN.current,
+          text: model.label,
+          sub: model.hasRails
+            ? `巡航 ${Math.round(model.speed)}　机炮 ${model.gunRate} 发/秒　导弹 ${model.missiles || '∞'}`
+            : '手动机头炮塔　四座自动炮塔',
+        })
+      }
+      rescuing = scene.rescuing
       if (scene.evades !== evadesRef.current) {
         evadesRef.current = scene.evades
         setNote({
           n: ++noteN.current,
-          text: 'Evaded',
-          sub: scene.counterOpen ? 'Missile now for a triple counter' : '',
+          text: '闪避成功',
+          sub: scene.counterOpen ? '立即发射导弹，触发三连反击' : '',
         })
       }
       if (scene.counters !== countersRef.current) {
         countersRef.current = scene.counters
         setNote({
           n: ++noteN.current,
-          text: 'Counter ×3',
+          text: '三连反击',
           sub: '',
         })
       }
@@ -576,6 +596,8 @@ export default function FighterJetEject({
       scene.release() // a press and release at once is a click: it rolls
     }
     scene.pointerLeave()
+    const { pad, mouse, touch } = triggersRef.current
+    scene.setFire(pad || mouse || touch)
   }
   // the mouse's right button holds the cannon's trigger
   const fire = (on) => {
@@ -648,13 +670,7 @@ export default function FighterJetEject({
     <div
       ref={wrapRef}
       tabIndex={0}
-      className="relative h-full w-full touch-none select-none overflow-hidden bg-[#2468b4] outline-none"
-      style={{
-        cursor: 'crosshair',
-        height: '100%',
-        WebkitTouchCallout: 'none',
-        WebkitTapHighlightColor: 'transparent',
-      }}
+      className="flight-screen"
       onContextMenu={(e) => e.preventDefault()}
       onPointerEnter={() =>
         wrapRef.current?.focus({
@@ -663,6 +679,15 @@ export default function FighterJetEject({
       }
       onPointerMove={(e) => {
         if (intel) return
+        if (e.pointerType === 'mouse' && e.button === 2) {
+          fire(!!(e.buttons & 2))
+          return
+        }
+        if (e.pointerType === 'mouse' && e.button === 0) {
+          if (e.buttons & 1) sceneRef.current?.press()
+          else sceneRef.current?.release()
+          return
+        }
         if (byFinger(e)) {
           const s = steerRef.current
           if (!s || s.id !== e.pointerId) return
@@ -719,18 +744,14 @@ export default function FighterJetEject({
     >
       <canvas
         ref={canvasRef}
-        aria-label="A pixel-art fighter jet, built from stacked slices, flying over islands. Space moves between the overhead view, the view from behind the jet and the cockpit; arrow keys fly it, Shift fires the thrusters, F and G fly a loop back or forward, the right mouse button fires the cannon and M a missile. A game controller works too. Diving into the ground crashes the jet: the pilot ejects and a new jet picks him up."
+        aria-label="像素空战。方向键或 WASD 驾驶，Shift 加力，空格切换视角，右键开火，M 发射导弹，I 查看操作说明。"
         role="img"
-        className="absolute block"
-        style={{
-          imageRendering: 'pixelated',
-        }}
       />
-      <canvas ref={fireRef} aria-hidden="true" className="pointer-events-none absolute block" />
+      <canvas ref={fireRef} aria-hidden="true" />
       {showHint && (
         <FlightHelp
           intel={intel} openIntel={openIntel} step={step} runTutorial={runTutorial}
-          lessonFor={lessonFor} setLessonFor={setLessonFor} wake={wake} params={params}
+          lessonFor={lessonFor} setLessonFor={setLessonFor} wake={wake} params={params} ammo={ammo}
         />
       )}
       {step && (
