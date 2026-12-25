@@ -24,7 +24,12 @@ const milestones = [
 ]
 const combos = ['target', 'double', 'triple', 'quad', 'penta']
 
+function emptySortie() {
+  return { seconds: 0, cannon: 0, missile: 0, ally: 0, bonus: 0, shots: 0, hits: 0 }
+}
+
 export function createScore() {
+  let flight = emptySortie()
   let total = 0
   let reported = 0
   let chain = 0
@@ -39,7 +44,8 @@ export function createScore() {
     hud = { total, chain, best, banner }
   }
 
-  function credit() {
+  function credit(source) {
+    flight[source]++
     total++
     chain++
     best = Math.max(best, chain)
@@ -61,7 +67,8 @@ export function createScore() {
     publish()
   }
 
-  function step(dt) {
+  function step(dt, airborne) {
+    if (airborne) flight.seconds += dt
     elapsed += dt
     remaining -= dt
     const expired = chain > 0 && elapsed > COMBO_WINDOW + 1e-8
@@ -71,15 +78,22 @@ export function createScore() {
     if (expired || dismiss) publish()
   }
 
-  function reset() {
-    banner = total ? { id: 'debrief', key: ++serial, total, best } : null
+  function report() {
+    return { ...flight, total, best, seconds: Math.floor(flight.seconds) }
+  }
+
+  function reset(type, cause) {
+    banner = { id: 'debrief', key: ++serial, ...report(), type, cause }
+    flight = emptySortie()
     remaining = 3.6
     total = reported = chain = best = elapsed = 0
     publish()
   }
 
   return {
-    credit, commit, step, reset,
+    credit, commit, step, reset, report,
+    shot() { flight.shots++ },
+    hit() { flight.hits++ },
     get crossedHundred() { return reported < SUPER_KILLS && total >= SUPER_KILLS },
     get hud() { return hud },
   }

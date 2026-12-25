@@ -143,3 +143,16 @@
   .sky-logo { top: 12cqh; width: 89cqw }
   .hangar > .record { display: none }
 }
+.sortie-breakdown { background: #07172d; padding: 8px 12px; min-width: 216px }
+.sortie-breakdown > div { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.sortie-breakdown span { display: flex; gap: 4px; align-items: center; color: var(--muted) }
+.sortie-breakdown b { color: var(--light) }
+.sortie-breakdown > div + div { padding-top: 6px; margin-top: 6px; border-top: 2px solid var(--tile) }
+.sortie-breakdown > div:first-child span:first-child { color: var(--cyan) }
+.pause-menu .sortie-breakdown { border-left: 3px solid var(--cyan) }
+@container (height < 425px) {
+  .pause-menu .sortie-breakdown { display: none }
+  .debrief .sortie-breakdown { padding: 4px 8px }
+  .debrief .sortie-breakdown > div + div { padding-top: 1px; margin-top: 2px }
+  .battle-messages .debrief { padding: 6px }
+}

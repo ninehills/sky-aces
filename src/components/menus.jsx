@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { aircraft, byType, loadout } from '../lib/aircraft.js'
+import { SortieBreakdown } from './sortie-breakdown.jsx'
 import { Brand } from './brand.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 import { FlightHelp } from './flight-help.jsx'
@@ -149,7 +150,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   )
 }
 
-export function PauseMenu({ score, record, model, resume, home, restart, help, settings, training, controls }) {
+export function PauseMenu({ score, sortie, record, model, resume, home, restart, help, settings, training, controls }) {
   return (
     <div className="modal-shade" {...capture}>
       <div className="pause-menu pixel-box" role="dialog" aria-label="游戏暂停">
@@ -161,6 +162,7 @@ export function PauseMenu({ score, record, model, resume, home, restart, help, s
             击落 <b>{score.total}</b> 架　最高 <b>{score.best}</b> 连杀
           </div>
         </div>
+        {!training && sortie && <SortieBreakdown report={sortie} />}
         <Record record={record} />
         <div className="pause-options">
           <MenuButton icon="play" label="继续飞行" shortcut="ESC" action={resume} primary />

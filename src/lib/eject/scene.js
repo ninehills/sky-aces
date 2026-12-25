@@ -789,7 +789,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (!armed() || !stats.hasRails) return
     const side = nth >= 0 ? [-1, 1, 0][nth % 3] : missileSide
     if (nth < 0) missileSide = -missileSide
-    launchFrom(jets[0], riseNow, target, side, nth >= 0, bonus ? 'bonus' : 'player')
+    launchFrom(jets[0], riseNow, target, side, nth >= 0, bonus ? 'bonus' : 'missile')
     did.launched++
     if (nth < 0) sound('release')
   }
@@ -1042,6 +1042,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const defensiveRound = (...args) => automaticRound(PLAYER, ...args)
 
   function automaticRound(owner, x, y, z, vx, vy, vz) {
+    if (owner === PLAYER && !drill && ej === EJ_FLY) score.shot()
     const o = shotHead * SHOT_F
     const n = shotHead * 11 + ((time * 60) | 0)
     shots[o] = x
@@ -1176,14 +1177,14 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     sound(loss ? 'hit' : 'deflect')
     if (!loss) return
     for (let k = 0; k < 4; k++) addDebris(lead.x, lead.y, lead.z, lead.vx * 0.6 + (hash8(k * 31 + smokeHead) - 128) * 0.4, lead.vy * 0.6 + (hash8(k * 17 + 3) - 128) * 0.4, 18 + hash8(k * 7 + 1) * 0.2, 4)
-    if (hull <= 0) lostJet()
+    if (hull <= 0) lostJet(damage > 1 ? 'missile' : 'cannon')
   }
   /** the player's jet is lost: it goes off, the pilot is thrown clear, and the tally starts again */
-  function lostJet() {
+  function lostJet(cause) {
     const lead = jets[0]
     blastAt(lead.x, lead.y, lead.z, 1.4, 'kill')
     slowT = 0
-    startEject()
+    startEject(cause)
     burning = true
   }
   function clearRewards() {
@@ -1258,7 +1259,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (f.state !== 0) return
     const j = f.j
     f.hp -= damage
-    if (source === 'player' && damage) {
+    const direct = source === 'cannon' || source === 'missile'
+    if (source === 'cannon' && !drill && ej === EJ_FLY) score.hit()
+    if (direct && damage) {
       f.hitAt = time
       if (f.hp > 0) soundAt('confirm', j.x, j.y, j.z)
     }
@@ -1271,13 +1274,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     j.glass = false
     if (source !== 'collision') {
       did.downed++
-      if (!drill && ej === EJ_FLY) score.credit()
+      if (!drill && ej === EJ_FLY) score.credit(source)
     }
     blastAt(j.x, j.y, j.z, 1.3, 'kill')
     for (let k = 0; k < 6; k++) addDebris(j.x, j.y, j.z, j.vx * 0.4 + (hash8(k * 53 + 9) - 128) * 0.6, j.vy * 0.4 + (hash8(k * 29 + 5) - 128) * 0.6, 30 + hash8(k * 13) * 0.3, k & 1)
     if (lockOn === i) { lockOn = -1; lockT = 0 }
     for (const m of missiles) if (m.target === i) m.target = -1
-    if (source === 'player' && p.killRewards && p.weapons && !drill && ej === EJ_FLY && !score.crossedHundred) giveReward(false)
+    if (direct && p.killRewards && p.weapons && !drill && ej === EJ_FLY && !score.crossedHundred) giveReward(false)
   }
   /** how squarely an enemy is in the lead jet's sights (1 dead ahead … −1 behind), or −2 if it cannot be locked on to at all */
   function inSights(i, range) {
@@ -1399,7 +1402,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         // the player's too (but not in the moment he is given after getting a new one)
         if (ej === EJ_FLY && truce <= 0 && introT > 3 && !lead.away && Math.abs(fa.j.z - lead.z) < tall && Math.hypot(fa.j.x - lead.x, fa.j.y - lead.y) < wide) {
           hitFoe(a, 99, 'collision')
-          if (!has('immune')) lostJet()
+          if (!has('immune')) lostJet('collision')
           break
         }
       }
@@ -1438,6 +1441,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
   }
   function fireRound(j, direction, dt, offset, sideSpeed, spread, damage) {
+    if (!drill && ej === EJ_FLY) score.shot()
     const o = shotHead * SHOT_F
     const n = shotHead * 7 + ((time * 60) | 0)
     shots[o] = mount.x - j.vx * (dt - offset)
@@ -1546,7 +1550,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         for (let n = 0; n < foes.length; n++) {
           const f = foes[n]
           if (f.state !== 0 || !roundHits(shots, o, f.j, f.vz, delta, sc, f.type, axes)) continue
-          hitFoe(n, shots[o + 8], owner === ALLY ? 'ally' : 'player')
+          hitFoe(n, shots[o + 8], owner === ALLY ? 'ally' : 'cannon')
           shots[o + 6] = -1e9
           break
         }
@@ -1709,8 +1713,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (spray < 0.002) spray = 0
   }
   /** the pilot leaves the jet */
-  function startEject() {
-    if (!drill) score.reset()
+  function startEject(cause) {
+    if (!drill) score.reset(stats.type, cause)
     effects.reset()
     bonuses.resetPilot()
     const old = jets[0]
@@ -2532,7 +2536,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     // the clock, and the time things happen in: the same, but for the moment after a missile is thrown off
     const real = clamp(dtRaw, 0, 0.05)
     daylight.advance(real, p)
-    score.step(real)
+    score.step(real, !drill && ej === EJ_FLY)
     effects.step(real)
     heal(bonuses.tick(real))
     if (slowT > 0) slowT -= real
@@ -2604,7 +2608,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, did,
       })
       riseNow = movement.riseNow
-      if (movement.struck) startEject()
+      if (movement.struck) startEject('ground')
     }
     stepWreckage(dt)
     stepFoes(dt)
@@ -3035,6 +3039,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get hour() { return daylight.current(p) },
     get kills() { return score.hud.total },
     get score() { return score.hud },
+    get sortie() { return score.report() },
     get rewards() { return bonuses.hud },
     /** how many more hits the player's jet will take, and how many it takes when whole */
     get hull() { return Math.ceil(hull) },

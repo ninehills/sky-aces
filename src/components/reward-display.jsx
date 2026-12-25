@@ -1,5 +1,6 @@
 import { rewards } from '../lib/rewards.js'
 import { byType } from '../lib/aircraft.js'
+import { SortieBreakdown, causes } from './sortie-breakdown.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
 
 const duration = (effect) => effect.ally ? '至被击落' : effect.seconds ? effect.seconds + ' 秒' : '即时'
@@ -41,8 +42,10 @@ function Wings() {
 function ScoreBanner({ banner, score }) {
   if (banner.id === 'debrief') return (
     <div className="debrief pixel-box" role="status">
-      <div>本次出击结束</div>
-      <strong>击落 {banner.total} 架</strong><span>最高 {banner.best} 连杀</span>
+      <div className="debrief-title">{byType[banner.type].label}　·　{causes[banner.cause]}</div>
+      <strong>击落 {banner.total} 架</strong>
+      <span>最高 {banner.best} 连杀</span>
+      <SortieBreakdown report={banner} />
     </div>
   )
   return (

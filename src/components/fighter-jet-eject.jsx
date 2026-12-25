@@ -425,8 +425,9 @@ export default function FighterJetEject({
       }
       if (scene.score !== lastScore) {
         if (scene.score.banner && scene.score.banner !== lastScore?.banner) noise.announce(scene.score.banner)
-        const delta = scene.score.total - (lastScore?.total ?? 0)
-        if (delta > 0 && !tutor.on) trackRef.current(scene.score, delta)
+        const result = scene.score.banner?.id === 'debrief' ? scene.score.banner : scene.score
+        const delta = result.total - (lastScore?.total ?? 0)
+        if (delta > 0 && !tutor.on) trackRef.current(result, delta)
         lastScore = scene.score
         setScore(lastScore)
       }
@@ -822,7 +823,7 @@ export default function FighterJetEject({
         <FlightHelp close={() => openIntel(false)} lessonFor={lessonFor} setLessonFor={setLessonFor} params={params} ammo={ammo} />
       )}
       {paused && !intel && !controls.open && (
-        <PauseMenu model={ammo.type} score={score} record={record} resume={() => pauseFlight(false)} home={home}
+        <PauseMenu model={ammo.type} score={score} sortie={sceneRef.current?.sortie} record={record} resume={() => pauseFlight(false)} home={home}
           training={!!step} restart={() => launch(!!step)} help={() => openIntel(true)}
           settings={controls.toggle} controls={controls} />
       )}

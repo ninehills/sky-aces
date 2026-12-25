@@ -43,6 +43,8 @@ for (const effect of rewards) {
   assert.equal(scene.rewards.notice.effect, effect)
   assert.equal(scene.rewards.items[0].seconds, seconds)
   assert.equal(scene.kills, id === 'clear' ? 3 : 1)
+  assert.equal(scene.sortie.missile, 1)
+  assert.equal(scene.sortie.bonus, id === 'clear' ? 2 : 0)
   assert.equal(scene.ammo.missiles, id === 'supply' ? 6 : 5)
   const health = scene.hull
   if (id === 'repair') assert.equal(health, scene.hullMax)
@@ -204,7 +206,14 @@ function hundredKills(last) {
   assert.ok(scene.did.out)
   assert.equal(scene.kills, 0)
   assert.equal(scene.score.best, 0)
-  assert.equal(scene.score.banner.total, count)
+  const summary = scene.score.banner
+  assert.equal(summary.total, count)
+  assert.equal(summary.cannon + summary.missile + summary.ally + summary.bonus, count)
+  assert.equal(summary.cause, 'ground')
+  assert.ok(summary.seconds >= 42)
+  assert.ok(summary.shots >= 90 && summary.hits <= summary.shots)
+  if (last === 'ally') assert.ok(summary.ally > 0)
+  assert.equal(scene.sortie.total + scene.sortie.shots + scene.sortie.hits + scene.sortie.seconds, 0)
 }
 
 for (const source of ['player', 'clear', 'ally']) hundredKills(source)
