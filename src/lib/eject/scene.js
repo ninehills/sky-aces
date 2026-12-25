@@ -27,16 +27,11 @@ import {
   DEFAULT_RATE, cannonRate, cannonSight, roundHits, stepTurrets,
 } from '../gunnery.js'
 
-// ───────────────────────────────────────────────────────────── constants
-const N = 2048 // world size (wraps)
-const NM = N - 1
-const NSHIFT = 11
-
-const NC = 1024 // cloud map size (wraps)
-const NCM = NC - 1
-const NCSHIFT = 10
-const CK = 8 // cloud stack height
-const CLOUD_ALT = 40
+import { createWorld, N, NM, NSHIFT, CLOUD_ALT, ZTOP } from './world.js'
+import { createTerrainRenderer } from './terrain-renderer.js'
+import { clamp, hash8, wrapAngle } from './math.js'
+import { axes, makeJet, spinOf, loopOf, TRAIL_N, LOOP_T } from './kinematics.js'
+import { BAYER, blend } from './pixels.js'
 
 const PIV_K = JET_PIVOT_K // pivot along the fuselage
 const PIV_Y = JET_PIVOT_Y // pivot slice (wing level)
@@ -48,7 +43,7 @@ const WINGTIP_A = JET_WINGTIP_A
 const WINGTIP_K = JET_WINGTIP_K
 const WINGTIP_Y = JET_WINGTIP_Y
 
-const TRAIL_N = 160
+
 const SMOKE_N = 360 // puffs of smoke kept alive at once
 const SMOKE_F = 10 // numbers kept per puff
 const DEBRIS_N = 56 // bits of wreckage (and sparks) in the air at once
@@ -78,8 +73,7 @@ const COUNTER_OPEN = 0.6 // seconds after the slow motion in which a missile fir
 const VOLLEY = 3 // missiles in a counter-attack
 const VOLLEY_GAP = 0.12 // seconds between them (by the clock, not by the slowed time)
 const FOE_REACH = 430 // an enemy opens fire from this far, px
-const CUT_N = 1 << 16 // cells of cloud cut away at once
-const CUT_HEAL = 11 // seconds a cut in a cloud takes to close up
+
 const LOCK_RANGE = 950 // how far away an enemy can be locked on to, px
 const LOCK_TIME = 0.8 // seconds it must be held in the sights for the lock
 const BLAST_N = 12 // their explosions
@@ -102,16 +96,10 @@ const LINES = 15 // length of the parachute's lines, in jet pixels
 const CHUTE = 1.15 // the size of the parachute against the jet (1 = a canopy 25 jet pixels across)
 const PILOT_SIZE = 0.27 // the size of one of the pilot's voxels, in jet pixels: he fits under the canopy, and is that size out of it too
 
-const ZTOP = CLOUD_ALT + CK // the tallest thing in the world
-const VIEW_DIST = 1500 // how far the chase view sees
-const FOG_START = 300
-const FOG_STEPS = 10 // shades of haze between here and the horizon
-const NSKY = 8 // bands in the sky gradient
-const EPS = 1e-5
 const HOLD = 0.2 // seconds: shorter is a click (roll), longer is a hold (thrusters)
 const STEEP = 1.4 // the steepest it climbs, rad: all but straight up
 const DIVE = 0.62 // the steepest the stick dives it, rad: a pilot pulls far harder than he can push
-const LOOP_T = 3.6 // seconds a loop takes
+
 const TILT = 0.9 // how far the camera behind the jet looks up the sky in a vertical climb (and down in a dive), rad
 const TILT_IN = 1.2 // the steepest the cockpit's camera can look up or down, rad
 const COCKPIT_LOOK = 64 // the cockpit view is centred this far ahead of the jet, px
@@ -120,16 +108,6 @@ const FLAME_MAX = 6 // smooth flames: two a jet
 const FLAME_F = 16 // numbers kept per smooth flame
 const FLAME_GROW = 1.3 // a smooth flame fades out along its length, so it is drawn this much longer
 
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-
-// ───────────────────────────────────────────────────────────── helpers
-/** one colour over another, k parts in 256 */
-function blend(bg, fg, k) {
-  const r = ((bg & 255) * (256 - k) + (fg & 255) * k) >> 8
-  const g = (((bg >> 8) & 255) * (256 - k) + ((fg >> 8) & 255) * k) >> 8
-  const b = (((bg >> 16) & 255) * (256 - k) + ((fg >> 16) & 255) * k) >> 8
-  return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0
-}
 // an explosion, from its first flash to soot; and the colours of a parachute
 const FIRE = [pack(255, 250, 224), pack(255, 214, 96), pack(250, 140, 40), pack(206, 66, 24), pack(52, 46, 50)]
 const SILK = [pack(244, 244, 238), pack(206, 210, 220), pack(150, 156, 172)]
@@ -146,25 +124,6 @@ const BRASS = [pack(255, 240, 170), pack(232, 184, 78), pack(150, 106, 40)] // a
 const SUN_DAY = pack(255, 246, 222)
 const SUN_SUNSET = pack(255, 170, 92)
 const SUN_NIGHT = pack(150, 190, 255)
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
-function mulberry32(seed) {
-  let a = seed | 0
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-function hash8(o) {
-  let h = Math.imul(o ^ (o >>> 13), 0x5bd1e995)
-  h ^= h >>> 15
-  h = Math.imul(h, 0x2c1b3c6d)
-  return (h >>> 24) & 255
-}
-function wrapAngle(a) {
-  return a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
-}
 
 export function parseColor(str, fallback) {
   if (!str) return fallback
@@ -184,78 +143,6 @@ export function parseColor(str, fallback) {
     if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) return [parts[0], parts[1], parts[2]]
   }
   return fallback
-}
-
-// tileable value noise, one octave added into `field`
-function addOctave(field, n, cell, amp, rnd) {
-  const P = n / cell
-  const lat = new Float32Array(P * P)
-  for (let i = 0; i < lat.length; i++) lat[i] = rnd()
-  const x0 = new Int32Array(n)
-  const x1 = new Int32Array(n)
-  const tx = new Float32Array(n)
-  for (let x = 0; x < n; x++) {
-    const g = x / cell
-    const i = Math.floor(g)
-    const f = g - i
-    x0[x] = i % P
-    x1[x] = (i + 1) % P
-    tx[x] = f * f * (3 - 2 * f)
-  }
-  for (let y = 0; y < n; y++) {
-    const ra = x0[y] * P
-    const rb = x1[y] * P
-    const ty = tx[y]
-    const row = y * n
-    for (let x = 0; x < n; x++) {
-      const a0 = lat[ra + x0[x]]
-      const b0 = lat[rb + x0[x]]
-      const va = a0 + (lat[ra + x1[x]] - a0) * tx[x]
-      const vb = b0 + (lat[rb + x1[x]] - b0) * tx[x]
-      field[row + x] += amp * (va + (vb - va) * ty)
-    }
-  }
-}
-function normalise(field) {
-  let mn = Infinity
-  let mx = -Infinity
-  for (let i = 0; i < field.length; i++) {
-    const v = field[i]
-    if (v < mn) mn = v
-    if (v > mx) mx = v
-  }
-  const k = 1 / (mx - mn || 1)
-  for (let i = 0; i < field.length; i++) field[i] = (field[i] - mn) * k
-}
-
-// ───────────────────────────────────────────────────────────── materials
-// index: 0 deep · 1 mid · 2 shallow · 3 surf · 4 sand · 5 sand speck · 6 grass · 7 grass dark · 8 grass light
-//        9 tree top · 10 tree · 11 tree edge · 12 rock · 13 rock dark · 14 rock light · 15 snow · 16 snow shade
-const MAT_TOP = [
-  [36, 104, 180], [44, 124, 198], [66, 160, 216], [104, 204, 214],
-  [238, 220, 164], [222, 200, 140],
-  [96, 178, 52], [70, 148, 44], [134, 206, 76],
-  [70, 158, 64], [42, 122, 54], [28, 92, 46],
-  [146, 140, 134], [118, 112, 110], [178, 172, 162],
-  [246, 250, 255], [214, 226, 244],
-]
-const MAT_SIDE = [
-  [36, 104, 180], [44, 124, 198], [66, 160, 216], [104, 204, 214],
-  [204, 180, 122], [204, 180, 122],
-  [56, 120, 44], [50, 108, 42], [60, 128, 46],
-  [24, 78, 42], [22, 72, 40], [20, 64, 38],
-  [96, 90, 92], [86, 82, 86], [104, 98, 98],
-  [186, 202, 228], [176, 192, 220],
-]
-const NMAT = MAT_TOP.length
-
-function makeJet(x, y, z, yaw) {
-  return {
-    x, y, z, yaw, yawRate: 0, roll: 0, pitch: 0, stunt: -1, stuntDir: 1, stuntDelay: 0, loop: -1, loopDir: 1, loopDelay: 0, vx: 0, vy: 0,
-    trail: [new Float32Array(TRAIL_N * 4), new Float32Array(TRAIL_N * 4)],
-    trailHead: 0, trailLen: 0, g: 0, lastTrailX: x, lastTrailY: y,
-    lid: 0, glass: true, away: false,
-  }
 }
 
 export function createScene(initial, chooseReward = randomReward) {
@@ -334,24 +221,13 @@ export function createScene(initial, chooseReward = randomReward) {
   const enemyPals = Object.fromEntries(aircraft.map(({ type }) => [type, newPalette()]))
   const [foePalDim, foePal, foePalLit] = enemyPals.fighter
   let outlineCol = 0
-  const topLit = new Uint32Array(NMAT)
-  const topShade = new Uint32Array(NMAT)
-  const sideLit = new Uint32Array(NMAT)
-  const sideShade = new Uint32Array(NMAT)
-  const cloudTop = new Uint32Array(CK)
-  const cloudSide = new Uint32Array(CK)
+
   const flamePal = new Uint32Array(6)
   const trailPal = new Uint32Array(3)
-  const skyPal = new Uint32Array(NSKY)
-  let hazeCol = 0
-  let cloudUnder = 0
-  let sunCol = 0
-  let sunGlow = 0
-  let sparkA = 0
-  let sparkB = 0
-  let foamCol = 0
-  let sunX = 0.45
-  let sunY = 0.3
+  let sunlight
+  const world = createWorld()
+  const { heightMap, matMap, groundAt, groundAhead, spawn } = world
+  const terrain = createTerrainRenderer(world, shadowMask)
 
   function rebuildPalettes() {
     const tod = p.timeOfDay
@@ -362,54 +238,13 @@ export function createScene(initial, chooseReward = randomReward) {
     cockpitDue = 0.3
     const oc = tod === 'night' ? [44, 64, 118] : grade([13, 15, 26], tod, 0.3)
     outlineCol = pack(oc[0], oc[1], oc[2])
-    // world
-    for (let m = 0; m < NMAT; m++) {
-      const t = grade(MAT_TOP[m], tod, 1)
-      const s = grade(MAT_SIDE[m], tod, 1)
-      topLit[m] = pack(t[0], t[1], t[2])
-      sideLit[m] = pack(s[0], s[1], s[2])
-      topShade[m] = pack(t[0] * 0.62, t[1] * 0.67, t[2] * 0.8)
-      sideShade[m] = pack(s[0] * 0.62, s[1] * 0.67, s[2] * 0.8)
-    }
-    for (let k = 0; k < CK; k++) {
-      const f = k / (CK - 1)
-      const ft = Math.min(1, k / 2)
-      const ca = tod === 'night' ? 0.72 : 1
-      const t = grade([218 + 37 * ft, 230 + 25 * ft, 247 + 8 * ft], tod, ca)
-      const s = grade([158 + 44 * f, 182 + 36 * f, 222 + 18 * f], tod, ca)
-      cloudTop[k] = pack(t[0], t[1], t[2])
-      cloudSide[k] = pack(s[0], s[1], s[2])
-    }
-    const sa = tod === 'sunset' ? [255, 170, 110] : tod === 'night' ? [70, 110, 190] : [120, 190, 236]
-    const sb = tod === 'sunset' ? [255, 226, 170] : tod === 'night' ? [170, 200, 240] : [236, 250, 255]
-    const fm = tod === 'sunset' ? [255, 226, 214] : tod === 'night' ? [110, 140, 200] : [240, 252, 255]
-    sparkA = pack(sa[0], sa[1], sa[2])
-    sparkB = pack(sb[0], sb[1], sb[2])
-    foamCol = pack(fm[0], fm[1], fm[2])
+    sunlight = terrain.recolor(tod)
+    const { sunCol, sparkB } = sunlight
     const flames = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20], [176, 48, 26], [96, 34, 40]]
     for (let i = 0; i < 6; i++) flamePal[i] = pack(flames[i][0], flames[i][1], flames[i][2])
     const tr = [grade([255, 255, 255], tod, 0.8), grade([214, 232, 250], tod, 0.8), grade([170, 204, 240], tod, 0.8)]
     for (let i = 0; i < 3; i++) trailPal[i] = pack(tr[i][0], tr[i][1], tr[i][2])
-    // sky: from the horizon up
-    const skyA = tod === 'sunset' ? [255, 198, 132] : tod === 'night' ? [36, 56, 110] : [198, 232, 250]
-    const skyM = tod === 'sunset' ? [238, 122, 130] : tod === 'night' ? [18, 28, 70] : [122, 190, 240]
-    const skyB = tod === 'sunset' ? [84, 68, 150] : tod === 'night' ? [7, 10, 34] : [62, 142, 222]
-    for (let i = 0; i < NSKY; i++) {
-      const f = i / (NSKY - 1)
-      const a = f < 0.5 ? skyA : skyM
-      const b = f < 0.5 ? skyM : skyB
-      const g = f < 0.5 ? f * 2 : f * 2 - 1
-      skyPal[i] = pack(a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g, a[2] + (b[2] - a[2]) * g)
-    }
-    const hz = tod === 'sunset' ? [250, 182, 134] : tod === 'night' ? [28, 44, 92] : [188, 224, 246]
-    hazeCol = pack(hz[0], hz[1], hz[2])
-    const cu = grade([138, 160, 200], tod, tod === 'night' ? 0.72 : 1)
-    cloudUnder = pack(cu[0], cu[1], cu[2])
-    const sc2 = tod === 'night' ? [232, 238, 255] : [255, 244, 200]
-    const sg = tod === 'night' ? [70, 96, 160] : [255, 222, 150]
-    sunCol = pack(sc2[0], sc2[1], sc2[2])
-    sunGlow = pack(sg[0], sg[1], sg[2])
-    if (tod === 'sunset') { sunX = 0.95; sunY = 0.5 } else if (tod === 'night') { sunX = 0.3; sunY = 0.42 } else { sunX = 0.5; sunY = 0.32 }
+
     // what glows: fire, the engines' nozzles and flames, the sun (or the moon and stars), glints on the sea
     const fl = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20]]
     const shine = [[sunCol, 1], [sparkB, tod === 'night' ? 0.2 : 0.32]]
@@ -418,166 +253,6 @@ export function createScene(initial, chooseReward = randomReward) {
       shine.push([jetPal[53 - i], 0.9 - i * 0.22])
     }
     post.setHot(shine)
-  }
-
-  // ── the world: a height and a material per ground pixel
-  const heightMap = new Uint8Array(N * N)
-  const matMap = new Uint8Array(N * N)
-  const cloudN = new Uint8Array(NC * NC)
-  // the clouds as they were made, and the cells cut out of them since (which, and when): a jet
-  // flying through a cloud tears a channel through it, and the oldest cuts are put back in turn
-  const cloudBase = new Uint8Array(NC * NC)
-  const cutIdx = new Int32Array(CUT_N)
-  const cutAt = new Float32Array(CUT_N)
-  let cutHead = 0
-  let cutTail = 0
-  const nz = new Uint8Array(256 * 256)
-  let spawnX = N / 2
-  let spawnY = N / 2
-
-  function buildWorld() {
-    const rnd = mulberry32((p.seed | 0) * 7919 + 13)
-    for (let i = 0; i < nz.length; i++) nz[i] = (rnd() * 256) | 0
-
-    const E = new Float32Array(N * N)
-    addOctave(E, N, 512, 0.55, rnd)
-    addOctave(E, N, 256, 1, rnd)
-    addOctave(E, N, 128, 0.5, rnd)
-    addOctave(E, N, 64, 0.25, rnd)
-    addOctave(E, N, 32, 0.11, rnd)
-    addOctave(E, N, 16, 0.05, rnd)
-    normalise(E)
-
-    // sea level from the wanted share of land
-    const bins = new Uint32Array(1024)
-    for (let o = 0; o < E.length; o++) bins[(E[o] * 1023) | 0]++
-    const land = clamp(p.land, 0.02, 0.9)
-    let acc = 0
-    let sea = 1
-    const target = (1 - land) * E.length
-    for (let b = 0; b < 1024; b++) {
-      acc += bins[b]
-      if (acc >= target) { sea = (b + 1) / 1023; break }
-    }
-    const SAND = 0.012
-    const span = Math.max(0.05, 1 - sea - SAND)
-
-    for (let y = 0; y < N; y++) {
-      const row = y << NSHIFT
-      const rowNW = ((y - 2) & NM) << NSHIFT
-      const rowSE = ((y + 2) & NM) << NSHIFT
-      for (let x = 0; x < N; x++) {
-        const o = row | x
-        const e = E[o]
-        const hs = hash8(o)
-        const d = e - sea
-        if (d < 0) {
-          const dd = -d + (hs - 128) * 0.00004
-          matMap[o] = dd > 0.07 ? 0 : dd > 0.03 ? 1 : dd > 0.008 ? 2 : 3
-          heightMap[o] = 0
-          continue
-        }
-        if (d < SAND) {
-          matMap[o] = hs < 34 ? 5 : 4
-          heightMap[o] = 0
-          continue
-        }
-        const hr = (d - SAND) / span
-        // terraces: 8 grass levels (2 px each), 4 rock levels and the snow cap (3 px each)
-        let lv = hr < 0.5 ? 1 + ((hr * 16) | 0) : hr < 0.78 ? 9 + (((hr - 0.5) / 0.07) | 0) : 13 + (((hr - 0.78) / 0.09) | 0)
-        if (lv > 15) lv = 15
-        heightMap[o] = lv <= 8 ? lv * 2 : 16 + (lv - 8) * 3
-        const g = E[rowNW | ((x - 2) & NM)] - E[rowSE | ((x + 2) & NM)]
-        const lit = g < -0.007
-        const shaded = g > 0.007
-        if (lv >= 13) matMap[o] = shaded ? 16 : 15
-        else if (lv >= 9) matMap[o] = lit ? 14 : shaded ? 13 : hs < 26 ? 13 : 12
-        else matMap[o] = lit ? 8 : shaded ? 7 : hs < 22 ? 7 : hs > 240 ? 8 : 6
-      }
-    }
-
-    // forests: little cones of leaves
-    const STEP = 5
-    for (let gy = 0; gy < N; gy += STEP) {
-      for (let gx = 0; gx < N; gx += STEP) {
-        const hs = hash8(gy * 977 + gx * 131 + 7)
-        const cx = (gx + (hs & 3)) & NM
-        const cy = (gy + ((hs >> 2) & 3)) & NM
-        const o = (cy << NSHIFT) | cx
-        const m = matMap[o]
-        if (m < 6 || m > 8) continue
-        const h0 = heightMap[o]
-        if (h0 > 14) continue
-        const f = E[(((cy + 613) & NM) << NSHIFT) | ((N - 1 - cx + 911) & NM)]
-        const pr = (f - sea) * 30
-        if (pr <= 0 || pr * 255 < hash8(o + 99)) continue
-        const r = 2 + ((hs >> 4) & 1)
-        for (let dy = -r; dy <= r; dy++) {
-          for (let dx = -r; dx <= r; dx++) {
-            const dist = Math.sqrt(dx * dx + dy * dy)
-            if (dist > r + 0.3) continue
-            const oo = (((cy + dy) & NM) << NSHIFT) | ((cx + dx) & NM)
-            if (matMap[oo] < 4) continue
-            const nh = h0 + 1 + Math.round((1 - dist / (r + 0.5)) * (r + 1))
-            if (nh > heightMap[oo]) {
-              heightMap[oo] = nh
-              matMap[oo] = dist < 1.1 ? 9 : dist < r - 0.5 ? 10 : 11
-            }
-          }
-        }
-      }
-    }
-
-    // a start over open water next to land
-    let best = -1
-    for (let tries = 0; tries < 400; tries++) {
-      const x = (rnd() * N) | 0
-      const y = (rnd() * N) | 0
-      const here = matMap[(y << NSHIFT) | x]
-      if (here > 2) continue
-      let landNear = 0
-      for (let a = 0; a < 8; a++) {
-        const xx = (x + Math.cos(a * 0.785) * 120) & NM
-        const yy = (y + Math.sin(a * 0.785) * 120) & NM
-        if (matMap[(yy << NSHIFT) | xx] >= 4) landNear++
-      }
-      if (landNear > best && landNear <= 5) { best = landNear; spawnX = x; spawnY = y }
-    }
-
-    // clouds: clusters of round puffs. Each cell holds (rank << 4) | thickness; a cloud shows
-    // when its rank is under the cover setting, so the slider adds and removes whole clouds.
-    cloudN.fill(0)
-    for (let i = 0; i < 200; i++) {
-      const rank = i & 15
-      const cx = rnd() * NC
-      const cy = rnd() * NC
-      const sc = 0.6 + rnd() * rnd() * 1.25
-      const ang = 0.35 + (rnd() - 0.5) * 1.3
-      const len = (12 + rnd() * 24) * sc
-      const puffs = 4 + ((rnd() * 7) | 0)
-      for (let q = 0; q < puffs; q++) {
-        const t = (q / (puffs - 1)) * 2 - 1
-        const pxc = cx + Math.cos(ang) * t * len + (rnd() - 0.5) * 9 * sc
-        const pyc = cy + Math.sin(ang) * t * len + (rnd() - 0.5) * 9 * sc
-        const r = (6 + rnd() * 8) * sc * (1 - 0.45 * Math.abs(t))
-        const maxT = clamp(Math.round(r * 0.6), 2, CK)
-        const ri = Math.ceil(r)
-        for (let dy = -ri; dy <= ri; dy++) {
-          for (let dx = -ri; dx <= ri; dx++) {
-            const d2 = (dx * dx + dy * dy) / (r * r)
-            if (d2 > 1) continue
-            const tk = Math.max(1, Math.round(Math.sqrt(1 - d2) * maxT))
-            const xx = (Math.round(pxc) + dx) & NCM
-            const yy = (Math.round(pyc) + dy) & NCM
-            const oo = (yy << NCSHIFT) | xx
-            if (tk > (cloudN[oo] & 15)) cloudN[oo] = (rank << 4) | tk
-          }
-        }
-      }
-    }
-    cloudBase.set(cloudN)
-    cutHead = 0
-    cutTail = 0
   }
 
   // ── state
@@ -920,36 +595,6 @@ export function createScene(initial, chooseReward = randomReward) {
     const lead = jets[0]
     return lead ? clamp(lead.yawRate / Math.max(0.1, p.agility), -1, 1) * 0.36 : 0
   }
-  /** how far through a full roll a jet is, as an angle (0 when it is not rolling) */
-  function spinOf(j) {
-    if (j.stunt < 0 || j.stuntDelay > 0) return 0
-    const t = j.stunt
-    return j.stuntDir * Math.PI * 2 * (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
-  }
-  /** how far round a loop a jet is, rad (0 when it is not in one): slow into it, quickest over the top, slow out */
-  function loopOf(j) {
-    if (j.loop < 0 || j.loopDelay > 0) return 0
-    return j.loopDir * (Math.PI * 2 * j.loop - Math.sin(Math.PI * 2 * j.loop))
-  }
-  /** a jet's bank angle, including any roll it is half-way through */
-  function rollOf(j) {
-    return j.roll + spinOf(j)
-  }
-  const groundAt = (x, y) => heightMap[(((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)]
-  /** the tallest ground under a jet and along the next stretch of its path */
-  function groundAhead(j, speed) {
-    const sn = Math.sin(j.yaw)
-    const cs = Math.cos(j.yaw)
-    let top = 0
-    for (let i = 0; i <= 4; i++) {
-      const d = speed * 0.16 * i
-      for (let side = -1; side <= 1; side++) {
-        const h = groundAt(j.x + sn * d + cs * side * 7, j.y - cs * d + sn * side * 7)
-        if (h > top) top = h
-      }
-    }
-    return top
-  }
 
   const jetSize = () => clamp(p.jetScale || 1, 0.4, 2)
   const formX = () => JET_W * 1.2 * jetSize() + 2
@@ -957,9 +602,9 @@ export function createScene(initial, chooseReward = randomReward) {
 
   function resetFlight() {
     const yaw = 0.9
-    jets = [makeJet(spawnX, spawnY, p.altitude, yaw)]
-    cam.x = follow.x = spawnX
-    cam.y = follow.y = spawnY
+    jets = [makeJet(spawn.x, spawn.y, p.altitude, yaw)]
+    cam.x = follow.x = spawn.x
+    cam.y = follow.y = spawn.y
     cam.yaw = -yaw * p.cameraFollow
     cam.alt = follow.alt = p.altitude
     camFix = 0
@@ -1011,7 +656,7 @@ export function createScene(initial, chooseReward = randomReward) {
   }
 
   rebuildPalettes()
-  buildWorld()
+  world.build(p)
   resetFlight()
   syncWingmen()
 
@@ -1334,50 +979,8 @@ export function createScene(initial, chooseReward = randomReward) {
     sound(noise)
   }
 
-  // ── cutting through cloud
-  /**
-   * A jet in the cloud layer tears a channel through it: the cloud within `r` of it is cut away
-   * (ragged at its edge, and thinned a little beyond), to close up again later. Clouds drift, and
-   * the cut drifts with them. Answers whether there was cloud where the jet is.
-   */
-  function cutCloud(x, y, z, r) {
-    if (!p.cloudCut || z < CLOUD_ALT - 3 || z > ZTOP + 3) return false
-    const rankMax = Math.round(clamp(p.clouds, 0, 1) * 16)
-    if (rankMax <= 0) return false
-    const mx = (x - ((time * 7) % NC) + NC) | 0
-    const my = (y - ((time * 3) % NC) + NC) | 0
-    const here = cloudBase[((my & NCM) << NCSHIFT) | (mx & NCM)]
-    const ri = Math.ceil(r) + 4
-    for (let dy = -ri; dy <= ri; dy++) {
-      for (let dx = -ri; dx <= ri; dx++) {
-        const xx = (mx + dx) & NCM
-        const yy = (my + dy) & NCM
-        const oo = (yy << NCSHIFT) | xx
-        const cv = cloudN[oo]
-        if (cv === 0) continue
-        const d = Math.sqrt(dx * dx + dy * dy) - (hash8(xx * 7 + yy * 13) / 255 - 0.5) * 3
-        let next = cv
-        if (d <= r) next = 0
-        else if (d <= r + 3 && cv === cloudBase[oo] && (cv & 15) > 1) next = (cv & 0xf0) | Math.max(1, (cv & 15) - 2)
-        if (next === cv) continue
-        cloudN[oo] = next
-        const full = ((cutHead + 1) & (CUT_N - 1)) === cutTail
-        if (full) { cloudN[cutIdx[cutTail]] = cloudBase[cutIdx[cutTail]]; cutTail = (cutTail + 1) & (CUT_N - 1) }
-        cutIdx[cutHead] = oo
-        cutAt[cutHead] = time
-        cutHead = (cutHead + 1) & (CUT_N - 1)
-      }
-    }
-    return here !== 0 && here >> 4 < rankMax
-  }
   function stepClouds(dt) {
-    // the oldest cuts close up
-    while (cutTail !== cutHead && time - cutAt[cutTail] > CUT_HEAL) {
-      const oo = cutIdx[cutTail]
-      // (a cell still inside a newer cut stays cut: that one will put it back)
-      cloudN[oo] = cloudBase[oo]
-      cutTail = (cutTail + 1) & (CUT_N - 1)
-    }
+    world.restoreClouds(time)
     const sc = jetSize()
     const r = 8 * sc + 4
     const was = inCloud
@@ -1385,7 +988,7 @@ export function createScene(initial, chooseReward = randomReward) {
     for (let n = 0; n < jets.length; n++) {
       const j = jets[n]
       if (j.away) continue
-      const hit = cutCloud(j.x, j.y, j.z, r)
+      const hit = world.cutCloud(p, time, j.x, j.y, j.z, r)
       if (n === 0) inCloud = hit
       if (!hit) continue
       // vapour torn off it: curling away from the wingtips and streaming behind
@@ -1405,8 +1008,8 @@ export function createScene(initial, chooseReward = randomReward) {
         )
       }
     }
-    for (const f of foes) if (f.state !== 2) cutCloud(f.j.x, f.j.y, f.j.z, r)
-    if (wreck) cutCloud(wreck.x, wreck.y, wreck.z, r)
+    for (const f of foes) if (f.state !== 2) world.cutCloud(p, time, f.j.x, f.j.y, f.j.z, r)
+    if (wreck) world.cutCloud(p, time, wreck.x, wreck.y, wreck.z, r)
     if (inCloud && !was && ej === EJ_FLY && introT > 2.5) {
       // into it: the cloud bursts open round the jet in a ring of vapour
       sound('cloud')
@@ -2597,8 +2200,8 @@ export function createScene(initial, chooseReward = randomReward) {
     const k = Math.max(0.32 / prM, g) // (never so small that he is lost)
     const cl = Math.cos(lean)
     const sl = Math.sin(lean)
-    const lx = -sunX
-    const ly = -sunY
+    const lx = -sunlight.sunX
+    const ly = -sunlight.sunY
     const lz = 1.1
     // its axes in the world: to its right, the way it faces, up through its head
     for (let n = 0; n < 3; n++) {
@@ -3203,10 +2806,10 @@ export function createScene(initial, chooseReward = randomReward) {
     if (worldDirty > 0) {
       worldDirty -= dt
       if (worldDirty <= 0) {
-        buildWorld()
+        world.build(p)
         if (reseat) {
-          const dx = spawnX - jets[0].x
-          const dy = spawnY - jets[0].y
+          const dx = spawn.x - jets[0].x
+          const dy = spawn.y - jets[0].y
           for (const j of jets) { j.x += dx; j.y += dy; j.trailLen = 0; j.lastTrailX = j.x; j.lastTrailY = j.y }
           for (const f of foes) { f.j.x += dx; f.j.y += dy }
           follow.x += dx
@@ -3611,31 +3214,6 @@ export function createScene(initial, chooseReward = randomReward) {
     updateView()
   }
 
-  // the jet's own axes in the world (x right, y down the map, z up)
-  function axes(j) {
-    const cs = Math.cos(j.yaw)
-    const sn = Math.sin(j.yaw)
-    const roll = rollOf(j)
-    const cr = Math.cos(roll)
-    const sr = Math.sin(roll)
-    // right wing dips for a positive roll
-    const rx = cs * cr
-    const ry = sn * cr
-    const rz = -sr
-    const u2x = cs * sr
-    const u2y = sn * sr
-    const u2z = cr
-    const cp = Math.cos(j.pitch)
-    const sp = Math.sin(j.pitch)
-    const fx = sn * cp + u2x * sp
-    const fy = -cs * cp + u2y * sp
-    const fz = u2z * sp
-    const ux = u2x * cp - sn * sp
-    const uy = u2y * cp + cs * sp
-    const uz = u2z * cp
-    return { rx, ry, rz, fx, fy, fz, ux, uy, uz, cr }
-  }
-
   // ── drawing
   //
   // One camera covers both views. A world point lands on screen at
@@ -3643,15 +3221,7 @@ export function createScene(initial, chooseReward = randomReward) {
   // With q = 0 this is the flat sprite-stack view: every layer is drawn one pixel above the last.
   // Raising q brings the camera in behind the jet: far things shrink and a horizon appears.
   // Switching views only slides q, the slope, the scale and the heading, so there is no cut.
-  const sjx = new Float64Array(3)
-  const sjy = new Float64Array(3)
-  const srx = new Float64Array(3)
-  const sry = new Float64Array(3)
-  const sfx = new Float64Array(3)
-  const sfy = new Float64Array(3)
-  const sic = new Float64Array(3)
-  const rowNow = new Int32Array(64) // screen row of every height at this depth step
-  const rowPrev = new Int32Array(64) // … and at the step before
+
   const offX = new Float32Array(512)
   const offY = new Float32Array(512)
   const sliceOrder = new Int32Array(JET_H)
@@ -3673,305 +3243,6 @@ export function createScene(initial, chooseReward = randomReward) {
     prX = vCx + prM * (dx * vCos - dy * vSin)
     prY = vCy - prM * (z - cam.alt + vTan * depth)
     return true
-  }
-
-  // The islands and clouds, drawn from the nearest ground to the farthest. Every ground pixel
-  // is a column of stacked layers: its top is drawn where the column ends and its wall where it
-  // starts, and a pixel that is already taken stays taken (nearer things win).
-  function drawWorld() {
-    const _fb = fb
-    const _zb = zbuf
-    if (rowLo === 0 && rowHi === H && colLo === 0 && colHi === W) {
-      _fb.fill(0)
-      _zb.fill(1e9)
-    } else {
-      for (let y = rowLo; y < rowHi; y++) {
-        _fb.fill(0, y * W + colLo, y * W + colHi)
-        _zb.fill(1e9, y * W + colLo, y * W + colHi)
-      }
-    }
-    colY.fill(rowHi)
-    const c = vCos
-    const s = vSin
-    const q = vQ
-    const S = vS
-    const tn = vTan
-    const Cx = vCx
-    const Cy = vCy
-    const A = cam.alt
-    const bx = cam.x - Math.floor(cam.x / N) * N + N * 2
-    const by = cam.y - Math.floor(cam.y / N) * N + N * 2
-    const rankMax = Math.round(clamp(p.clouds, 0, 1) * 16)
-    const cloudsOn = rankMax > 0
-    const cdx = (time * 7) % NC
-    const cdy = (time * 3) % NC
-    const csx = sunX * CLOUD_ALT - cdx + NC
-    const csy = sunY * CLOUD_ALT - cdy + NC
-    const tW1 = ((time * 6) | 0) & 1023
-    const tW2 = ((time * 4) | 0) & 1023
-    const tF = (time * 36) | 0
-    const sx = sunX
-    const sy = sunY
-    const isc = 1 / jetSize()
-    const reach = JET_L * 0.75 * jetSize() + 3
-    let nShadow = 0
-    if (p.shadow && introT > 0.3) {
-      const casting = wreck ? [wreck, ...jets] : jets
-      for (let i = 0; i < casting.length && nShadow < 3; i++) {
-        const jet = casting[i]
-        if (jet.away) continue
-        const j = nShadow
-        const ax = axes(jet)
-        sjx[j] = bx + (jet.x - cam.x) + sx * jet.z
-        sjy[j] = by + (jet.y - cam.y) + sy * jet.z
-        const cs = Math.cos(jet.yaw)
-        const sn = Math.sin(jet.yaw)
-        srx[j] = cs
-        sry[j] = sn
-        sfx[j] = sn
-        sfy[j] = -cs
-        sic[j] = 1 / (Math.max(0.3, Math.abs(ax.cr)) * jetSize())
-        nShadow++
-      }
-    }
-    const _h = heightMap
-    const _m = matMap
-    const _cn = cloudN
-    const _nz = nz
-    const _cy = colY
-    const hzR = hazeCol & 255
-    const hzG = (hazeCol >> 8) & 255
-    const hzB = (hazeCol >> 16) & 255
-    const mixHaze = (col, keep, fog) =>
-      ((255 << 24) |
-        (((((col >> 16) & 255) * keep + hzB * fog) >> 8) << 16) |
-        (((((col >> 8) & 255) * keep + hzG * fog) >> 8) << 8) |
-        (((col & 255) * keep + hzR * fog) >> 8)) >>> 0
-
-    // start where the tallest thing sits on the bottom row; stop when the sea leaves the top
-    // of the frame, or at the view distance once there is a horizon
-    // (a camera down among the hills and clouds starts right in front of itself instead)
-    const below = rowHi - Cy
-    const nearest = q > 0 ? -0.85 / q : -1e9
-    const camHigh = q > 0 ? A + tn / q : 1e9
-    const dn = S * tn + q * below
-    let v = camHigh > ZTOP + 1 && dn > 1e-6 ? Math.max(nearest, (S * (A - ZTOP) - below) / dn - 2) : nearest
-    // from higher up it sees further, and the haze starts further out
-    const viewDist = VIEW_DIST + 3 * A
-    const fogStart = FOG_START + 2 * A
-    const above = Cy - rowLo + 2
-    let vEnd = viewDist
-    if (S * tn > q * above) vEnd = Math.min(viewDist, (S * A + above) / (S * tn - q * above))
-    let den = 1 + q * v
-    let m = S / den
-    let R = Cy - m * (tn * v - A) + EPS
-    for (let z = 0; z <= ZTOP; z++) rowNow[z] = Math.floor(R - m * z)
-    const rowsK = S * (tn + q * A)
-    for (let guard = 0; v < vEnd && guard < 4000; guard++) {
-      // one step deeper: about one screen row of sea, never coarser than a few pixels across
-      let dv = (den * den) / rowsK
-      const cap = (2.5 * den) / S
-      if (dv > cap) dv = cap
-      if (dv < 0.5) dv = 0.5
-      v += dv
-      den = 1 + q * v
-      m = S / den
-      R = Cy - m * (tn * v - A) + EPS
-      for (let z = 0; z <= ZTOP; z++) {
-        rowPrev[z] = rowNow[z]
-        rowNow[z] = Math.floor(R - m * z)
-      }
-      const inv = den / S
-      const ax = c * inv
-      const ay = -s * inv
-      let wx = bx - Cx * ax - v * s
-      let wy = by - Cx * ay - v * c
-      // distance haze: colours step towards the horizon colour, a few shades at a time
-      let fog = 0
-      if (q > 0 && v > fogStart) {
-        const f = (v - fogStart) / (viewDist - fogStart)
-        fog = Math.min(256, ((Math.sqrt(f) * FOG_STEPS + 0.5) | 0) * (256 / FOG_STEPS)) | 0
-      }
-      const keep = 256 - fog
-      const fine = inv < 1.8
-      wx += ax * colLo
-      wy += ay * colLo
-      for (let px = colLo; px < colHi; px++, wx += ax, wy += ay) {
-        // clouds: a stack of up to CK layers floating at CLOUD_ALT
-        if (cloudsOn) {
-          const cv = _cn[((((wy - cdy + NC) | 0) & NCM) << NCSHIFT) | (((wx - cdx + NC) | 0) & NCM)]
-          if (cv !== 0 && cv >> 4 < rankMax) {
-            const tk = cv & 15
-            const zt = CLOUD_ALT + tk - 1
-            let y0 = rowNow[zt]
-            let y1 = rowPrev[zt]
-            if (y0 < rowLo) y0 = rowLo
-            if (y1 > rowHi) y1 = rowHi
-            if (y0 < y1) {
-              let col = cloudTop[tk - 1]
-              if (fog > 0) col = mixHaze(col, keep, fog)
-              for (let y = y0, o = y0 * W + px; y < y1; y++, o += W) {
-                // the thinnest rim is a checker, so the cloud edge is soft
-                if (_fb[o] !== 0 || (tk === 1 && ((px + y) & 1) === 0)) continue
-                _fb[o] = col
-                _zb[o] = v
-              }
-            }
-            // its underside, when the camera is below the clouds
-            let u0 = rowPrev[CLOUD_ALT]
-            let u1 = rowNow[CLOUD_ALT]
-            if (u0 < u1) {
-              if (u0 < rowLo) u0 = rowLo
-              if (u1 > rowHi) u1 = rowHi
-              const col = fog > 0 ? mixHaze(cloudUnder, keep, fog) : cloudUnder
-              for (let y = u0, o = u0 * W + px; y < u1; y++, o += W) {
-                if (_fb[o] !== 0 || (tk === 1 && ((px + y) & 1) === 0)) continue
-                _fb[o] = col
-                _zb[o] = v
-              }
-            }
-            for (let k = tk - 2; k >= 0; k--) {
-              let ya = rowPrev[CLOUD_ALT + k + 1]
-              let yb = rowPrev[CLOUD_ALT + k]
-              if (ya < rowLo) ya = rowLo
-              if (yb > rowHi) yb = rowHi
-              if (ya >= yb) continue
-              let col = cloudSide[k]
-              if (fog > 0) col = mixHaze(col, keep, fog)
-              for (let y = ya, o = ya * W + px; y < yb; y++, o += W) {
-                if (_fb[o] === 0) { _fb[o] = col; _zb[o] = v }
-              }
-            }
-          }
-        }
-        // terrain
-        const gx = wx | 0
-        const gy = wy | 0
-        const idx = ((gy & NM) << NSHIFT) | (gx & NM)
-        const h = _h[idx]
-        let cY = _cy[px]
-        const yT = rowNow[h]
-        let yR = rowPrev[h]
-        if (yT >= cY && yR >= cY) continue
-        const mat = _m[idx]
-        // shadows: clouds, then the jets
-        let shade = 0
-        if (cloudsOn) {
-          const sv = _cn[((((gy + csy) | 0) & NCM) << NCSHIFT) | (((gx + csx) | 0) & NCM)]
-          if ((sv & 15) > 1 && sv >> 4 < rankMax) shade = 1
-        }
-        if (shade === 0 && nShadow > 0) {
-          for (let j = 0; j < nShadow; j++) {
-            const dx = gx - sjx[j] + sx * h
-            const dy = gy - sjy[j] + sy * h
-            if (dx > -reach && dx < reach && dy > -reach && dy < reach) {
-              const a = (dx * srx[j] + dy * sry[j]) * sic[j]
-              const b = (dx * sfx[j] + dy * sfy[j]) * isc
-              const i = Math.floor(a + JET_W / 2)
-              const k = Math.floor(PIV_K - b + 0.5)
-              if (i >= 0 && i < JET_W && k >= 0 && k < JET_L && shadowMask[k * JET_W + i] === 1) { shade = 1; break }
-            }
-          }
-        }
-        let top
-        let side
-        if (mat < 4) {
-          top = shade ? topShade[mat] : topLit[mat]
-          if (mat === 3) {
-            if (((_nz[((gy & 255) << 8) | (gx & 255)] + tF) & 255) < 120) top = shade ? topShade[2] : foamCol
-          } else if (shade === 0 && fine) {
-            const n1 = _nz[((gy & 255) << 8) | (((gx + tW1) >> 2) & 255)]
-            if (n1 > 243) {
-              const n2 = _nz[(((gy + 91) & 255) << 8) | (((gx + 1024 - tW2) >> 2) & 255)]
-              if (n2 > 128) top = n1 > 252 ? sparkB : sparkA
-            }
-          }
-          side = top
-        } else {
-          top = shade ? topShade[mat] : topLit[mat]
-          side = shade ? sideShade[mat] : sideLit[mat]
-        }
-        if (fog > 0) {
-          top = mixHaze(top, keep, fog)
-          side = mixHaze(side, keep, fog)
-        }
-        // the wall of this column, where it starts …
-        if (yR < cY) {
-          if (yR < rowLo) yR = rowLo
-          for (let y = yR, o = yR * W + px; y < cY; y++, o += W) {
-            if (_fb[o] === 0) { _fb[o] = side; _zb[o] = v }
-          }
-          cY = yR
-        }
-        // … and its top, up to where it ends (unless the camera is below it)
-        if (yT < cY) {
-          const y0 = yT < rowLo ? rowLo : yT
-          for (let y = y0, o = y0 * W + px; y < cY; y++, o += W) {
-            if (_fb[o] === 0) { _fb[o] = top; _zb[o] = v }
-          }
-          cY = yT
-        }
-        _cy[px] = cY
-      }
-    }
-  }
-
-  // whatever the ground left empty: sky above the horizon, haze below it
-  function drawSky() {
-    if (vC === 0 && vK === 0) return
-    const _fb = fb
-    const q = vQ
-    const horizon = q > 1e-7 ? vCy - (vS * vTan) / q : -1e9
-    const hz = horizon > H ? H : Math.floor(horizon)
-    const focal = q > 1e-7 ? vS / q : 1e9
-    const tod = p.timeOfDay
-    // sun or moon, low over the horizon, opposite the shadows
-    if (hz > 0 && tod !== 'day') {
-      const sl = Math.sqrt(sunX * sunX + sunY * sunY) || 1
-      const dx = -sunX / sl
-      const dy = -sunY / sl
-      const du = dx * vCos - dy * vSin
-      const dv = -(dx * vSin + dy * vCos)
-      if (dv > 0.2) {
-        const rad = tod === 'sunset' ? W * 0.05 : W * 0.022
-        const cxs = vCx + (focal * du) / dv
-        const cys = horizon - (focal * (tod === 'sunset' ? 0.12 : 0.3)) / dv
-        const reach = rad * 1.9
-        const xa = Math.max(0, Math.floor(cxs - reach))
-        const xb = Math.min(W - 1, Math.ceil(cxs + reach))
-        const ya = Math.max(0, Math.floor(cys - reach))
-        const yb = Math.min(hz - 1, Math.ceil(cys + reach))
-        for (let y = ya; y <= yb; y++) {
-          for (let x = xa; x <= xb; x++) {
-            const o = y * W + x
-            if (_fb[o] !== 0) continue
-            const d = Math.sqrt((x - cxs) * (x - cxs) + (y - cys) * (y - cys)) / rad
-            if (d < 1) _fb[o] = sunCol
-            else if (d < 1.9 && (1.9 - d) * 14 > BAYER[((y & 3) << 2) | (x & 3)]) _fb[o] = sunGlow
-          }
-        }
-      }
-    }
-    const span = frameH * 0.75
-    const starOff = ((vYaw * focal) | 0) & 4095
-    const stars = tod === 'night'
-    for (let y = rowLo; y < rowHi; y++) {
-      let o = y * W
-      o += colLo
-      if (y < hz) {
-        const t = ((hz - y) / span) * (NSKY - 1)
-        for (let x = colLo; x < colHi; x++, o++) {
-          if (_fb[o] !== 0) continue
-          let b = t | 0
-          const edge = (t - b - 0.7) * 3.4
-          if (edge > 0 && edge * 16 > BAYER[((y & 3) << 2) | (x & 3)]) b++
-          if (b >= NSKY) b = NSKY - 1
-          _fb[o] = stars && b > 1 && hash8(((x + starOff) & 4095) * 73 + y * 9973) < 2 ? sunCol : skyPal[b]
-        }
-      } else {
-        for (let x = colLo; x < colHi; x++, o++) if (_fb[o] === 0) _fb[o] = hazeCol
-      }
-    }
   }
 
   function drawTrails() {
@@ -4059,7 +3330,7 @@ export function createScene(initial, chooseReward = randomReward) {
             if (zbuf[to] < prV - 2) continue
             // broken up at its edge, and more and more as it fades: foam, not paint
             if (BAYER[((yy & 3) << 2) | (xx & 3)] < d2 * 7 + u * 12 - 5) continue
-            fb[to] = blend(fb[to], foamCol, strength)
+            fb[to] = blend(fb[to], sunlight.foamCol, strength)
           }
         }
       }
@@ -4130,7 +3401,7 @@ export function createScene(initial, chooseReward = randomReward) {
       pose[i] = prM * scale * spacing * (across - skew * d)
       pose[i + 1] = -prM * scale * spacing * (z + slope * d)
       pose[i + 2] = (spacing * (d + skew * across - slope * z)) / depth
-      lightIn[i / 3] = -x * sunX - y * sunY + z * 1.1
+      lightIn[i / 3] = -x * sunlight.sunX - y * sunlight.sunY + z * 1.1
     }
     transform(0, ax.rx, ax.ry, ax.rz, 1)
     transform(3, ax.fx, ax.fy, ax.fz, 1)
@@ -4190,8 +3461,8 @@ export function createScene(initial, chooseReward = randomReward) {
     const _mk = jetMask
     const _zb = zbuf
     // light: which way each half of the jet faces the sun
-    const lx = -sunX
-    const ly = -sunY
+    const lx = -sunlight.sunX
+    const ly = -sunlight.sunY
     const lz = 1.1
     const ll = Math.sqrt(lx * lx + ly * ly + lz * lz)
     const night = p.timeOfDay === 'night'
@@ -4573,9 +3844,9 @@ export function createScene(initial, chooseReward = randomReward) {
     }
     // where the sun is from the seat: to one side or the other, ahead or behind
     const tod = p.timeOfDay
-    const sl = Math.sqrt(sunX * sunX + sunY * sunY) || 1
-    const sunFront = (-sunX * sn + sunY * cs) / sl
-    const sunSide = (-sunX * cs - sunY * sn) / sl
+    const sl = Math.sqrt(sunlight.sunX * sunlight.sunX + sunlight.sunY * sunlight.sunY) || 1
+    const sunFront = (-sunlight.sunX * sn + sunlight.sunY * cs) / sl
+    const sunSide = (-sunlight.sunX * cs - sunlight.sunY * sn) / sl
     drawCockpit(fb, cockpitArt(), {
       time,
       inPlace,
@@ -4652,8 +3923,12 @@ export function createScene(initial, chooseReward = randomReward) {
       rowLo = 0
       rowHi = H
     }
-    drawWorld()
-    drawSky()
+    const frame = {
+      W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameH,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw,
+    }
+    terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
+    terrain.drawSky(frame, p)
     drawTrails()
     drawWake()
     drawSmoke()
