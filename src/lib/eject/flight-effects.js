@@ -181,14 +181,14 @@ export function drawSmoke({ W, H, fb, zbuf, project, trails }, { smoke, time, da
     if (age < 0 || age >= life) continue
     const u = age / life
     // the exhaust shoves it backwards at first; then it just hangs and rises a little
-    const push = (1 - Math.exp(-age * 5)) / 5
-    const point = project(smoke[o] + smoke[o + 5] * push, smoke[o + 1] + smoke[o + 6] * push, smoke[o + 2] + age * (kind === 2 ? 15 : kind === 1 ? 5 : 2.5))
+    const push = kind === 3 ? age : (1 - Math.exp(-age * 5)) / 5
+    const point = project(smoke[o] + smoke[o + 5] * push, smoke[o + 1] + smoke[o + 6] * push, smoke[o + 2] + age * (kind >= 2 ? 15 : kind === 1 ? 5 : 2.5))
     if (!point) continue
     const { x: prX, y: prY, scale: prM, distance: prV } = point
     const rad = Math.max(0.8, smoke[o + 4] * (1 + 2.4 * u) * prM)
     if (rad > SMOKE_RADIUS) continue
     const alpha = smoke[o + 7] * (1 - u) * (1 - u) * (u < 0.08 ? u / 0.08 : 1) * night
-    const shade = kind === 1 ? 238 - 44 * u : kind === 2 ? 16 + 58 * u : 26 + 70 * u
+    const shade = kind === 1 ? 238 - 44 * u : kind >= 2 ? 16 + 58 * u : 26 + 70 * u
     if (trails) {
       trails.smoke(prX, prY, prV - 1, rad, alpha, shade)
       continue

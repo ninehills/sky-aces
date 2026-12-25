@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
+import { indexOf } from '../src/lib/eject/world-grid.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { generateClouds } from '../src/lib/weather/field.js'
 import { generateMap } from '../src/lib/eject/world.js'
@@ -182,6 +183,35 @@ function wingReports() {
   assert.deepEqual(heard, new Set(['bandit', 'break']))
 }
 
+function impacts(terrain, wet) {
+  const settings = { ...calm, terrain, foeFire: false, bombers: 7, playerType: 'fighter', killRewards: false }
+  const region = wet ? map : generateMap(settings)
+  const scene = createScene(settings, undefined, undefined, region)
+  scene.resize(320, 180)
+  scene.setKeys(0.1, 0, false)
+  scene.setKeys(0, 0, false)
+  let downed = 0
+  for (let i = 0; i < 780 && !scene.crashSites.length; i++) {
+    if (!downed && scene.radar.locked && i % 45 === 0) scene.missile()
+    scene.step(1 / 60)
+    if (!downed && scene.did.downed) downed = i
+  }
+  assert.ok(downed)
+  const [site] = scene.crashSites
+  assert.equal(site.wet, wet)
+  assert.ok(site.time > downed / 60 && site.life >= (wet ? 10 : 27))
+  assert.equal(site.z, region.heightMap[indexOf(site.x, site.y)])
+  scene.setParams({ ...settings, bombers: 0 })
+  for (let i = 0; i < 170; i++) scene.step(1 / 60)
+  assert.equal(scene.render().length, 320 * 180 * 4)
+  assert.ok(scene.crashSites.length)
+  for (let i = 0; i < site.life * 60; i++) scene.step(1 / 60)
+  assert.equal(scene.crashSites.length, 0)
+}
+
+impacts('ocean', true)
+impacts('forest', false)
+console.log('通过同航线击落后坠机位置、海面水环、陆地残迹及定时清理验证')
 wingReports()
 console.log('通过僚机目视敌情、规避通报、重复合并和紧急告警优先级验证')
 maneuvers()

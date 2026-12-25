@@ -40,6 +40,7 @@ import {
 import { condition, damageTrail } from './condition.js'
 import { createRadio } from '../ai/radio.js'
 import { recordVictory } from '../ai/ranks.js'
+import { createCrashSites } from './crash-sites.js'
 import { createWorld, generateMap, N, NM, NSHIFT } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
@@ -335,6 +336,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const blasts = Array.from({ length: BLAST_N }, () => ({ on: false, t: 0, x: 0, y: 0, z: 0, wet: false, size: 1 }))
   // the enemy: jets that wander the sky near the player (0 flying, 1 shot down and falling, 2 gone: another is on its way)
   // (… atk: it is after the player; atkT: seconds until it changes its mind; burst, due, cool: its gun)
+  const sites = createCrashSites(world, addSmoke, addDebris, blastAt)
   const foes = []
   let pilotSerial = 0
   let hull = stats.hp // how many more hits the player's jet will take
@@ -645,6 +647,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         if (!jet.away) jet.z = Math.max(jet.z, groundAt(jet.x, jet.y) + p.clearance)
       }
       wake.fill(-1e9)
+      sites.reset()
+      for (let o = 0; o < smoke.length; o += SMOKE_F) if (smoke[o + 9] === 3) smoke[o + 8] = 0
     }
     if (
       prev.timeOfDay !== p.timeOfDay || prev.bodyColor !== p.bodyColor ||
@@ -919,8 +923,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const at = (((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)
     b.wet = matMap[at] < 4 && z - heightMap[at] < 6
     b.size = size
-    shake = Math.max(shake, 0.3 * size)
-    flash = Math.max(flash, 0.3 * size)
+    const from = pilotAt()
+    const dist = Math.hypot(x - from.x, y - from.y, z - from.z)
+    const impulse = (0.3 * size) / (1 + (dist / 140) ** 2)
+    shake = Math.max(shake, impulse)
+    flash = Math.max(flash, impulse * (air.obscured ? 0.15 : 1))
     for (let i = 0; i < 10; i++) {
       const a = (hash8(i * 59 + blastHead * 7) / 255) * Math.PI * 2
       const out = 20 + (hash8(i * 31 + 9) / 255) * 70
@@ -1319,6 +1326,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       return
     }
     if (!drill) recordVictory(foes, serial, time)
+    sites.lose(ally)
     blastAt(j.x, j.y, j.z, 1.35, 'blast')
     allies.splice(allies.indexOf(ally), 1)
   }
@@ -1335,10 +1343,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     for (let k = 0; k < 3; k++) addDebris(j.x, j.y, j.z, j.vx * 0.5 + (hash8(k * 31 + i) - 128) * 0.5, j.vy * 0.5 + (hash8(k * 17 + 3) - 128) * 0.5, 20 + hash8(k * 7 + 1) * 0.2, 4)
     if (f.hp > 0) return
     // shot down: it goes off, and what is left of it falls burning out of the sky
-    f.state = 1
-    f.t = 0
-    f.vz = 12
-    j.glass = false
+    sites.drop(f)
     if (source !== 'collision' && source !== 'lightning') {
       did.downed++
       if (!drill && ej === EJ_FLY) score.credit(source)
@@ -1398,24 +1403,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         continue
       }
       if (f.state === 1) {
-        // falling: nose down, turning over and over, pouring smoke, until it meets the ground
-        f.vz -= 90 * dt
-        j.vx *= Math.exp(-dt * 0.35)
-        j.vy *= Math.exp(-dt * 0.35)
-        j.x += j.vx * dt
-        j.y += j.vy * dt
-        j.z += f.vz * dt
-        j.pitch += (-1.05 - j.pitch) * (1 - Math.exp(-dt * 1.5))
-        j.roll += 3.4 * dt
-        f.t -= dt
-        if (f.t <= 0) {
-          f.t = 0.028
-          addSmoke(j.x, j.y, j.z, 2 * sc + 1, 0, 0, 0.8, 1.5, 2)
-          if (smokeHead & 1) addDebris(j.x, j.y, j.z, j.vx * 0.3, j.vy * 0.3, f.vz + 14, 4)
-        }
-        const ground = groundAt(j.x, j.y)
-        if (j.z <= ground + 1.5) {
-          blastAt(j.x, j.y, ground + 1, 1.6, matMap[(((j.y | 0) & NM) << NSHIFT) | ((j.x | 0) & NM)] < 4 ? 'splash' : 'explosion')
+        if (sites.descend(f, time, dt, sc)) {
           f.state = 2
           f.t = drill ? 1.2 : 3 + (hash8(i * 19 + ((time * 10) | 0)) / 255) * 2.5
         }
@@ -1892,7 +1880,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   /** the jet he left meets the ground */
   function explode(x, y, ground, vx, vy) {
     boom.on = true
-    boom.wet = matMap[((((y | 0) & NM) << NSHIFT) | ((x | 0) & NM))] < 4
+    boom.wet = sites.mark(x, y, ground, time, stats.type === 'bomber' ? 1.3 : 1)
     sound(boom.wet ? 'splash' : 'explosion')
     boom.t = 0
     boom.x = x
@@ -2719,6 +2707,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (movement.struck) startEject('ground', 0)
     }
     stepWreckage(dt)
+    sites.step(time, dt, jetSize(), air)
     if (ej === EJ_FLY) crosswind(air, lead, dt)
     for (const ally of allies) crosswind(air, ally.j, dt)
     for (const foe of foes) if (foe.state === 0) crosswind(air, foe.j, dt)
@@ -3029,6 +3018,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       frame.atmosphere = software
     }
     if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
+    sites.draw(frame, time, air, sunlight)
     drawWake(frame, { wake, time, sunlight, heightMap, matMap, sc: jetSize() })
     drawSmoke(frame, { smoke, time, darkness: sunlight.night })
     // far jets first
@@ -3042,7 +3032,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       lead: jets[0], guard: has('immune') ? Math.round(26 + 6 * Math.cos(time * 4)) : has('shield') ? -15 : 0,
       boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
       flameLength: flameLength(), flameBend: flameBend(), cockpit: cockpitIn(),
-    }, { jets, wreck, foes, allies })
+    }, { jets, wreck, foes, allies, falling: sites.falling })
     const cockpitSheet = !!gpu && rolled && ej === EJ_FLY && jetFade === 0 && !chute.on && !wreck
     if (ej === EJ_FLY) worldLayer = frame.trails
     drawWeapons()
@@ -3223,6 +3213,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     /** 0..1: how far into the slow motion of a missile thrown off things are */
     get slow() { return slowAmt },
     /** seconds until a missile arrives (99 when none is coming) */
+    get crashSites() { return sites.sites },
     get threat() { return threatT },
     get transmission() { return radio.call },
     /** the cannon's trigger, held or let go */

@@ -521,7 +521,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     for (let yy = y0 - 1; yy <= y1 + 1; yy++) _mk.fill(0, yy * W + x0 - 1, yy * W + x1 + 2)
   }
 
-  function draw(frame, state, { jets, wreck, foes, allies }) {
+  function draw(frame, state, { jets, wreck, foes, allies, falling }) {
     const { cam, vSin, vCos } = frame
     paint.prepare(frame, state)
     if (state.air.obscured) {
@@ -530,7 +530,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     }
     if (wreck) drawJet(frame, state, wreck, -1)
     const order = jets.map((j, i) => ({ j, i, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos }))
-    for (const unit of [...foes, ...allies]) {
+    for (const unit of [...foes, ...allies, ...falling]) {
       if (unit.state === 2) continue
       const { j } = unit
       order.push({ j, unit, i: 3 + unit.slot, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos })
