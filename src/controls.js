@@ -30,6 +30,14 @@ export const sections = [
     controls: [
       { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
       {
+        prop: 'autoRepair',
+        control: 'switch',
+        label: '自动回血（6 秒未受击后）',
+        keywords: '自动恢复生命 生命值 回复 维修 自愈',
+        default: false,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
         prop: 'gunRate',
         control: 'slider',
         label: '机炮射速（发/秒）',
@@ -145,6 +153,14 @@ export const sections = [
         step: 0.05,
         visibleWhen: { prop: 'sound', equals: true },
         default: 0.6,
+      },
+      {
+        prop: 'announcer',
+        control: 'switch',
+        label: '击杀语音播报',
+        keywords: '击落 首杀 连杀 英语 音效',
+        visibleWhen: { prop: 'sound', equals: true },
+        default: true,
       },
       {
         prop: 'radio',

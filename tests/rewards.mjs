@@ -136,3 +136,76 @@ assert.equal(stacked.rewards.items.length, 2)
 stacked.setParams({ ...two, killRewards: false })
 assert.equal(stacked.rewards, null)
 console.log('通过 20 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
+
+const damagedFlight = sortie(formation, ['supply'])
+const low = damagedFlight.hull
+const clearSky = { ...formation, bombers: 0, killRewards: false }
+damagedFlight.setParams(clearSky)
+advance(damagedFlight, 18)
+assert.ok(low < damagedFlight.hullMax)
+assert.equal(damagedFlight.hull, low)
+damagedFlight.setParams({ ...clearSky, autoRepair: true })
+advance(damagedFlight, 3)
+assert.ok(damagedFlight.hull > low)
+
+function hundredKills(last) {
+  const empty = { ...formation, bombers: 0, stunts: false, foeFire: false, missiles: 0 }
+  let next = 'clear'
+  let rolls = 0
+  const scene = createScene(empty, pool => {
+    rolls++
+    return pool.find(effect => effect.id === next)
+  })
+  scene.resize(320, 200)
+  scene.setKeys(0.1, 0, false)
+  scene.setKeys(0, 0, false)
+  function wave(count) {
+    const start = scene.kills
+    for (let frame = 0; frame < 1200 && scene.kills === start; frame++) {
+      if (frame % 300 === 0) {
+        scene.setParams(empty)
+        scene.setParams({ ...empty, bombers: count })
+      }
+      if (frame % 28 === 0 && scene.radar.locked) scene.missile()
+      scene.step(1 / fps)
+    }
+    assert.ok(scene.kills > start)
+  }
+  for (let i = 0; i < 9; i++) wave(10)
+  assert.equal(scene.kills, 90)
+  wave(last === 'player' ? 9 : 8)
+  assert.notEqual(scene.rewards.notice.effect.id, 'super')
+  if (last === 'ally') next = 'ally-interceptor'
+  wave(last === 'ally' ? 6 : 10)
+  for (let i = 0; i < fps * 30 && scene.kills < 100; i++) scene.step(1 / fps)
+  assert.equal(scene.score.banner.id, 'century')
+  assert.equal(scene.rewards.notice.effect.id, 'super')
+  assert.equal(scene.rewards.items.length, rewards.length)
+  assert.equal(scene.radar.allies.length, 3)
+  assert.equal(scene.rewards.extra, 4)
+  assert.equal(scene.hull, scene.hullMax)
+  assert.equal(scene.ammo.roundsMax, 0)
+  assert.equal(scene.ammo.missilesMax, 0)
+  assert.equal(rolls, last === 'player' ? 10 : 11)
+  const count = scene.kills
+  scene.setParams(empty)
+  scene.setFire(true)
+  advance(scene, 1)
+  assert.equal(scene.did.rounds, 90)
+  scene.setFire(false)
+  assert.equal(scene.render().length, 320 * 200 * 4)
+  advance(scene, 41)
+  assert.equal(scene.rewards.items.length, 3)
+  assert.equal(scene.kills, count)
+  assert.equal(scene.score.chain, 0)
+  assert.equal(scene.score.banner, null)
+  scene.setKeys(0, 1, false)
+  for (let i = 0; i < fps * 15 && !scene.did.out; i++) scene.step(1 / fps)
+  assert.ok(scene.did.out)
+  assert.equal(scene.kills, 0)
+  assert.equal(scene.score.best, 0)
+  assert.equal(scene.score.banner.total, count)
+}
+
+for (const source of ['player', 'clear', 'ally']) hundredKills(source)
+console.log('通过自动回血开关、直接击落、清屏和友机达成百架奖励、连杀超时与坠毁清零验证')

@@ -13,7 +13,7 @@ export const WAKE_N = 150 // marks of a jet's wake on the water kept at once
 export const WAKE_F = 6 // numbers kept per mark: x y, when it was made, how strong, and which way is across the wake (x y)
 const WAKE_LIFE = 2.8 // seconds a mark of it lasts
 
-const wingtips = {
+export const wingtips = {
   fighter: [JET_WINGTIP_A, JET_PIVOT_K - JET_WINGTIP_K, JET_WINGTIP_Y - JET_PIVOT_Y],
   interceptor: [20, -11, 0],
   bomber: [48, -1, 2],

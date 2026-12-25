@@ -227,7 +227,7 @@ function Controls({ settings, update }) {
 
 function App() {
   const [settings, setSettings] = useState(defaults)
-  const [show, setShow] = useState(() => window.innerWidth >= 760)
+  const [show, setShow] = useState(false)
   const [run, setRun] = useState(0)
   const restart = () => setRun((n) => n + 1)
   const reset = () => {

@@ -1,6 +1,7 @@
 import { byType } from '../lib/aircraft.js'
 import { RewardDisplay } from './reward-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
+import { COMBO_WINDOW } from '../lib/eject/score.js'
 
 export function AmmoReadout({ ammo, missile }) {
   const max = missile ? ammo.missilesMax : ammo.roundsMax
@@ -22,11 +23,11 @@ export function AmmoReadout({ ammo, missile }) {
   )
 }
 
-export function CombatDisplay({ note, step, rewards, weapons, intel, kills, hull, buttons, ammo }) {
+export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull, buttons, ammo }) {
   const model = byType[ammo.type]
   return (
     <>
-      {note && (
+      {note && !score.banner && (
         <div key={note.n} className="flight-note" data-training={!!step} aria-live="polite">
           <strong>{note.text}</strong>
           {note.sub && <p>{note.sub}</p>}
@@ -42,12 +43,17 @@ export function CombatDisplay({ note, step, rewards, weapons, intel, kills, hull
             </span>
             {hull[0]}
           </span>
-          <span className="kill-count" aria-live="polite" aria-label={'击落 ' + kills + ' 架'}>
-            <PixelIcon name="kills" />{String(kills).padStart(2, '0')}
+          <span className="kill-count" aria-live="polite" aria-label={'击落 ' + score.total + ' 架'}>
+            <PixelIcon name="kills" />{String(score.total).padStart(2, '0')}
           </span>
+          {score.chain > 1 && (
+            <span className="combo" key={score.total} style={{ '--window': COMBO_WINDOW + 's' }}>
+              {score.chain} 连杀
+            </span>
+          )}
         </div>
       )}
-      {rewards && weapons && !intel && <RewardDisplay hud={rewards} />}
+      {(rewards || score.banner) && weapons && !intel && !step && <RewardDisplay hud={rewards} score={score} />}
       {weapons && !buttons && (
         <div className="ordnance pixel-box">
           <span><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>

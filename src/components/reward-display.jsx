@@ -28,54 +28,81 @@ export function RewardCatalog() {
   )
 }
 
-export function RewardDisplay({ hud }) {
-  const { notice, items, extra } = hud
+function Wings() {
+  return (
+    <svg className="victory-wing" width="56" height="32" viewBox="0 0 28 16" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#071123" d="M0 0h14v1h5v1h5v2h4v12h-9v-1h-4v-2h-4v-2H8V9H5V7H3V5H1V3H0z" />
+      <path fill="currentColor" d="M2 1h11v1h6v1h4v2h4v3h-5V6H12V5H6V4H4V3H2zM8 7h10v1h3v2h6v2h-7v-1h-4v-1h-4V9h-2V8H8zM17 12h3v1h7v2h-7v-1h-3z" />
+      <path fill="#fffee6" d="M2 1h11v1H2zM13 2h6v1h-6zM8 7h8v1H8zM17 12h3v1h-3z"/>
+    </svg>
+  )
+}
+
+function ScoreBanner({ banner, score }) {
+  if (banner.id === 'debrief') return (
+    <div className="debrief pixel-box" role="status">
+      <div>本次出击结束</div>
+      <strong>击落 {banner.total} 架</strong><span>最高 {banner.best} 连杀</span>
+    </div>
+  )
+  return (
+    <div className="score-banner" data-tier={banner.tier} data-call={banner.id} role="status">
+      <Wings />
+      <div className="score-title">
+        <div>{banner.line}</div>
+        <strong>{banner.title}</strong>
+        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}</span>
+      </div>
+      <Wings />
+    </div>
+  )
+}
+
+function RewardChip({ item, extra }) {
+  const { effect, seconds, hp: health } = item
+  const text = effect.ally ? health + '/' + byType[effect.ally].hp : seconds ? seconds + 's' : '即时'
+  const hp = effect.id === 'shield' ? '+' + extra : ''
+  const fraction = effect.ally ? health / byType[effect.ally].hp : seconds / effect.seconds
+  return (
+    <div className="reward-chip" role="listitem" data-group={effect.group}
+      aria-label={[effect.name, text, hp].join(' ')} data-reward={effect.id}>
+      <PixelIcon name={effect.id} className="reward-icon" />
+      {hp && <b>{hp}</b>}
+      <span>{text}</span>
+      {(effect.ally || seconds > 0) && <i style={{ width: 100 * fraction + '%' }} />}
+    </div>
+  )
+}
+
+function RewardNotice({ notice }) {
+  const { effect, refreshed } = notice
+  const tag = effect.id === 'super' ? '隐藏奖励' : effect.ally && refreshed ? '满血重置' : (refreshed ? '刷新 ' : '') + duration(effect)
+  return (
+    <div className="reward-notice" data-group={effect.group} role="status" aria-live="polite">
+      <div className="reward-medal">
+        <PixelIcon name={effect.id} className="reward-icon" scale={2} />
+      </div>
+      <div>
+        <div className="reward-title"><strong>{effect.name}</strong><span>{tag}</span></div>
+        <p>{effect.detail}</p>
+      </div>
+    </div>
+  )
+}
+
+export function RewardDisplay({ hud, score }) {
+  const { notice, items, extra } = hud || {}
   return (
     <div className="reward-hud">
-      <div className="reward-rack" role="list" aria-label="击落奖励">
-        {items.map(({ effect, key, seconds, hp: health }) => {
-          const text = effect.ally ? health + '/' + byType[effect.ally].hp : seconds ? seconds + 's' : '即时'
-          const hp = effect.id === 'shield' ? '+' + extra : ''
-          return (
-            <div
-              className="reward-chip"
-              key={key}
-              role="listitem"
-              data-group={effect.group}
-              aria-label={[effect.name, text, hp].join(' ')}
-              data-reward={effect.id}
-            >
-              <PixelIcon name={effect.id} className="reward-icon" />
-              {hp && <b>{hp}</b>}
-              <span>{text}</span>
-              {seconds > 0 && <i style={{ width: (100 * seconds) / effect.seconds + '%' }} />}
-              {effect.ally && <i style={{ width: (100 * health) / byType[effect.ally].hp + '%' }} />}
-            </div>
-          )
-        })}
-      </div>
-      {notice && (
-        <div
-          key={notice.key}
-          className="reward-notice"
-          data-group={notice.effect.group}
-          role="status"
-          aria-live="polite"
-        >
-          <div className="reward-medal">
-            <PixelIcon name={notice.effect.id} className="reward-icon" scale={3} />
-          </div>
-          <div>
-            <div className="reward-title">
-              <strong>{notice.effect.name}</strong>
-              <span>
-                {notice.effect.ally && notice.refreshed ? '满血重置' : (notice.refreshed ? '刷新 ' : '') + duration(notice.effect)}
-              </span>
-            </div>
-            <p>{notice.effect.detail}</p>
-          </div>
+      {items?.length > 0 && (
+        <div className="reward-rack" role="list" aria-label="击落奖励" data-dense={items.length > 5}>
+          {items.map(item => <RewardChip key={item.key} item={item} extra={extra} />)}
         </div>
       )}
+      <div className="battle-messages">
+        {score.banner && <ScoreBanner key={score.banner.key} banner={score.banner} score={score} />}
+        {notice && <RewardNotice key={'effect-' + notice.key} notice={notice} />}
+      </div>
     </div>
   )
 }

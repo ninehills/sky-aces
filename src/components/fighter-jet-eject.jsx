@@ -54,9 +54,8 @@ export default function FighterJetEject({
   buttonsRef.current = buttons
   const [boosting, setBoosting] = useState(false)
   const [shooting, setShooting] = useState(false) // the on-screen Gun button is held
-  const [kills, setKills] = useState(0) // enemies shot down
+  const [score, setScore] = useState({ total: 0, best: 0, chain: 0, banner: null })
   const [rewards, setRewards] = useState(null)
-  const killsRef = useRef(0)
   const [hull, setHull] = useState([1, 1]) // hits the jet will still take, of how many
   const hullRef = useRef('')
   // what is left to fire: rounds and missiles (max 0: no limit), and how far through reloading each is (0: it is not)
@@ -365,6 +364,7 @@ export default function FighterJetEject({
     window.addEventListener('gamepadconnected', onPadOn)
     window.addEventListener('gamepaddisconnected', onPadOff)
     let lastRewards = null
+    let lastScore = null
     let rescuing = false
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
@@ -390,9 +390,9 @@ export default function FighterJetEject({
         lastRewards = scene.rewards
         setRewards(lastRewards)
       }
-      if (scene.kills !== killsRef.current) {
-        killsRef.current = scene.kills
-        setKills(scene.kills)
+      if (scene.score !== lastScore) {
+        lastScore = scene.score
+        setScore(lastScore)
       }
       const health = scene.hull + '/' + scene.hullMax
       if (health !== hullRef.current) {
@@ -759,7 +759,7 @@ export default function FighterJetEject({
       )}
       <CombatDisplay
         note={note} step={step} rewards={rewards} weapons={params.weapons} intel={intel}
-        kills={kills} hull={hull} buttons={buttons} ammo={ammo}
+        score={score} hull={hull} buttons={buttons} ammo={ammo}
       />
       {buttons && (
         <TouchControls

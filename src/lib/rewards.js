@@ -33,6 +33,11 @@ export const rewards = [
 
 export const randomReward = (pool) => pool[Math.floor(Math.random() * pool.length)]
 
+const superReward = {
+  id: 'super', name: '超级全特效', group: 'super', seconds: 0,
+  detail: `${rewards.length} 种效果全部触发，三架友机已出击`,
+}
+
 function available(id, state) {
   switch (id) {
     case 'repair':
@@ -84,8 +89,7 @@ export function createRewards(choose) {
         : null
   }
 
-  function award(state) {
-    const effect = choose(rewards.filter(({ id }) => available(id, state)))
+  function activate(effect) {
     const { id, seconds } = effect
     const refreshed = (seconds > 0 || !!effect.ally) && has(id)
     const key = ++serial
@@ -93,13 +97,27 @@ export function createRewards(choose) {
     items.delete(id)
     const hp = effect.ally ? byType[effect.ally].hp : undefined
     items.set(id, { effect, key, seconds, hp, left: seconds || 3 })
-    if (noticeTime >= MIN_NOTICE) {
+    return { effect, key, refreshed }
+  }
+
+  function award(state) {
+    const effect = choose(rewards.filter(({ id }) => available(id, state)))
+    if (noticeTime >= MIN_NOTICE && notices[0]?.effect !== superReward) {
       notices.shift()
       noticeTime = 0
     }
-    notices.push({ effect, key, refreshed })
+    notices.push(activate(effect))
     publish()
     return effect
+  }
+
+  function awardAll() {
+    for (const effect of rewards) activate(effect)
+    notices.length = 0
+    notices.push({ effect: superReward, key: ++serial, refreshed: false })
+    noticeTime = 0
+    publish()
+    return rewards
   }
 
   function tick(dt) {
@@ -123,7 +141,8 @@ export function createRewards(choose) {
     }
     if (notices.length) {
       noticeTime += dt
-      if (noticeTime >= (notices.length > 1 ? MIN_NOTICE : 2.5)) {
+      const displayTime = notices[0].effect === superReward ? 3.6 : notices.length > 1 ? MIN_NOTICE : 2.5
+      if (noticeTime >= displayTime) {
         notices.shift()
         noticeTime = 0
         changed = true
@@ -167,6 +186,7 @@ export function createRewards(choose) {
 
   return {
     award,
+    awardAll,
     setAllyHealth,
     resetPilot,
     tick,

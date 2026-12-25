@@ -19,6 +19,7 @@ const controls = {
 }
 
 const rewards = {
+  super: '060 0f0 198 999 d9b fff 7fe 7fe 3fc 000 3fc 3fc',
   repair: '000 0f0 0f0 0f0 7fe 7fe 7fe 7fe 0f0 0f0 0f0 000',
   supply: '000 1f8 108 7fe c03 c03 fff c63 c03 c03 7fe 000',
   clear: '040 062 463 766 3fc 1f8 fff 1f8 3fc 666 c62 040',
