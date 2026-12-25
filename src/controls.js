@@ -2,6 +2,19 @@ import { aircraft, byType, MAX_RATE } from './lib/aircraft.js'
 
 export const sections = [
   {
+    title: '玩家机型',
+    controls: [
+      {
+        prop: 'playerType',
+        control: 'segmented',
+        label: '玩家机型',
+        keywords: '主角 飞机 座机 换机 重生 机型属性 生命 备弹',
+        options: ['random', ...aircraft.map(({ type }) => type)],
+        default: 'random',
+      },
+    ],
+  },
+  {
     title: '敌机编队',
     controls: aircraft.map(({ type, prop, label, detail }) => ({
       type,
@@ -18,7 +31,6 @@ export const sections = [
       { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
       {
         prop: 'gunRate',
-        keywords: '重生机型属性 生命',
         control: 'slider',
         label: '机炮射速（发/秒）',
         min: 1,
@@ -340,6 +352,8 @@ export const sections = [
 export const defaults = Object.fromEntries(sections.flatMap((group) => group.controls.map((c) => [c.prop, c.default])))
 
 export const optionLabels = {
+  random: '随机重生',
+  ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),
   auto: '自动',
   on: '开启',
   off: '关闭',

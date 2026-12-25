@@ -111,9 +111,12 @@ function Parameter({ control, value, change }) {
   if (control.control === 'segmented')
     return (
       <div className="param segments" role="radiogroup" aria-label={label} title={label}>
-        <span>{label}</span>
+        {prop !== 'playerType' && <span>{label}</span>}
         {options.map((option) => (
           <button key={option} role="radio" aria-checked={option === value} onClick={() => change(option)}>
+            {prop === 'playerType' && (
+              option === 'random' ? <Icon name="help" scale={3} /> : <Icon name={`ally-${option}`} />
+            )}
             {optionLabels[option]}
           </button>
         ))}
@@ -192,7 +195,7 @@ function Controls({ settings, update }) {
                       ) : (
                         <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
                       )}
-                      {c.prop === 'gunRate' && <AircraftStats settings={settings} />}
+                      {c.prop === 'playerType' && <AircraftStats settings={settings} />}
                       {c.prop === 'gunSight' && settings.gunSight && (
                         <div className="sight-key">
                           <span>

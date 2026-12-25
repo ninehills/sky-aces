@@ -15,7 +15,7 @@ export const rewards = [
   { id: 'immune', name: '短暂无敌', detail: '免疫敌方火力、碰撞和坠毁', seconds: 30, group: 'support' },
   { id: 'regen', name: '持续维修', detail: `每 ${REPAIR_INTERVAL} 秒恢复 1 点生命`, seconds: 24, group: 'support' },
   { id: 'armor', name: '强化装甲', detail: '敌方机炮和导弹伤害减半', seconds: 30, group: 'support' },
-  { id: 'rapid', name: '超高射速', detail: `机炮射速提高到每秒 ${RAPID_RATE} 发`, seconds: 30, group: 'attack' },
+  { id: 'rapid', name: '超高射速', detail: `机炮每秒 ${RAPID_RATE} 发，不消耗弹药`, seconds: 30, group: 'attack' },
   { id: 'power', name: '重型炮弹', detail: '机炮伤害翻倍', seconds: 24, group: 'attack' },
   { id: 'spread', name: '三向射击', detail: '每发炮弹额外向两侧各射出一发', seconds: 20, group: 'attack' },
   { id: 'precision', name: '精准射击', detail: '消除机炮的随机散布', seconds: 30, group: 'attack' },

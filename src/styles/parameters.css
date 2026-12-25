@@ -38,6 +38,14 @@
 .segments button { padding: 0 8px; height: 26px; color: var(--muted) }
 .segments button:hover { color: white; background: var(--raised) }
 .segments button[aria-checked=true] { background: var(--cyan); color: var(--ink); box-shadow: inset 0 -2px #349c9b }
+[data-prop=playerType] .segments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0; background: none }
+[data-prop=playerType] button {
+  display: grid; justify-items: center; align-content: center; gap: 4px; height: 60px; padding: 0;
+  background: var(--tile); box-shadow: var(--bevel); white-space: nowrap;
+}
+[data-prop=playerType] button[aria-checked=true] {
+  background: #164453; color: var(--cyan); box-shadow: inset 0 0 0 2px var(--cyan);
+}
 .num { isolation: isolate; padding-right: 4px; cursor: ew-resize }
 .fill {
   position: absolute; left: 0; top: 0; bottom: 0; z-index: -1;
@@ -83,6 +91,7 @@
 .aircraft-stats tr { height: 24px; border-bottom: 2px solid var(--tile) }
 .aircraft-stats thead { background: var(--ink); color: var(--muted) }
 .aircraft-stats tbody th { color: var(--cyan) }
+.aircraft-stats tr[data-selected=true] { background: #164453; color: var(--cyan) }
 @media (max-width: 759px) {
   .workspace aside { position: absolute; max-width: calc(100% - 4px); inset: 48px 0 0 auto; z-index: 31 }
 }

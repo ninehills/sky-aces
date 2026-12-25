@@ -43,6 +43,71 @@ function deployment(types) {
   return scene
 }
 
+function checkSelection() {
+  const fixed = { ...calm, playerType: 'bomber' }
+  const scene = createScene(fixed, undefined, () => byType.interceptor)
+  scene.resize(270, 190)
+  assert.equal(scene.aircraft.type, 'bomber')
+  rescue(scene)
+  assert.equal(scene.aircraft.type, 'bomber')
+  scene.setParams(calm)
+  assert.equal(scene.aircraft.type, 'bomber')
+  advance(scene, 480)
+  rescue(scene)
+  assert.equal(scene.aircraft.type, 'interceptor')
+  advance(scene, 480)
+  scene.setFire(true)
+  scene.missile()
+  advance(scene, 60)
+  scene.setFire(false)
+  const { x, y, z } = scene.radar.me
+  scene.setParams(fixed)
+  assert.equal(scene.radar.me.turrets.length, 5)
+  assert.equal(scene.ammo.rounds, 540)
+  assert.equal(scene.ammo.hasRails, false)
+  scene.missile()
+  assert.equal(scene.did.launched, 1)
+  scene.setParams({ ...calm, playerType: 'interceptor' })
+  assert.deepEqual([scene.radar.me.x, scene.radar.me.y, scene.radar.me.z], [x, y, z])
+  assert.equal(scene.radar.me.turrets.length, 0)
+  assert.equal(scene.ammo.missiles, 7)
+  assert.equal(scene.ammo.rounds, 216)
+  scene.missile()
+  scene.setParams({ ...calm, playerType: 'fighter' })
+  assert.equal(scene.ammo.missiles, 5)
+  scene.setParams({ ...calm, playerType: 'interceptor' })
+  assert.equal(scene.ammo.missiles, 6)
+  scene.drill('calm')
+  scene.setParams(fixed)
+  assert.equal(scene.aircraft.type, 'fighter')
+  scene.drill('')
+  assert.equal(scene.aircraft.type, 'bomber')
+}
+
+function checkCollisions() {
+  const params = { ...calm, foeFire: false, crash: false, jetScale: 1.6 }
+  const group = createScene({ ...params, enemies: 10 })
+  group.resize(270, 190)
+  group.setKeys(0.1, 0, false)
+  group.setKeys(0, 0, false)
+  advance(group, 310)
+  assert.equal(group.radar.foes.filter(f => f.state === 1).length, 2)
+  assert.equal(group.kills, 0)
+  const scene = createScene({ ...params, bombers: 1, invertY: false })
+  scene.resize(270, 190)
+  for (let i = 0; i < 600 && !scene.did.out; i++) {
+    const { me, foes: [target] } = scene.radar
+    const turn = Math.atan2(target.x - me.x, me.y - target.y) - me.yaw
+    scene.setKeys(2 * Math.atan2(Math.sin(turn), Math.cos(turn)), (target.z - me.z) / 100, true)
+    scene.step(1 / 60)
+  }
+  assert.ok(scene.did.out)
+  assert.equal(scene.radar.foes[0].state, 1)
+}
+
+checkSelection()
+checkCollisions()
+
 for (const type of ['fighter', 'interceptor', 'bomber']) {
   const scene = createScene(calm, undefined, () => byType[type])
   scene.resize(270, 190)
@@ -96,6 +161,8 @@ for (const type of ['fighter', 'interceptor', 'bomber']) {
   scene.render()
   const [ally] = scene.radar.allies
   assert.equal(ally.type, type)
+  assert.equal(ally.hp, byType[type].hp)
+  assert.equal(scene.hull, scene.hullMax)
   assert.ok(Math.hypot(ally.x - start.x, ally.y - start.y) > 50)
   assert.equal(scene.rewards.items[0].hp, ally.hp)
   assert.equal(scene.rewards.notice, undefined)
@@ -149,12 +216,23 @@ assert.equal(refreshed.radar.allies[0].hp, byType.fighter.hp)
 assert.equal(refreshed.radar.allies[0].fired, 0)
 assert.equal(refreshed.rewards.notice.refreshed, true)
 const squad = deployment(['fighter', 'interceptor', 'bomber'])
-squad.setParams(calm)
-advance(squad, 60 * 60)
+squad.setParams({ ...calm, ammo: 0, missiles: 0 })
+squad.setFire(true)
+const launched = squad.did.launched
+for (let i = 0; i < 60; i++) {
+  squad.missile()
+  advance(squad, 60)
+  assert.equal(squad.radar.lock, -1)
+  assert.equal(squad.hull, squad.hullMax)
+  assert.deepEqual(squad.radar.allies.map(a => a.hp), [6, 5, 18])
+}
+squad.setFire(false)
+assert.ok(squad.did.launched > launched)
+assert.ok(squad.did.rounds > 0)
 rescue(squad)
 assert.equal(squad.radar.allies.length, 3)
 assert.equal(squad.rewards.items.length, 3)
 squad.setParams({ ...calm, killRewards: false })
 assert.equal(squad.radar.allies.length, 0)
 assert.equal(squad.rewards, null)
-console.log('通过三机型弹射重生、实测巡航速度和武器配置、手动与自动炮塔、友军作战与重置验证')
+console.log('通过机型切换与重生、巡航与武器配置、手动与自动炮塔、友军作战、误伤和碰撞验证')

@@ -65,7 +65,9 @@ for (const effect of rewards) {
   advance(scene, 1)
   scene.setFire(false)
   assert.equal(scene.did.rounds, id === 'rapid' ? 90 : 7)
-  assert.equal(scene.ammo.rounds, id === 'rounds' ? 300 : 300 - scene.did.rounds)
+  const unlimited = id === 'rapid' || id === 'rounds'
+  assert.equal(scene.ammo.roundsMax, unlimited ? 0 : 300)
+  assert.equal(scene.ammo.rounds, unlimited ? 300 : 300 - scene.did.rounds)
   if (id === 'missiles') assert.equal(scene.ammo.missiles, 5)
   advance(scene, 2)
   if (id === 'immune') assert.equal(scene.did.out, false)
@@ -77,11 +79,52 @@ for (const effect of rewards) {
   }
   assert.equal(scene.rewards, null, effect.name)
   if (id === 'rapid') {
+    assert.equal(scene.ammo.roundsMax, 300)
     scene.setFire(true)
     advance(scene, 1)
     assert.equal(scene.did.rounds, 97)
+    assert.equal(scene.ammo.rounds, 293)
   }
 }
+
+for (const spent of [3, 10]) {
+  const params = { ...formation, foeFire: false, ammo: 10, gunRate: 10, reload: 15, aimAssist: 0 }
+  const scene = createScene(params, pool => pool.find(effect => effect.id === 'rapid'))
+  scene.resize(270, 190)
+  scene.setKeys(0.1, 0, false)
+  scene.setKeys(0, 0, false)
+  scene.setFire(true)
+  advance(scene, spent / params.gunRate)
+  scene.setFire(false)
+  assert.equal(scene.did.gunDry, spent === params.ammo)
+  for (let i = 0; i < fps * 10 && !scene.rewards; i++) {
+    if (scene.radar.locked && !scene.did.launched) scene.missile()
+    scene.step(1 / fps)
+  }
+  assert.equal(scene.rewards.notice.effect.id, 'rapid')
+  assert.equal(scene.ammo.gunLoad, 0)
+  assert.equal(scene.ammo.roundsMax, 0)
+  scene.setParams({ ...params, bombers: 0 })
+  scene.setFire(true)
+  advance(scene, 29)
+  scene.setFire(false)
+  assert.equal(scene.did.rounds - spent, 29 * 90)
+  assert.equal(scene.ammo.rounds, spent === 10 ? 10 : 7)
+  assert.equal(scene.ammo.missiles, 5)
+  advance(scene, 1)
+  assert.equal(scene.ammo.roundsMax, 10)
+  assert.equal(scene.ammo.rounds, spent === 10 ? 10 : 7)
+}
+
+const damaged = sortie(formation, ['rapid'])
+const health = damaged.hull
+damaged.setParams({ ...formation, playerType: 'bomber' })
+assert.equal(damaged.hull, health * 3)
+assert.equal(damaged.kills, 1)
+assert.equal(damaged.ammo.roundsMax, 0)
+damaged.setParams({ ...formation, playerType: 'fighter' })
+assert.equal(damaged.hull, health)
+assert.equal(damaged.ammo.missiles, 5)
 
 const two = { ...formation, bombers: 10, foeFire: false }
 const refreshed = sortie(two, ['rapid', 'rapid'])

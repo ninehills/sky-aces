@@ -3,9 +3,9 @@ import { aircraft, loadout } from '../lib/aircraft.js'
 export function AircraftStats({ settings }) {
   return (
     <details className="aircraft-stats">
-      <summary>查看重生机型与属性</summary>
-      <p>开局驾驶普通战斗机。每次重生等概率抽取机型。滑块以普通战斗机为基准，表内数值随设置变化。</p>
-      <table aria-label="重生机型属性">
+      <summary>查看机型属性</summary>
+      <p>随机模式以普通战斗机开局，每次重生随机选机。指定机型后立即换机，重生时沿用。教程固定使用普通战斗机。</p>
+      <table aria-label="玩家机型属性">
         <thead>
           <tr><th>机型</th><th>巡航</th><th>发/秒</th><th>备弹</th><th>导弹</th><th>生命</th></tr>
         </thead>
@@ -13,7 +13,7 @@ export function AircraftStats({ settings }) {
           {aircraft.map(({ type }) => {
             const model = loadout(type, settings)
             return (
-              <tr key={type}>
+              <tr key={type} data-selected={settings.playerType === type}>
                 <th>{model.label}</th>
                 <td>{Math.round(model.speed)}</td>
                 <td>{model.gunRate}</td>
@@ -25,7 +25,7 @@ export function AircraftStats({ settings }) {
           })}
         </tbody>
       </table>
-      <p>轰炸机的射速和备弹量仅计机头炮塔。机尾、机腹及两翼各有一座自动炮塔。</p>
+      <p>参数以普通战斗机为基准。轰炸机的射速和备弹量仅计机头炮塔。机尾、机腹及两翼各有一座自动炮塔。</p>
     </details>
   )
 }

@@ -20,6 +20,7 @@ import { aircraftPlan } from '../airframes.js'
 import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { closestTarget, equipPilot, flyCombatJet, flyAllies, reinforce } from '../computer-pilot.js'
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
+import { createMagazine } from './magazine.js'
 import {
   CANNON_SPEED as SHOT_SPEED, ENEMY_SHOT_SPEED as FOE_SHOT, SHOT_LIFE,
   LOCK_TIME, PARRY, playerCannonSight, pointNoseGun, roundHits, stepTurrets,
@@ -120,7 +121,7 @@ export function parseColor(str, fallback) {
 
 export function createScene(initial, chooseReward = randomReward, chooseAircraft = randomAircraft) {
   let p = { ...initial }
-  let stats = loadout('fighter', p)
+  let stats = loadout(byType[p.playerType]?.type ?? 'fighter', p)
   const allies = []
   const bonuses = createRewards(chooseReward)
   const has = bonuses.has
@@ -301,12 +302,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const cases = new Float32Array(CASE_N * CASE_F).fill(-1e9)
   let caseHead = 0
   let firing = false // the trigger is held
-  // what is left to fire: rounds in the cannon, missiles on the rails. Once either has run out it
-  // is a while reloading (the seconds of that still to go; 0 while it is not)
-  let roundsLeft = 0
-  let gunLoad = 0
-  let missilesLeft = 0
-  let missileLoad = 0
+  const cannon = createMagazine(() => stats.ammo, () => has('rapid') || has('rounds'))
+  const rails = createMagazine(() => stats.missiles, () => has('missiles'))
   const ammoOut = { rounds: 0, roundsMax: 0, gunLoad: 0, missiles: 0, missilesMax: 0, missileLoad: 0 }
   let gunDue = 0 // seconds until the next round
   let gunRate = stats.gunRate
@@ -563,25 +560,35 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   resetFlight()
   syncWingmen()
 
-  const roundsMax = () => stats.ammo
-  const missilesMax = () => stats.missiles
   const reloadTime = () => clamp(p.reload, 0, 120)
   /** the cannon full and every rail loaded: a new jet, or the settings changed */
   function rearm() {
     gunDue = 0
     lastRound = -Infinity
-    roundsLeft = roundsMax()
-    missilesLeft = missilesMax()
-    gunLoad = 0
-    missileLoad = 0
+    cannon.refill()
+    rails.refill()
   }
-  rearm()
   /** the cannon's trigger is held and there is something for it to fire */
-  const shooting = () => firing && armed() && gunLoad <= 0
+  const shooting = () => firing && armed() && !cannon.load()
+  function switchAircraft(previous) {
+    hull = hull * stats.hp / previous.hp
+    if (!stats.hasRails) {
+      counterT = 0
+      volley = 0
+      lockOn = -1
+      lockT = 0
+    }
+    muzzleL = muzzleR = 0
+    jets[0].trailLen = 0
+    configurePlayer(jets[0])
+  }
   function setParams(next) {
     const prev = p
     p = { ...next }
-    stats = loadout(stats.type, p)
+    const previous = stats
+    const type = drill ? 'fighter' : byType[p.playerType]?.type ?? previous.type
+    stats = loadout(type, p)
+    if (type !== previous.type) switchAircraft(previous)
     if (!p.killRewards || !p.weapons) clearRewards()
     if ((prev.foeFire && !p.foeFire) || (prev.weapons && !p.weapons)) clearHostileFire()
     if (prev.ammo !== p.ammo || prev.missiles !== p.missiles) rearm()
@@ -832,13 +839,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (missileWait > 0) return
     missileWait = 0.38
     // (none left on the rails: nothing but a click until they are reloaded)
-    if (missileLoad > 0) { sound('empty'); return }
+    if (rails.load()) { sound('empty'); return }
     launchMissile(lockOn >= 0 && lockT >= LOCK_TIME ? lockOn : -1, -1, false)
-    if (!has('missiles') && missilesMax() > 0 && --missilesLeft <= 0) {
-      missilesLeft = 0
-      missileLoad = reloadTime()
-      if (missileLoad <= 0) missilesLeft = missilesMax()
-    }
+    rails.fire(reloadTime())
   }
   /** something goes off: a missile's warhead, or a jet that has been hit */
   function blastAt(x, y, z, size = 1, noise = 'blast') {
@@ -1162,25 +1165,19 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const { id, ally } = bonuses.award({
       hasRails: stats.hasRails,
       damaged: Math.ceil(hull) < stats.hp,
-      ammoLow: roundsLeft < roundsMax() || missilesLeft < missilesMax(),
+      ammoLow: cannon.count() < stats.ammo || rails.count() < stats.missiles,
       targets: targets.length,
       canWeaken: targets.some(i => foes[i].hp > 1),
-      limitedRounds: roundsMax() > 0,
-      limitedMissiles: missilesMax() > 0,
-      canReload: reloadTime() > 0 && (roundsMax() > 0 || missilesMax() > 0),
+      limitedRounds: stats.ammo > 0,
+      limitedMissiles: stats.missiles > 0,
+      canReload: reloadTime() > 0 && (stats.ammo > 0 || stats.missiles > 0),
       foeFire: p.foeFire,
     })
     if (ally) reinforce(allies, ally, jets[0], groundAt)
     if (id === 'repair') hull = stats.hp
     if (id === 'supply') rearm()
-    if (id === 'rounds' && gunLoad > 0) {
-      gunLoad = 0
-      roundsLeft = roundsMax()
-    }
-    if (id === 'missiles' && missileLoad > 0) {
-      missileLoad = 0
-      missilesLeft = missilesMax()
-    }
+    if (!cannon.limit() && cannon.load()) cannon.refill()
+    if (!rails.limit() && rails.load()) rails.refill()
     if (id === 'jam' || id === 'clear') clearHostileFire()
     if (id === 'clear') {
       for (const i of targets) hitFoe(i, foes[i].hp, 'bonus')
@@ -1418,14 +1415,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (muzzleL > 0) muzzleL = Math.max(0, muzzleL - dt * 14)
     if (muzzleR > 0) muzzleR = Math.max(0, muzzleR - dt * 14)
     // reloading: the seconds go by, and then it is full again
-    if (gunLoad > 0) {
-      gunLoad -= loadStep
-      if (gunLoad <= 0) { gunLoad = 0; roundsLeft = roundsMax(); sound('reload') }
-    }
-    if (missileLoad > 0) {
-      missileLoad -= loadStep
-      if (missileLoad <= 0) { missileLoad = 0; missilesLeft = missilesMax(); sound('reload') }
-    }
+    if (cannon.step(loadStep)) sound('reload')
+    if (rails.step(loadStep)) sound('reload')
     // the cannon: rounds at a steady rate for as long as the trigger is held and there are any left
     if (shooting()) {
       const j = jets[0]
@@ -1436,7 +1427,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (j.turrets.length && gunDue < dt) pointNoseGun(j.turrets[0], axes(j), solution?.aim)
       const direction = solution?.aim ?? mount
       const convergence = solution?.aim ? Math.max(60, solution.time * SHOT_SPEED) : GUN_MEET
-      while (gunDue < dt - 1e-9 && gunLoad <= 0) {
+      while (gunDue < dt - 1e-9 && !cannon.load()) {
         const offset = gunDue
         gunDue += interval
         // a gun under each wing, firing in turn
@@ -1450,12 +1441,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         lastRound = time - dt + offset
         did.rounds++
         // (the last round gone: it runs dry, and is a while reloading)
-        if (!has('rounds') && roundsMax() > 0 && --roundsLeft <= 0) {
-          roundsLeft = 0
-          gunLoad = reloadTime()
-          if (gunLoad <= 0) roundsLeft = roundsMax()
-          else sound('empty')
-        }
+        cannon.fire(reloadTime())
+        if (cannon.load()) sound('empty')
         // … and its spent case is thrown out of the gun: out to the side and down, left behind by the jet
         const c = caseHead * CASE_F
         const out = gunSide * (22 + (hash8(n * 17) / 255) * 30)
@@ -1484,7 +1471,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       shots[o] += shots[o + 3] * delta
       shots[o + 1] += shots[o + 4] * delta
       shots[o + 2] += shots[o + 5] * delta
-      if (shots[o + 7] === ENEMY) {
+      const owner = shots[o + 7]
+      if (owner === ENEMY) {
         const ally = allies.find((a) => roundHits(shots, o, a.j, a.vz, delta, sc, a.type, axes))
         if (ally) {
           hitAlly(ally)
@@ -1498,11 +1486,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
           hitPlayer()
           continue
         }
-      } else {
+      } else if (owner === PLAYER || owner === ALLY) {
         for (let n = 0; n < foes.length; n++) {
           const f = foes[n]
           if (f.state !== 0 || !roundHits(shots, o, f.j, f.vz, delta, sc, f.type, axes)) continue
-          hitFoe(n, shots[o + 8], shots[o + 7] === ALLY ? 'ally' : 'player')
+          hitFoe(n, shots[o + 8], owner === ALLY ? 'ally' : 'player')
           shots[o + 6] = -1e9
           break
         }
@@ -1667,7 +1655,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function startEject() {
     bonuses.resetPilot()
     const old = jets[0]
-    const next = drill ? byType.fighter : chooseAircraft(aircraft)
+    const next = drill ? byType.fighter : byType[p.playerType] ?? chooseAircraft(aircraft)
     stats = loadout(next.type, p)
     hull = stats.hp
     hullT = 99
@@ -2910,7 +2898,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     drawPilot()
     if (p.weapons) {
       drawSights(frame, { framed: !rolled, foes, allies, lockOn, lockT, armed: armed(), time, sc: jetSize(), outlineCol })
-      drawCannonSight(frame, { solution: currentSight(), me: jets[0], foes, gunLoad, scale: jetSize() })
+      drawCannonSight(frame, { solution: currentSight(), me: jets[0], foes, gunLoad: cannon.load(), scale: jetSize() })
     }
     if (rolled) {
       W = w0
@@ -3004,7 +2992,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get threat() { return threatT },
     /** the cannon's trigger, held or let go */
     setFire(on) {
-      if (on && !firing && gunLoad > 0 && armed()) sound('empty') // (the trigger pulled on an empty gun)
+      if (on && !firing && cannon.load() && armed()) sound('empty')
       firing = on
     },
     /**
@@ -3015,12 +3003,12 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const t = reloadTime()
       ammoOut.type = stats.type
       ammoOut.hasRails = stats.hasRails
-      ammoOut.rounds = roundsLeft
-      ammoOut.roundsMax = has('rounds') ? 0 : roundsMax()
-      ammoOut.gunLoad = gunLoad > 0 ? clamp(1 - gunLoad / Math.max(t, 1e-3), 0.001, 1) : 0
-      ammoOut.missiles = missilesLeft
-      ammoOut.missilesMax = has('missiles') ? 0 : missilesMax()
-      ammoOut.missileLoad = missileLoad > 0 ? clamp(1 - missileLoad / Math.max(t, 1e-3), 0.001, 1) : 0
+      ammoOut.rounds = cannon.count()
+      ammoOut.roundsMax = cannon.limit()
+      ammoOut.gunLoad = cannon.progress(t)
+      ammoOut.missiles = rails.count()
+      ammoOut.missilesMax = rails.limit()
+      ammoOut.missileLoad = rails.progress(t)
       return ammoOut
     },
     /** a missile */
@@ -3035,7 +3023,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (mode === drill) return
       clearRewards()
       if (!drill) combatType = stats.type
-      const type = mode ? 'fighter' : combatType
+      const type = mode ? 'fighter' : byType[p.playerType]?.type ?? combatType
       if (stats.type !== type) {
         stats = loadout(type, p)
         configurePlayer(jets[0])
@@ -3077,8 +3065,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       did.out = ej !== EJ_FLY
       did.counterOpen = counterT > 0 && armed()
       did.foe = foes.some((f) => f.state === 0)
-      did.gunDry = gunLoad > 0
-      did.missilesDry = missileLoad > 0
+      did.gunDry = !!cannon.load()
+      did.missilesDry = !!rails.load()
       return did
     },
     setKeys,

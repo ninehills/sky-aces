@@ -45,7 +45,7 @@ function lessonsFor(input, params, ammo) {
   if (ammo.roundsMax || ammo.missilesMax) {
     fight.push(['重新装填', `弹药耗尽后自动装填，耗时 ${params.reload} 秒`])
   }
-  if (params.killRewards) fight.push(['友军增援', '蓝色标记为友机，重复获得同种友机时满血重置'])
+  if (params.killRewards) fight.push(['友军增援', '蓝色标记为友机。己方机炮和导弹不会误伤友军。重复增援时同型友机满血重置'])
   sections.push(['空战', fight])
   return sections
 }
