@@ -145,7 +145,7 @@ function checkTurrets() {
 }
 
 function engage(type, fps) {
-  const scene = flight({ [type]: 1, foeFire: false, invertY: false, gunRate: 30 })
+  const scene = flight({ [type]: 1, foeFire: false, invertY: false, gunRate: 30, killRewards: false })
   let lastYaw = scene.radar.me.yaw,
     lastError,
     turnRate = 0,

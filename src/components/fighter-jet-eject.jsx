@@ -3,6 +3,7 @@ import { createScene } from '../lib/eject/scene.js'
 import { createFlameLayer } from '../lib/flame-layer.js'
 import { createSound } from '../lib/sound.js'
 import { createTutorial, lessonWords } from '../lib/eject/tutorial.js'
+import { RewardDisplay } from './reward-display.jsx'
 const padKind = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : 'pad')
 
 // Intel: what does what, for whatever is flying the jet, in three short lists.
@@ -129,6 +130,7 @@ export default function FighterJetEject({
   const [boosting, setBoosting] = useState(false)
   const [shooting, setShooting] = useState(false) // the on-screen Gun button is held
   const [kills, setKills] = useState(0) // enemies shot down
+  const [rewards, setRewards] = useState(null)
   const killsRef = useRef(0)
   const [hull, setHull] = useState([1, 1]) // hits the jet will still take, of how many
   const hullRef = useRef(-1)
@@ -434,6 +436,7 @@ export default function FighterJetEject({
     }
     window.addEventListener('gamepadconnected', onPadOn)
     window.addEventListener('gamepaddisconnected', onPadOff)
+    let lastRewards = null
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
@@ -453,6 +456,11 @@ export default function FighterJetEject({
       const audio = scene.audio
       if (intelRef.current) audio.gun = 0
       noise.update(audio)
+      if (scene.rewards !== lastRewards) {
+        if (scene.rewards?.notice && scene.rewards.notice !== lastRewards?.notice) noise.chime(2)
+        lastRewards = scene.rewards
+        setRewards(lastRewards)
+      }
       if (scene.kills !== killsRef.current) {
         killsRef.current = scene.kills
         setKills(scene.kills)
@@ -1020,6 +1028,7 @@ export default function FighterJetEject({
           </style>
         </div>
       )}
+      {rewards && params.weapons && !intel && <RewardDisplay hud={rewards} />}
       {(kills > 0 || hull[0] < hull[1]) && params.weapons && (
         <p
           className="pointer-events-none absolute flex items-center gap-2.5 rounded-[3px] bg-[#0b1a33]/55 px-2.5 py-1.5 font-mono text-[11px] uppercase leading-none tracking-[0.14em] text-white/90"

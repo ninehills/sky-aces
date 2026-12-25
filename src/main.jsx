@@ -5,6 +5,7 @@ import { defaults, sections, optionLabels } from './controls.js'
 import { aircraft, countAvailable, MAX_ENEMIES } from './lib/aircraft.js'
 import { NumberEntry } from './components/number-entry.jsx'
 import { AircraftCounter } from './components/aircraft-counter.jsx'
+import { RewardCatalog } from './components/reward-display.jsx'
 import './style.css'
 
 const paths = {
@@ -231,6 +232,7 @@ function Controls({ settings, update }) {
                           </span>
                         </div>
                       )}
+                      {c.prop === 'killRewards' && <RewardCatalog />}
                     </li>
                   ))}
                 </ul>

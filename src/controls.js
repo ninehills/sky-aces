@@ -35,6 +35,13 @@ export const sections = [
         visibleWhen: { prop: 'weapons', equals: true },
       },
       {
+        prop: 'killRewards',
+        control: 'switch',
+        label: '击落奖励',
+        default: true,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
         prop: 'ammo',
         control: 'slider',
         label: '机炮备弹量（0 为无限）',

@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { defaults } from '../src/controls.js'
+import { createScene } from '../src/lib/eject/scene.js'
+import { rewards } from '../src/lib/rewards.js'
+
+const formation = { ...defaults, enemies: 0, interceptors: 0, bombers: 3 }
+const fps = 60
+
+function sortie(settings, choices) {
+  let rolls = 0
+  const scene = createScene(settings, (pool) => {
+    const id = choices[rolls++]
+    const picked = pool.find((effect) => effect.id === id)
+    assert.ok(picked, '奖励抽取异常 ' + id)
+    return picked
+  })
+  scene.resize(270, 190)
+  scene.setKeys(0.1, 0, false)
+  scene.setKeys(0, 0, false)
+  let target = -1
+  for (let i = 0; i < fps * 10 && rolls < choices.length; i++) {
+    scene.step(1 / fps)
+    const { lock, locked } = scene.radar
+    if (locked && lock !== target) {
+      scene.missile()
+      target = lock
+    }
+  }
+  assert.equal(rolls, choices.length)
+  assert.equal(scene.rewards.notice.key, rolls)
+  return scene
+}
+
+function advance(scene, seconds) {
+  for (let i = 0; i < seconds * fps; i++) scene.step(1 / fps)
+}
+
+assert.equal(new Set(rewards.map(({ id }) => id)).size, 20)
+for (const effect of rewards) {
+  const { id, seconds } = effect
+  const scene = sortie(formation, [id])
+  assert.equal(scene.rewards.notice.effect, effect)
+  assert.equal(scene.rewards.items[0].seconds, seconds)
+  assert.equal(scene.kills, id === 'clear' ? 3 : 1)
+  assert.equal(scene.ammo.missiles, id === 'supply' ? 6 : 5)
+  assert.equal(scene.hull, id === 'repair' ? 6 : 5)
+  if (id === 'shock')
+    assert.deepEqual(
+      scene.radar.foes.filter((f) => !f.state).map((f) => f.hp),
+      [9, 9],
+    )
+  if (id === 'shield') assert.equal(scene.rewards.extra, 4)
+  if (id === 'salvo') {
+    assert.equal(scene.did.launched, 3)
+    advance(scene, 4)
+    assert.equal(scene.kills, 3)
+  }
+  scene.setParams({ ...formation, bombers: 0, gunRate: 7 })
+  if (id === 'immune') scene.setKeys(0, 1, false)
+  if (id === 'missiles') scene.missile()
+  scene.setFire(true)
+  advance(scene, 1)
+  scene.setFire(false)
+  assert.equal(scene.did.rounds, id === 'rapid' ? 90 : 7)
+  assert.equal(scene.ammo.rounds, id === 'rounds' ? 300 : 300 - scene.did.rounds)
+  if (id === 'missiles') assert.equal(scene.ammo.missiles, 5)
+  advance(scene, 2)
+  if (id === 'immune') assert.equal(scene.did.out, false)
+  if (id === 'regen') assert.equal(scene.hull, 6)
+  if (seconds) {
+    assert.equal(scene.rewards.notice, undefined)
+    assert.equal(scene.rewards.items[0].seconds, seconds - 3)
+    advance(scene, seconds - 3)
+  }
+  assert.equal(scene.rewards, null, effect.name)
+  if (id === 'rapid') {
+    scene.setFire(true)
+    advance(scene, 1)
+    assert.equal(scene.did.rounds, 97)
+  }
+}
+
+const two = { ...formation, bombers: 10, foeFire: false }
+const refreshed = sortie(two, ['rapid', 'rapid'])
+assert.equal(refreshed.rewards.items.length, 1)
+assert.equal(refreshed.rewards.items[0].seconds, 8)
+assert.ok(refreshed.rewards.notice.refreshed)
+const stacked = sortie(two, ['rapid', 'agility'])
+assert.equal(stacked.rewards.items.length, 2)
+stacked.setParams({ ...two, killRewards: false })
+assert.equal(stacked.rewards, null)
+console.log('通过 20 种击落奖励、重复刷新、叠加、到期恢复和连锁击落验证')
