@@ -13,7 +13,7 @@ export function footprint(bank, dx, dy) {
   return bank.size * bank.storm * falloff((1.18 - distance) / 0.96)
 }
 
-export function createShowers(air, banks) {
+export function createShowers(air, banks, cloudMass) {
   const wetness = new Uint8Array(GRID * GRID)
   let update = 0, revision = 0, damp = false
 
@@ -24,9 +24,10 @@ export function createShowers(air, banks) {
       if (!bank.on || bank.storm <= 0 || z >= bank.top) continue
       const dx = wrap(x - air.x - bank.cx), dy = wrap(y - air.y - bank.cy)
       if (Math.abs(dx) > bank.radius * 1.09 || Math.abs(dy) > bank.radius * 1.09) continue
-      const mass = footprint(bank, dx, dy)
-      const rain = mass * falloff((bank.top - z) / (bank.top - bank.base) * 1.4)
-      value = Math.max(value, rain)
+      const rain = footprint(bank, dx, dy) * falloff((bank.top - z) / (bank.top - bank.base) * 1.4)
+      if (rain <= value) continue
+      const edge = z <= bank.base ? 0 : falloff((z - bank.base) / 18) * (1 - cloudMass(bank, dx, dy, z))
+      value = Math.max(value, rain * (1 - edge))
     }
     return value
   }

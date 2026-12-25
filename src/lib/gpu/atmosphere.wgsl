@@ -91,7 +91,13 @@ fn sampleAir(pixel: vec2i) -> Atmosphere {
   let haze = mix(paint(273u), overcast, shade * 0.94 + 0.04) + glow * vec3f(0.21, 0.29, 0.53);
   let code = banks[rasterIndex(pixel)];
   let depth = (60000.0 - f32(code >> 16u)) * 0.125;
-  let color = paint(256u + (code & 15u));
+  let tone = code & 15u;
+  var color = paint(256u + tone);
+  if (code != 0u) {
+    let height = view.origin.z + point.y + (point.y * view.lens.y - view.lens.z) * depth;
+    let light = smoothstep(-42.0, 40.0, height - view.skyLayer.y);
+    color = mix(color, paint(266u + tone % 5u), light);
+  }
   let fog = clamp(floor((depth - 180.0) / 95.0) * 0.0625, 0.0, 0.78);
   let glowBand = f32(code & 15u) * 0.027 + 0.82;
   let cloud = mix(color, haze, fog) + glow * glowBand * vec3f(0.56, 0.62, 0.96);

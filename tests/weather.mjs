@@ -206,6 +206,22 @@ function visibility() {
   }
 }
 
+function cloudTop(hz) {
+  const scene = sortie({ altitude: 300, crash: false }, null)
+  scene.setKeys(-0.7, 0, false)
+  cruise(scene, 1.5, hz)
+  scene.setKeys(0, 0, false)
+  const air = scene.weather
+  for (const [duration, inside] of [[6, false], [0.5, true], [0.5, true], [0.5, false]]) {
+    cruise(scene, duration, hz)
+    assert.ok(scene.did.z > air.ceiling + 20)
+    assert.equal(air.whiteout === 1, inside)
+    assert.equal(air.charge > 0.06, inside)
+    assert.equal(air.rainHere > 0, inside)
+    assert.equal(scene.audio.rain, air.rainHere)
+  }
+}
+
 function lightning(hz, reward) {
   const scene = sortie({ bombers: reward ? 2 : 0, foeFire: reward === 'armor' }, reward)
   const air = scene.weather
@@ -261,7 +277,8 @@ cover()
 visibility()
 const strikes = []
 for (const hz of [30, 60, 120, 144]) {
+  cloudTop(hz)
   for (const reward of [null, 'armor', 'shield', 'immune']) strikes.push(lightning(hz, reward))
 }
 assert.ok(Math.max(...strikes) - Math.min(...strikes) <= 1 / 30 + 1e-8)
-console.log('通过七种天气连续变化、穿云与脱离、AI 搜索、雷声传播以及四种帧率的雷击和防护验证')
+console.log('通过七种天气演变、晨雾消散、云底与云顶穿越、AI 搜索、雷声传播和四种帧率的雷击防护验证')

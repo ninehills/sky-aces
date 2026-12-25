@@ -11,7 +11,7 @@ export function createCloudLayer(world, air) {
     parts: Array.from({ length: maxParts }, () => ({})),
     shaft: { x: 0, y: 0, floor: -2, r: 0, h: 0 },
   }))
-  const rain = createShowers(air, clouds)
+  const rain = createShowers(air, clouds, mass)
   const cuts = new Uint8Array(GRID * GRID)
   const touched = new Uint16Array(GRID * GRID)
   let count = 0, age = 0, revision = 0, last = -1, layout = -1
@@ -45,7 +45,8 @@ export function createCloudLayer(world, air) {
       const high = field[off + 2] > 130
       bank.base = field[off + 2] - (high ? 59 : 16) * storm
       bank.radius = r
-      sculpt(bank, i, angle, variety, h * (high ? 1 + 0.2 * storm : 1))
+      const updraft = growth * smooth((variety - 0.21) / 0.55) * smooth((storm - 0.65) / 0.35)
+      sculpt(bank, i, angle, variety, h * (high ? 1 + 0.2 * storm : 1), air.ceiling, updraft)
       bank.shaft.h = bank.base + 10
       bank.shaft.r = r * 1.09
     }

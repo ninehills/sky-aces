@@ -1,4 +1,4 @@
-import { ceilingAt, overheadLight, skylight } from './ceiling.js'
+import { ceilingAt, overDeck, overheadLight, skylight } from './ceiling.js'
 import { vaporTone } from './vapor.js'
 import { GRID } from './field.js'
 import { cloudPalette } from './palette.js'
@@ -151,7 +151,11 @@ export function createSoftwareSky() {
     if (code && ahead < depth) {
       const alpha = ((code >>> 8) & 255) * Math.min(1, (depth - ahead) * 0.032) * (1 - core)
       const row = clamp(Math.floor((ahead - 180) / 95), 0, 13)
-      const cloud = ink[row * 16 + (code & 15)]
+      const tone = code & 15
+      const up = (center - Math.floor(at / width)) / size
+      const height = camera.cam.alt + up + (up * camera.vQ - camera.vTan) * ahead
+      const lit = overDeck(atmosphere, height)
+      const cloud = blend(ink[row * 16 + tone], ink[row * 16 + 10 + tone % 5], lit * 256)
       const band = glow * (0.82 + (code & 15) * 0.027)
       color = blend(color, band ? tint(cloud, 1, 1, 1, band, 143, 158, 245) : cloud, alpha)
     }
@@ -203,7 +207,7 @@ export function createSoftwareSky() {
     haze = blend(sunlight.haze, sky, (dim * 0.94 + 0.04) * 256)
     cloudPalette(palette, sunlight, dim)
     for (let j = 0; j < 14; j++) {
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 15; i++) {
         ink[j * 16 + i] = blend(palette[256 + i], haze, j * 16)
       }
     }

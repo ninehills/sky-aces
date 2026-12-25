@@ -90,6 +90,19 @@ function compareWeather(renderer) {
       }
     }
   }
+  const high = createScene({ ...base, altitude: 300, crash: false, view: 'chase' }, undefined, undefined, map)
+  high.resize(tile.width, tile.height)
+  high.setKeys(-0.7, 0, false)
+  const samples = new Set([195, 320, 450, 480, 540])
+  for (let i = 1; i <= 540; i++) {
+    high.step(1 / 60)
+    high.takeSounds()
+    if (i === 90) high.setKeys(0, 0, false)
+    if (!samples.has(i)) continue
+    check(high.did.z > high.weather.ceiling, '航线低于层云高度')
+    check((high.weather.charge > 0.06) === (i === 480), '积雨云顶部的雷击风险范围错误')
+    results.push(compare(high, renderer))
+  }
   return results
 }
 

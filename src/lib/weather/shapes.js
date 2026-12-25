@@ -34,6 +34,9 @@ const tower = [
   [0.2, -0.1, 0.55, 0.091, 0.795, 0.9], [-0.16, 0.19, 0.46, 0.05, 0.816, 1.25],
   [0.14, -0.14, 0.43, 0.23, 0.15, -0.97], [0.26, -0.1, 0.3, 0.16, 0.082, -1.18],
   [0.29, -0.22, 0.31, 0.23, 0.28, -0.79], [0.09, 0.09, 0.34, 0.068, 0.02, -1.37],
+  [-0.53, -0.48, 0.39, 0.24, 0.26], [-0.2, -0.63, 0.33, 0.18, 0.39],
+  [0.32, -0.57, 0.31, 0.24, 0.29], [0.24, -0.5, 0.27, 0.21, 0.55],
+  [-0.28, 0.61, 0.33, 0.26, 0.36], [0.46, 0.54, 0.31, 0.21, 0.44],
 ]
 
 const stratocumulus = [
@@ -68,7 +71,7 @@ const fractus = [
 const shapes = [cumulus, stratocumulus, congestus, fractus, cumulus, stratocumulus]
 export const maxParts = Math.max(...shapes.map(s => s.length)) + tower.length
 
-export function sculpt(bank, index, angle, variety, height) {
+export function sculpt(bank, index, angle, variety, height, ceiling, updraft) {
   const c = Math.cos(angle), s = Math.sin(angle)
   const kind = (index + Math.floor(variety * 4)) % shapes.length
   const shape = shapes[kind]
@@ -80,6 +83,7 @@ export function sculpt(bank, index, angle, variety, height) {
   const spread = 0.88 + 0.59 * Math.cos(index * 31.1 + variety)
   const anvil = Math.sin(index * 87.1 + variety * 5)
   const drift = 0.67 + anvil * 0.49
+  const lift = updraft * Math.max(0, ceiling + 65 + anvil * 31 - base - deep * height * storm)
   const downwind = (0.82 + 0.28 * Math.cos(index * 8.3)) * storm
   const maturity = Math.min(1, Math.max(0, (storm - 0.53) * 2.4))
   bank.count = shape.length + (storm > 0.04 ? tower.length : 0)
@@ -96,13 +100,19 @@ export function sculpt(bank, index, angle, variety, height) {
     const stretch = high ? deep * storm : scale
     const rim = source[5] && source[4] > 0.65
     const eddy = rim ? 0.12 : 1
-    const flow = top ** 2 * drift + (source[5] || 0) * downwind * (rim ? maturity : 1)
+    const flow = top ** 2 * drift + top * updraft * 0.42 + (source[5] || 0) * downwind * (rim ? maturity : 1)
     part.x = ((u * c - v * s) * eddy + flow) * radius
     part.y = ((u * s + v * c) * eddy + flow * 0.62) * radius
     part.r = radius * source[2] * (high ? 0.56 + storm * 0.44 + top * t : 1)
     part.floor = base + source[4] * stretch * height
     part.h = Math.max(1.5, source[3] * height * stretch * (high ? 1 + top * t : 1 + t + (variety - 0.5) * u * 0.64))
     if (high && source[4] > 0.67) part.h *= 0.87 + 0.16 * anvil
+    if (high && lift > 0) {
+      const low = Math.max(0, Math.min(1, (source[4] - 0.2) / 0.6))
+      const highEdge = Math.max(0, Math.min(1, (source[4] + source[3] - 0.2) / 0.6))
+      part.floor += low * lift
+      part.h += (highEdge - low) * lift
+    }
     if (source[5]) part.r *= Math.max(0.15, rim ? maturity : storm)
     part.skirt = k === 0 ? 0 : Math.min(1, Math.max(0.02, (part.floor - base + 1 + storm * (3 + t * 15)) / part.h))
     part.invRadius2 = 1 / (part.r * part.r)

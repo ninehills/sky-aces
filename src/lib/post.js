@@ -3,6 +3,13 @@
 // It works on the picture's own pixels (one Uint32 each, 0xAABBGGRR), so the glow is in the same
 // big pixels as everything else. Every part can be turned down to nothing.
 
+export const glowSlots = 4096
+function glowIndex(table, rgb) {
+  let i = Math.imul(rgb, 0x9e3779b1) >>> 20
+  while (table[i] && (table[i] & 0xffffff) !== rgb) i = (i + 1) & (glowSlots - 1)
+  return i
+}
+
 export function createPost() {
   let W = 0
   let H = 0
@@ -11,7 +18,7 @@ export function createPost() {
   let glow = new Float32Array(0) // half-size, three numbers a cell
   let tmp = new Float32Array(0)
   let corner = new Uint8Array(0) // 0 in the middle of the frame … 255 in its corners
-  const hot = new Uint8Array(32768) // how strongly each colour shines, by its top five bits a channel
+  const hot = new Uint32Array(glowSlots)
   const curve = new Uint8Array(256) // contrast
   let curveFor = -1
   let seed = 1
@@ -71,8 +78,10 @@ export function createPost() {
     setHot(list) {
       hot.fill(0)
       for (const [c, w] of list) {
-        const key = (((c & 255) >> 3) << 10) | ((((c >> 8) & 255) >> 3) << 5) | (((c >> 16) & 255) >> 3)
-        hot[key] = Math.max(hot[key], Math.round(255 * clamp01(w)))
+        const rgb = c & 0xfefefe
+        const index = glowIndex(hot, rgb)
+        const weight = Math.max(hot[index] >>> 24, Math.round(255 * clamp01(w)))
+        hot[index] = (weight << 24) | rgb
       }
     },
     apply(fb, w, h, look) {
@@ -100,7 +109,7 @@ export function createPost() {
           let i = y * w
           for (let x = 0; x < w; x++, i++) {
             const c = fb[i]
-            const s = hot[(((c & 255) >> 3) << 10) | ((((c >> 8) & 255) >> 3) << 5) | (((c >> 16) & 255) >> 3)]
+            const s = hot[glowIndex(hot, c & 0xfefefe)] >>> 24
             if (s === 0) continue
             const o = (row + (x >> 1)) * 3
             glow[o] += (c & 255) * s

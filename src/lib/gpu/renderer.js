@@ -1,3 +1,4 @@
+import { glowSlots } from '../post.js'
 import { cloudJobs } from '../weather/projection.js'
 import { cloudPalette } from '../weather/palette.js'
 import { smokeWords } from './plumes.js'
@@ -83,7 +84,7 @@ export function createRenderer(driver, canvas) {
     }),
     depths: upload('地形采样', data.depths.byteLength),
     palette: upload('环境色板', colors.byteLength),
-    hot: upload('发光材质', 32768),
+    hot: upload('发光材质', glowSlots * 4),
   }
   let target
   let lastShade

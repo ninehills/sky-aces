@@ -9,9 +9,14 @@ fn halfSize() -> vec2u { return (vec2u(view.size.xy) + 1u) / 2u; }
 fn bright(xy: vec2u) -> vec3f {
   if (any(xy >= vec2u(view.size.xy))) { return vec3f(0); }
   let pixel = base[xy.x + xy.y * u32(view.size.x)];
-  let index = ((pixel & 248u) << 7u) | ((pixel >> 6u) & 992u) | ((pixel >> 19u) & 31u);
-  let word = weights[index >> 2u];
-  let k = (word >> ((index & 3u) * 8u)) & 255u;
+  let rgb = pixel & 0xfefefeu;
+  var index = (rgb * 0x9e3779b1u) >> 20u;
+  var word = weights[index];
+  while (word != 0u && (word & 0xffffffu) != rgb) {
+    index = (index + 1u) & 4095u;
+    word = weights[index];
+  }
+  let k = word >> 24u;
   return unpack4x8unorm(pixel).rgb * (f32(k) / 255.0);
 }
 
