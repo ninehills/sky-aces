@@ -21,6 +21,7 @@ import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { closestTarget, equipPilot, flyCombatJet, flyAllies, reinforce } from '../computer-pilot.js'
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
 import { createMagazine } from './magazine.js'
+import { drawRadar } from './radar.js'
 import { createScore } from './score.js'
 import { createDaylight } from './daylight.js'
 import { createRewardEffects, HEAVY_TRACER, RAPID_TRACER } from './reward-effects.js'
@@ -33,7 +34,7 @@ import { createWorld, generateMap, N, NM, NSHIFT, CLOUD_ALT, ZTOP } from './worl
 import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
 import { axes, makeJet, spinOf, loopOf, LOOP_T } from './kinematics.js'
-import { drawCannonSight, drawSights, drawThreat, HUD_FOE, FOE_TRACER, ALLY_TRACER } from './combat-hud.js'
+import { drawCannonSight, drawDamage, drawSights, drawThreat, HUD_FOE, FOE_TRACER, ALLY_TRACER } from './combat-hud.js'
 import { BAYER, blend } from './pixels.js'
 import { createFlightControls, FOCUS_ZOOM } from './flight-controls.js'
 import { createFlightState, flyPlayer } from './flight-model.js'
@@ -320,6 +321,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // (… atk: it is after the player; atkT: seconds until it changes its mind; burst, due, cool: its gun)
   const foes = []
   let hull = stats.hp // how many more hits the player's jet will take
+  const impact = { time: -Infinity, bearing: 0, guard: '', heavy: false }
   let hullT = 99 // seconds since it was last hit (left alone a while, it is patched up)
   let truce = 0 // seconds the enemy holds its fire: while the pilot has no jet, and a little after
   let foeGun = 0 // 0..1: how loud the enemy's guns are from here
@@ -947,6 +949,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // ── the enemy
   /** puts an enemy jet in the sky: somewhere ahead of the player to begin with, further off and anywhere round after */
   function positionFoe(f, first) {
+    f.hitAt = -Infinity
     const me = pilotAt()
     f.passing = false
     const n = f.slot * 37 + ((time * 10) | 0) * 3
@@ -1124,7 +1127,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
             did.struck++
             // (in training its warhead is a dummy: a bang and a jolt, and no more)
             if (drill) sound('hit')
-            else hitPlayer(FOE_MISSILE_HIT)
+            else hitPlayer(FOE_MISSILE_HIT, m.fx, m.fy)
             continue
           }
         }
@@ -1152,19 +1155,26 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
   }
   /** one of the enemy's rounds strikes the player's jet: enough of them and it is lost */
-  function hitPlayer(damage = 1) {
+  function hitPlayer(damage, vx, vy) {
     if (ej !== EJ_FLY || truce > 0 || (damage === 1 && hullT < 0.14)) return // (two rounds of one burst do not land at once)
     const lead = jets[0]
+    impact.time = time
+    impact.bearing = Math.atan2(-vx, vy)
+    impact.heavy = damage > 1
+    impact.guard = has('immune') ? 'immune' : has('shield') ? 'shield' : ''
     effects.hit()
     if (has('immune')) {
       sound('deflect')
       return
     }
-    hull -= bonuses.absorb(damage)
+    const loss = bonuses.absorb(damage)
+    hull -= loss
+    if (loss > 0) impact.guard = ''
     hullT = 0
     shake = Math.max(shake, 0.4)
     flash = Math.max(flash, 0.12)
-    sound('hit')
+    sound(loss ? 'hit' : 'deflect')
+    if (!loss) return
     for (let k = 0; k < 4; k++) addDebris(lead.x, lead.y, lead.z, lead.vx * 0.6 + (hash8(k * 31 + smokeHead) - 128) * 0.4, lead.vy * 0.6 + (hash8(k * 17 + 3) - 128) * 0.4, 18 + hash8(k * 7 + 1) * 0.2, 4)
     if (hull <= 0) lostJet()
   }
@@ -1248,7 +1258,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (f.state !== 0) return
     const j = f.j
     f.hp -= damage
-    if (source === 'player' && f.hp > 0 && damage) soundAt('confirm', j.x, j.y, j.z)
+    if (source === 'player' && damage) {
+      f.hitAt = time
+      if (f.hp > 0) soundAt('confirm', j.x, j.y, j.z)
+    }
     for (let k = 0; k < 3; k++) addDebris(j.x, j.y, j.z, j.vx * 0.5 + (hash8(k * 31 + i) - 128) * 0.5, j.vy * 0.5 + (hash8(k * 17 + 3) - 128) * 0.5, 20 + hash8(k * 7 + 1) * 0.2, 4)
     if (f.hp > 0) return
     // shot down: it goes off, and what is left of it falls burning out of the sky
@@ -1526,7 +1539,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         const hitbox = stats.type === 'fighter' ? 'player' : stats.type
         if (ej === EJ_FLY && !lead.away && lead.stunt < 0 && roundHits(shots, o, lead, riseNow, delta, sc, hitbox, axes)) {
           shots[o + 6] = -1e9
-          hitPlayer()
+          hitPlayer(1, shots[o + 3], shots[o + 4])
           continue
         }
       } else if (owner === PLAYER || owner === ALLY) {
@@ -2970,6 +2983,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (vK > 0.5 && ej === EJ_FLY) effects.cockpit({ W, H, fb }, time, cockpitIn())
       drawCockpitView()
     }
+    if (p.weapons && ej === EJ_FLY && time - impact.time < 0.62) drawDamage({ W, H, vYaw, vK, thread }, impact, time)
     if (threatT <= 90 && ej === EJ_FLY) drawThreat({
       W, H, vK, time, lead: jets[0], threatT, threatFrom, screenPoint, thread,
     })
@@ -2997,6 +3011,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     /** where everyone is, for a map or a test: the lead jet, each enemy (state 0 is flying), and the lock */
     get sight() { return currentSight() },
     get magnification() { return 1 + (FOCUS_ZOOM - 1) * focusAmount },
+    paintRadar(pixels) {
+      const lead = pilotAt()
+      drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, lock: lockOn, locked: lockT >= LOCK_TIME })
+      return lead.yaw
+    },
     get radar() {
       const lead = jets[0]
       return {

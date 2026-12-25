@@ -4,6 +4,7 @@ import { createFlameLayer } from '../lib/flame-layer.js'
 import { capture, Command, PauseMenu } from './menus.jsx'
 import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
+import { FlightInstruments } from './flight-instruments.jsx'
 import { CombatDisplay } from './combat-display.jsx'
 import { TouchControls } from './touch-controls.jsx'
 
@@ -103,6 +104,7 @@ export default function FighterJetEject({
   if (noFire) params.flameStyle = 'pixel'
   const signature = JSON.stringify(params)
   const wrapRef = useRef(null)
+  const instruments = useRef(null)
   const canvasRef = useRef(null)
   const fireRef = useRef(null)
   const sceneRef = useRef(null)
@@ -401,6 +403,7 @@ export default function FighterJetEject({
       if (!scene.width) return
       readPad()
       if (blockedRef.current && !needsFrame.current) return
+      const force = needsFrame.current
       needsFrame.current = false
       if (!blockedRef.current) {
         scene.step(dt)
@@ -484,6 +487,7 @@ export default function FighterJetEject({
       const bytes = scene.render()
       if (!image) image = new ImageData(bytes, scene.width, scene.height)
       ctx.putImageData(image, 0, 0)
+      instruments.current?.(scene, now, force)
       // smooth flames, if the scene asked for any this frame
       const flames = scene.flames
       if (fire && flames.count > 0 && !layer && !fireDead) {
@@ -825,6 +829,7 @@ export default function FighterJetEject({
       {step && (
         <TutorialCard step={step} flyer={padInput || (buttons ? 'touch' : 'pointer')} invertY={params.invertY} skipStep={skipStep} />
       )}
+      {params.tacticalRadar && params.view !== 'cockpit' && <FlightInstruments ref={instruments} touch={buttons} />}
       <CombatDisplay
         note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}

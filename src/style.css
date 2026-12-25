@@ -2,6 +2,7 @@
 @import './styles/flight.css';
 @import './styles/rewards.css';
 @import './styles/menus.css';
+@import './styles/radar.css';
 
 @font-face {
   font-family: 'Fusion Pixel';

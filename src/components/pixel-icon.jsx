@@ -1,4 +1,6 @@
 const controls = {
+  heading: '18 18 3c 3c 7e 66 c3 00',
+  clock: '3c 52 91 91 8d 81 42 3c',
   pause: '00 66 66 66 66 66 66 00',
   full: 'e7 e7 c3 00 00 c3 e7 e7',
   window: '00 24 e7 e7 00 e7 e7 24',

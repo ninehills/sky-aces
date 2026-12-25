@@ -31,6 +31,7 @@ function lessonsFor(input, params, ammo) {
   const fight = [
     [ammo.hasRails ? '机炮' : '机头炮塔', '按住' + first('鼠标右键或 J', '机炮', ' □', ' X')],
   ]
+  if (params.tacticalRadar) fight.push(['战术雷达', '机头朝上，红色为敌机，蓝色为友机，黄色尾迹为来袭导弹。下方显示航向和当地时间'])
   if (params.gunFocus) fight.push(['开火精瞄', '按住开火可放大视野，转向和俯仰灵敏度降至 40%'])
   if (params.gunSight) fight.push(['提前量', '将十字准星对准青色圆环，绿色表示已对准'])
   if (params.aimAssist > 0) fight.push(['辅助瞄准', `仅修正玩家手动机炮，最大偏角 ${params.aimAssist}°`])

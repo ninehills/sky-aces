@@ -7,6 +7,68 @@ export const HUD_FOE = pack(255, 96, 84)
 const HUD_SEEK = pack(255, 236, 110)
 const HUD_LOCK = pack(255, 40, 48)
 const HUD_ALLY = pack(99, 203, 255)
+const HUD_INK = pack(6, 22, 38)
+const HUD_WHITE = pack(255, 255, 233)
+const HUD_NEAR = -1e9
+
+function edgeMarker(frame, x, y, bearing, color, strength) {
+  const dx = Math.cos(bearing)
+  const dy = Math.sin(bearing)
+  for (let t = 0; t <= 5; t++) {
+    const s = 2 - t
+    const w = Math.round(t * 0.7)
+    const ax = x + dx * s
+    const ay = y + dy * s
+    frame.thread(ax - dy * (w + 1), ay + dx * (w + 1), ax + dy * (w + 1), ay - dx * (w + 1), HUD_INK, HUD_NEAR, strength)
+  }
+  for (let t = 0; t < 4; t++) {
+    const ax = x + dx * (1 - t)
+    const ay = y + dy * (1 - t)
+    const w = Math.round(t * 0.68)
+    frame.thread(ax - dy * w, ay + dx * w, ax + dy * w, ay - dx * w, color, HUD_NEAR, strength)
+  }
+}
+
+function burst(frame, x, y, size, age, destroyed) {
+  const length = destroyed ? 5 : 3
+  const gap = Math.max(3, Math.min(12, size * 0.62)) + age * 23
+  const color = destroyed ? HUD_SEEK : HUD_WHITE
+  const strength = Math.round(clamp((0.21 - age) * 8, 0, 1) * 256)
+  for (const a of [-1, 1]) {
+    for (const b of [-1, 1]) {
+      const px = x + a * gap, py = y + b * gap
+      frame.thread(px, py + 1, px + length * a, py + length * b + 1, HUD_INK, HUD_NEAR, strength)
+      frame.thread(px, py, px + length * a, py + length * b, color, HUD_NEAR, strength)
+    }
+  }
+}
+
+export function drawDamage({ W, H, thread, vYaw, vK }, impact, time) {
+  const age = time - impact.time
+  if (age > 0.62) return
+  const theta = impact.bearing + vYaw - Math.PI / 2
+  const radius = Math.min(W * 0.36, H * 0.32) * (0.86 + Math.min(1, age * 7) * 0.14)
+  const cx = W >> 1
+  const cy = H * (0.5 - vK * 0.14)
+  const alpha = Math.round(256 * clamp(1 - age / 0.62, 0, 1))
+  const color = impact.guard === 'immune' ? HUD_SEEK : impact.guard === 'shield' ? HUD_ALLY : HUD_FOE
+  const width = impact.heavy ? 0.59 : 0.41
+  const count = Math.ceil(width * radius * 1.35)
+  for (let outline = 1; outline >= 0; outline--) {
+    for (let k = -count; k <= count; k++) {
+      const t = k / count
+      if (Math.abs(Math.abs(t) - 0.65) < 0.06) continue
+      const a = theta + width * t
+      const len = 0.5 + (1 - Math.abs(t)) * (impact.heavy ? 3.5 : 2)
+      const dx = Math.cos(a), dy = Math.sin(a)
+      const x = cx + radius * dx, y = cy + radius * dy
+      thread(x - dx * outline, y - dy * outline, x + dx * (len + outline), y + dy * (len + outline),
+        outline ? HUD_INK : color, HUD_NEAR, alpha)
+    }
+  }
+  const marker = radius + (impact.heavy ? 9 : 8)
+  edgeMarker({ thread }, Math.round(cx + marker * Math.cos(theta)), Math.round(cy + marker * Math.sin(theta)), theta, color, alpha)
+}
 export const FOE_TRACER = [pack(255, 226, 214), pack(255, 104, 84)]
 export const ALLY_TRACER = [pack(213, 251, 255), HUD_ALLY]
 
@@ -79,24 +141,25 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
   const far = -1e9 // (the marks are on the glass, not in the world: nothing hides them)
   for (let i = 0; i < foes.length + allies.length; i++) {
     const f = i < foes.length ? foes[i] : allies[i - foes.length]
-    if (f.state !== 0) continue
+    const age = time - f.hitAt
+    if (f.state !== 0 && !(age < 0.21)) continue
     const seen = screenPoint(f.j)
     const x = seen && Math.round(seen.x)
     const y = seen && Math.round(seen.y)
     const on = seen && x > 6 && y > 6 && x < W - 6 && y < H - 6
     if (!on) {
       // out of the frame: a mark at its edge, the way to turn to find it
-      if (!framed) continue
+      if (!framed || f.state !== 0) continue
       const dx = f.j.x - cam.x
       const dy = f.j.y - cam.y
       let vx = seen ? seen.x - (W >> 1) : dx * vCos - dy * vSin
       let vy = seen ? seen.y - (H >> 1) : dx * vSin + dy * vCos
+      const bearing = Math.atan2(vy, vx)
       const k = Math.min((W / 2 - 7) / Math.max(1, Math.abs(vx)), (H / 2 - 7) / Math.max(1, Math.abs(vy)))
       vx = Math.round((W >> 1) + vx * k)
       vy = Math.round((H >> 1) + vy * k)
-      box(vx - 3, vy - 3, vx + 4, vy + 4, outlineCol, far)
       const hostile = i === lockOn ? HUD_SEEK : f.atk && ((time * 6) | 0) % 2 === 0 ? HUD_LOCK : HUD_FOE
-      box(vx - 2, vy - 2, vx + 3, vy + 3, f.friendly ? HUD_ALLY : hostile, far)
+      edgeMarker(frame, vx, vy, bearing, f.friendly ? HUD_ALLY : hostile, 256)
       continue
     }
     const size = Math.max(7, Math.round(byType[f.type].reach * sc * seen.scale))
@@ -108,6 +171,15 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
       thread(x + 3, top - 3, x, top - 6, HUD_ALLY, far, 256)
       continue
     }
+    if (age < 0.21) burst(frame, x, y, size, age, f.state !== 0)
+    if (f.state !== 0) continue
+    if (age < 1.15 && f.hp < byType[f.type].hp) {
+      const bottom = y + size + 4
+      const w = f.type === 'bomber' ? 23 : 13
+      const left = x - (w >> 1)
+      box(left - 1, bottom - 1, left + w + 1, bottom + 2, HUD_INK, far)
+      box(left, bottom, left + Math.ceil(w * f.hp / byType[f.type].hp), bottom + 1, age < 0.1 ? HUD_WHITE : HUD_FOE, far)
+    }
     if (i === lockOn && armed) {
       const locked = lockT >= LOCK_TIME
       const u = clamp(lockT / LOCK_TIME, 0, 1)
@@ -118,6 +190,8 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
       if (locked || ((time * 14) | 0) % 2 === 0) {
         for (let sx = -1; sx <= 1; sx += 2) {
           for (let sy = -1; sy <= 1; sy += 2) {
+            thread(x + sx * h + 1, y + sy * h + 1, x + sx * (h - c) + 1, y + sy * h + 1, HUD_INK, far, 204)
+            thread(x + sx * h + 1, y + sy * h + 1, x + sx * h + 1, y + sy * (h - c) + 1, HUD_INK, far, 204)
             thread(x + sx * h, y + sy * h, x + sx * (h - c), y + sy * h, col, far, 256)
             thread(x + sx * h, y + sy * h, x + sx * h, y + sy * (h - c), col, far, 256)
           }
@@ -134,6 +208,8 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
     } else {
       // any other: a small mark over it
       const top = y - size - 2
+      thread(x - 3, top - 2, x, top + 1, HUD_INK, far, 240)
+      thread(x + 3, top - 2, x, top + 1, HUD_INK, far, 240)
       thread(x - 3, top - 3, x, top, HUD_FOE, far, 256)
       thread(x + 3, top - 3, x, top, HUD_FOE, far, 256)
       if (f.atk && ((time * 6) | 0) % 2 === 0) {

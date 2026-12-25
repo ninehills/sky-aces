@@ -130,6 +130,7 @@ export const sections = [
   {
     title: '操作辅助',
     controls: [
+      { prop: 'tacticalRadar', control: 'switch', label: '战术雷达（追尾和俯视）', keywords: '小地图 敌机 方位 航向 时间', default: true },
       { prop: 'showHint', control: 'switch', label: '显示操作说明和教程按钮', default: true },
       {
         prop: 'touchControls',
