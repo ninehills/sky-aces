@@ -14,6 +14,32 @@ const FLAME_MAX = 6 // smooth flames: two a jet
 export const FLAME_F = 16 // numbers kept per smooth flame
 const FLAME_GROW = 1.3 // a smooth flame fades out along its length, so it is drawn this much longer
 
+// 四个象限在半像素内都有相邻采样点时，中心样本无论如何取整都会与其中一点重合。
+function compactSamples(xs, ys, count, limit) {
+  let out = 0
+  for (let i = 0; i < count; i++) {
+    let mask = 0
+    const x = xs[i], y = ys[i]
+    if (i < count - 1) {
+      const skipped = i + 1 - out
+      for (let n = 0; n < count - skipped; n++) {
+        const j = n < out ? n : n + skipped
+        const dx = xs[j] - x
+        if (Math.abs(dx) > limit) continue
+        const dy = ys[j] - y
+        if (Math.abs(dy) > limit) continue
+        mask |= (dx < 0 ? 5 : dx > 0 ? 10 : 15) & (dy < 0 ? 3 : dy > 0 ? 12 : 15)
+        if (mask === 15) break
+      }
+    }
+    if (mask === 15) continue
+    xs[out] = x
+    ys[out] = y
+    out++
+  }
+  return out
+}
+
 export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard }) {
   // ── the jet's slices as lists of voxels
   const slices = decodeJet()
@@ -206,6 +232,14 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
         }
       }
     }
+    if (nOff > 16 && !lidUp) {
+      const right = (JET_W - 1) / 2
+      const forward = Math.max(PIV_K, JET_L - 1 - PIV_K)
+      const up = Math.max(PIV_Y, JET_H - 1 - PIV_Y) * spreadNow
+      const nearest = den0 - q * (Math.abs(rV) * right + Math.abs(fV) * forward + Math.abs(uV) * up)
+      const limit = 0.49999 * Math.max(0.2, nearest) / den0
+      nOff = compactSamples(offX, offY, nOff, limit)
+    }
     // slices are drawn from the one farthest from eye level to the nearest, so nearer ones cover
     let eye
     if (q < 1e-6) eye = tn * uW - uV >= 0 ? 1e9 : -1e9
@@ -372,9 +406,9 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
         let x = 0
         let yy = 0
         for (let o = 0; o < nOff; o++) {
-          x = Math.round(px + offX[o] * k)
-          yy = Math.round(py + offY[o] * k)
-          if (x < 0 || yy < 0 || x >= W || yy >= H) continue
+          x = Math.floor(px + 0.5 + offX[o] * k)
+          yy = Math.floor(py + 0.5 + offY[o] * k)
+          if ((x >>> 0) >= W || (yy >>> 0) >= H) continue
           const at = yy * W + x
           if (_zb[at] < V - 1) continue // a hill or a cloud is in front
           if (fading && _mk[at] === 0) _bg[at] = _fb[at]

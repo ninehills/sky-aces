@@ -34,21 +34,33 @@ export function createPost() {
     }
   }
 
-  /** one pass of a blur along the rows (or down the columns) of the half-size picture */
-  function blur(from, to, r, down) {
-    const n = down ? hh : hw
-    const lines = down ? hw : hh
-    const step = (down ? hw : 1) * 3
+  function blur(from, to, r, down, x0, x1, y0, y1) {
+    const last = (down ? hh : hw) - 1
+    const stride = (down ? hw : 1) * 3
+    const line = (down ? 1 : hw) * 3
     const k = 1 / (r * 2 + 1)
-    for (let l = 0; l < lines; l++) {
-      const base = (down ? l : l * hw) * 3
-      for (let ch = 0; ch < 3; ch++) {
-        let sum = 0
-        for (let i = -r; i <= r; i++) sum += from[base + Math.min(n - 1, Math.max(0, i)) * step + ch]
-        for (let i = 0; i < n; i++) {
-          to[base + i * step + ch] = sum * k
-          sum += from[base + Math.min(n - 1, i + r + 1) * step + ch] - from[base + Math.max(0, i - r) * step + ch]
-        }
+    const start = down ? x0 : y0
+    const stop = down ? x1 : y1
+    const lo = down ? y0 : x0
+    const hi = down ? y1 : x1
+    for (let l = start; l <= stop; l++) {
+      const base = l * line
+      let red = 0, green = 0, blue = 0
+      for (let t = lo - r; t <= lo + r; t++) {
+        const i = base + Math.min(last, Math.max(0, t)) * stride
+        red += from[i]
+        green += from[i + 1]
+        blue += from[i + 2]
+      }
+      for (let t = lo, i = base + lo * stride; t <= hi; t++, i += stride) {
+        to[i] = red * k
+        to[i + 1] = green * k
+        to[i + 2] = blue * k
+        const plus = base + Math.min(last, t + r + 1) * stride
+        const minus = base + Math.max(0, t - r) * stride
+        red += from[plus] - from[minus]
+        green += from[plus + 1] - from[minus + 1]
+        blue += from[plus + 2] - from[minus + 2]
       }
     }
   }
@@ -81,7 +93,7 @@ export function createPost() {
       const bloom = clamp01(look.bloom)
       if (bloom > 0.01) {
         glow.fill(0)
-        let any = false
+        let minX = w, minY = h, maxX = -1, maxY = -1
         for (let y = 0; y < h; y++) {
           const row = (y >> 1) * hw
           let i = y * w
@@ -93,21 +105,30 @@ export function createPost() {
             glow[o] += (c & 255) * s
             glow[o + 1] += ((c >> 8) & 255) * s
             glow[o + 2] += ((c >> 16) & 255) * s
-            any = true
+            if (x < minX) minX = x
+            if (x > maxX) maxX = x
+            if (y < minY) minY = y
+            maxY = y
           }
         }
-        if (any) {
+        if (maxX >= 0) {
           const r = Math.max(2, Math.round(hw / 70))
-          blur(glow, tmp, r, false)
-          blur(tmp, glow, r, true)
-          blur(glow, tmp, r, false)
-          blur(tmp, glow, r, true)
+          const x0 = Math.max(0, (minX >> 1) - 2 * r)
+          const y0 = Math.max(0, (minY >> 1) - 2 * r)
+          const x1 = Math.min(hw - 1, (maxX >> 1) + 2 * r)
+          const y1 = Math.min(hh - 1, (maxY >> 1) + 2 * r)
+          tmp.fill(0)
+          for (let pass = 0; pass < 2; pass++) {
+            blur(glow, tmp, r, false, x0, x1, y0, y1)
+            blur(tmp, glow, r, true, x0, x1, y0, y1)
+          }
           // (a cell holds up to four pixels at full strength: 4 × 255 × 255)
           const gain = (bloom * 3.4) / (4 * 255)
-          for (let y = 0; y < h; y++) {
+          const limitX = Math.min(w, x1 * 2 + 2), limitY = Math.min(h, y1 * 2 + 2)
+          for (let y = y0 * 2; y < limitY; y++) {
             const row = (y >> 1) * hw
-            let i = y * w
-            for (let x = 0; x < w; x++, i++) {
+            let i = y * w + x0 * 2
+            for (let x = x0 * 2; x < limitX; x++, i++) {
               const o = (row + (x >> 1)) * 3
               const gr = glow[o] * gain
               const gg = glow[o + 1] * gain
