@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import FighterJetEject from './components/fighter-jet-eject.jsx'
-import { defaults, sections } from './controls.js'
+import { defaults, sections, optionLabels } from './controls.js'
 import './style.css'
 
 const paths = {
@@ -49,12 +49,12 @@ function VariantMenu({ restart, reset }) {
   }, [open])
   return (
     <div className="variant" ref={menu}>
-      <button className="icon-btn" aria-label="Reload preview" title="Reload preview" onClick={restart}>
+      <button className="icon-btn" aria-label="重新开始" title="重新开始" onClick={restart}>
         <Icon name="restart" />
       </button>
       <button
         className="choose"
-        aria-label="Component"
+        aria-label="选择版本"
         aria-expanded={open}
         onClick={() => {
           setOpen(!open)
@@ -65,11 +65,11 @@ function VariantMenu({ restart, reset }) {
         <Icon name="down" size={12} />
       </button>
       {open && (
-        <div className="variants" role="dialog" aria-label="Components">
+        <div className="variants" role="dialog" aria-label="游戏版本">
           <input
             autoFocus
             type="search"
-            placeholder="Filter components..."
+            placeholder="搜索版本"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -85,7 +85,7 @@ function VariantMenu({ restart, reset }) {
               setOpen(false)
             }}
           >
-            Reset parameters
+            恢复默认设置
           </button>
         </div>
       )}
@@ -162,7 +162,7 @@ function Parameter({ control, value, change }) {
         <span>{label}</span>
         {options.map((option) => (
           <button key={option} role="radio" aria-checked={option === value} onClick={() => change(option)}>
-            {option}
+            {optionLabels[option]}
           </button>
         ))}
       </div>
@@ -191,13 +191,13 @@ function Controls({ settings, update }) {
   const [collapsed, setCollapsed] = useState({})
   const filter = query.trim().toLowerCase()
   return (
-    <aside aria-label="Project controls">
+    <aside aria-label="游戏参数">
       <div className="panel-title">
-        Controls <span>fighterv2</span>
+        参数设置 <span>fighterv2</span>
       </div>
       <div className="filter">
         <Icon name="search" size={13} />
-        <input type="search" placeholder="Filter parameters" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input type="search" placeholder="搜索参数" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="groups" key={filter}>
         {sections.map(({ title, controls }) => {
@@ -230,7 +230,7 @@ function Controls({ settings, update }) {
             </section>
           )
         })}
-        <p className="empty">No matching parameters</p>
+        <p className="empty">未找到匹配的参数</p>
       </div>
     </aside>
   )
@@ -254,7 +254,7 @@ function App() {
             <a href="https://ui8.ai/forge" target="_blank" rel="noreferrer">
               Forge
             </a>
-            <span>fighter</span>
+            <span>战斗机</span>
           </div>
           <VariantMenu restart={restart} reset={reset} />
           <div className="actions">
@@ -265,12 +265,12 @@ function App() {
               rel="noreferrer"
             >
               <Icon name="remix" size={13} />
-              Remix
+              在线原版
             </a>
             <button
               className="icon-btn"
-              aria-label="Controls"
-              title="Controls"
+              aria-label="参数设置"
+              title="参数设置"
               aria-pressed={show}
               onClick={() => setShow(!show)}
             >
@@ -278,13 +278,13 @@ function App() {
             </button>
           </div>
         </header>
-        <div className="game" aria-label="Project preview">
+        <div className="game" aria-label="游戏画面">
           <FighterJetEject key={run} {...settings} />
         </div>
       </main>
       {show && (
         <>
-          <button className="scrim" aria-label="Close controls" onClick={() => setShow(false)} />
+          <button className="scrim" aria-label="收起参数设置" onClick={() => setShow(false)} />
           <Controls settings={settings} update={update} />
         </>
       )}
