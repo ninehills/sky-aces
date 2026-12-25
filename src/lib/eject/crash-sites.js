@@ -70,7 +70,7 @@ function debris(frame, site, age, world, wet) {
   }
 }
 
-export function createCrashSites(world, addSmoke, addDebris, blastAt) {
+export function createCrashSites(world, addSmoke, addDebris, blastAt, rainAt) {
   const sites = []
   const falling = []
 
@@ -120,7 +120,8 @@ export function createCrashSites(world, addSmoke, addDebris, blastAt) {
     for (let i = sites.length - 1; i >= 0; i--) {
       const s = sites[i]
       const age = time - s.time
-      if (!s.wet) s.life -= air.rain * dt * 0.47
+      const rain = s.wet ? 0 : rainAt(s.x, s.y, s.z)
+      s.life -= rain * dt * 0.47
       if (age >= s.life) {
         sites.splice(i, 1)
         continue
@@ -131,7 +132,7 @@ export function createCrashSites(world, addSmoke, addDebris, blastAt) {
       if (!heat) continue
       const k = (hash8(s.seed + Math.floor(age * 17)) - 128) / 128
       const radius = (4.4 + 2.8 * heat + 1.4 * k) * s.scale
-      const opacity = Math.sqrt(heat) * (0.96 - air.rain * 0.43)
+      const opacity = Math.sqrt(heat) * (0.96 - rain * 0.43)
       addSmoke(s.x + k * 4, s.y - k * 2, s.z + 6, radius,
         air.vx * 0.58 + k, air.vy * 0.58 - k, opacity, 2.4 + heat * 2, 3)
     }
@@ -148,7 +149,7 @@ export function createCrashSites(world, addSmoke, addDebris, blastAt) {
       if (s.wet) {
         ripple(frame, s, age / s.life, 50, world, sunlight.foamCol)
         if (age > 0.6 && age < 7) ripple(frame, s, (age - 0.6) / 6.4, 31, world, sunlight.foamCol)
-      } else debris(frame, s, age, world, air.rain)
+      } else debris(frame, s, age, world, rainAt(s.x, s.y, s.z))
     }
   }
 

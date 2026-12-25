@@ -4,7 +4,7 @@ struct Billow {
   height: f32,
   density: f32,
   storm: f32,
-  id: f32,
+  skirt: f32,
 }
 
 @group(0) @binding(1) var<storage, read> billows: array<Billow>;
@@ -29,6 +29,38 @@ fn wakeCut(uv: vec2f) -> f32 {
     mix(gap(i + vec2i(0, 1)), gap(i + vec2i(1, 1)), k.x), k.y);
 }
 
+fn rainShaft(pixel: vec2i, bank: Billow, side: f32, up: f32, q: f32) {
+  let ray = vec2f(side * q, 1.0);
+  let origin = vec2f(side - bank.center.x, -bank.center.y);
+  let a = dot(ray, ray);
+  let middle = -dot(origin, ray) / a;
+  let nearest = origin + ray * middle;
+  let edge = 1.0 - dot(nearest, nearest) / (bank.radius * bank.radius);
+  if (edge <= 0.0) { return; }
+  let reach = bank.radius * sqrt(edge / a);
+  let slope = up * q - view.lens.z;
+  let bottom = bank.center.z - up;
+  let rise = select(slope, 0.00001, abs(slope) < 0.00001);
+  let lo = bottom / rise;
+  let hi = (bottom + bank.height) / rise;
+  let clip = select(-18.0 - 46.0 * view.flight.y, up - 21.0, q < 0.00001);
+  let first = max(max(clip, middle - reach), min(lo, hi));
+  let last = min(middle + reach, max(lo, hi));
+  if (last <= first) { return; }
+  let across = side * (1.0 + q * bank.center.y) - bank.center.x;
+  let height = up + slope * bank.center.y - bank.center.z;
+  let wind = dot(view.wind.xy, vec2f(view.rotation.x, -view.rotation.y));
+  let offset = across + height * wind * 0.003;
+  let streak = fleck(vec2i(i32(floor(offset / 3.5)), 2)) + fleck(vec2i(floor(vec2f(offset / 1.7, (height + view.origin.w * 54.0) / 31.0)))) * 0.5;
+  let shade = 0.86 + 0.22 * streak;
+  let alpha = bank.density * bank.storm * view.skyLayer.z * edge * shade;
+  let depth = u32(clamp(60000.0 - first * 8.0, 1.0, 65535.0)) << 16u;
+  let span = u32(clamp(round(last - first), 1.0, 255.0)) << 8u;
+  let strength = u32(round(255.0 * saturate(alpha)));
+  if (strength == 0u) { return; }
+  atomicMax(&front[u32(view.size.z * view.size.w) + rasterIndex(pixel)], depth | span | strength);
+}
+
 @compute @workgroup_size(16, 16)
 fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) thread: vec3u) {
   let tile = job.x + job.y * 65535u;
@@ -41,6 +73,7 @@ fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) 
   let r = bank.radius;
   let side = (f32(pixel.x) - view.bounds.z) / view.lens.x;
   let up = (view.bounds.w - f32(pixel.y)) / view.lens.x;
+  if (bank.skirt < 0.0) { rainShaft(pixel, bank, side, up, q); return; }
   let factor = r / bank.height;
   let origin = vec3f(side - bank.center.x, -bank.center.y, (up - bank.center.z) * factor);
   let delta = vec3f(side * q, 1.0, (up * q - view.lens.z) * factor);
@@ -57,7 +90,7 @@ fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) 
   let clip = select(-18.0 - 46.0 * view.flight.y, up - 21.0, q < 0.00001);
   var first = max(clip, (-b - root) / a);
   var last = (-b + root) / a;
-  let floor = -origin.z / select(delta.z, 0.00001, abs(delta.z) < 0.00001);
+  let floor = (-r * bank.skirt - origin.z) / select(delta.z, 0.00001, abs(delta.z) < 0.00001);
   if (delta.z > 0.0) { first = max(first, floor); }
   else { last = min(last, floor); }
   if (last <= first) { return; }
@@ -74,7 +107,7 @@ fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) 
   if (rim || (h > 0.22 && root < 0.29 * r && big > -0.1)) { tone = 4u; }
   if (h < 0.18 && small > 0.2 && big < -0.05) { tone = 2u; }
   if (h > 0.25 && small > 0.31 && big > 0.08) { tone = min(4u, tone + 1u); }
-  if (bank.id == 0.0 && h < 0.36) { tone = min(tone, 1u); }
+  if (bank.skirt == 0.0 && h < 0.36) { tone = min(tone, 1u); }
   var opacity = bank.density * (1.0 - 0.3 * view.layer.x);
   if (view.wind.z > 0.0 && first < 360.0) {
     let xy = view.origin.xy + vec2f(n.x, -n.y) * side * (1.0 + first * q) - n.yx * first;

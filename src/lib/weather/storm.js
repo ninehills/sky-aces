@@ -123,10 +123,15 @@ export function createStorm(air, clouds, groundAt, sound, hit) {
   return { step, reset }
 }
 
-export function crosswind(air, j, dt) {
+const stormDepth = (air, z) => clamp((air.ceiling + 190 * air.convection - z) / 115, 0, 1)
+export function gustAt(air, z, local) {
+  return air.gust * (1 - air.showers * (1 - local) * 0.5) * stormDepth(air, z)
+}
+
+export function crosswind(air, clouds, j, dt) {
   if (air.convection < 0.14) return
-  const height = clamp((air.base + air.height - j.z) / 90, 0, 1)
-  const strength = dt * height * (0.09 * air.convection + 0.14 * air.gust)
+  const gust = gustAt(air, j.z, clouds.shower(j.x, j.y, j.z))
+  const strength = dt * (stormDepth(air, j.z) * 0.09 * air.convection + 0.14 * gust)
   j.x += air.vx * strength
   j.y += air.vy * strength
 }

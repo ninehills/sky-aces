@@ -43,7 +43,7 @@ function targets(driver, size, fixed) {
   resources.push(panel.texture)
   const overlay = surface('前景', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
   const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
-  const bank = memory('云层遮挡', capacity * 4)
+  const bank = memory('云层遮挡与雨幕', capacity * 8)
   const clouds = cloudJobs(device, memory, capacity)
   const raw = [fixed.view, fixed.depths, ...fixed.maps.views.slice(0, 3), hits]
   const passes = []
@@ -95,7 +95,7 @@ export function createRenderer(driver, canvas) {
     const { frameW: w, frameH: h, colLo, colHi, rowLo, rowHi } = frame
     const area = (colHi - colLo) * (rowHi - rowLo)
     if (!target || target.w !== w || target.h !== h || target.capacity < area) {
-      const max = Math.floor(device.limits.maxStorageBufferBindingSize / 4)
+      const max = Math.floor(device.limits.maxStorageBufferBindingSize / 8)
       const capacity = Math.min(max, Math.ceil(Math.hypot(w, 2 * h) + 8) ** 2)
       if (area > capacity) throw new RangeError('画面超出设备缓冲区容量')
       target?.dispose()
@@ -146,7 +146,7 @@ export function createRenderer(driver, canvas) {
     queue.writeTexture({ texture: overlay }, bytes, { bytesPerRow: w * 4 }, [w, h])
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
-    encoder.clearBuffer(target.bank, 0, view[2] * view[3] * 4)
+    encoder.clearBuffer(target.bank, 0, view[2] * view[3] * (view[154] > 0 ? 8 : 4))
     encoder.clearBuffer(ink, 0, view[2] * view[3] * 4)
     const pass = encoder.beginComputePass()
     for (let i = 0; i < passes.length; i++) {

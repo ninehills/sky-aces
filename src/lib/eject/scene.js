@@ -28,7 +28,8 @@ import { visibility, vaporMotion } from '../weather/vapor.js'
 import { createScore } from './score.js'
 import { drawBolt, projectFlash } from '../weather/lightning.js'
 import { drawRain } from '../weather/precipitation.js'
-import { createStorm, crosswind, LIGHTNING_DAMAGE } from '../weather/storm.js'
+import { createStorm, crosswind, gustAt, LIGHTNING_DAMAGE } from '../weather/storm.js'
+import { sunlightAt } from '../weather/ceiling.js'
 import { createClimate } from '../weather/climate.js'
 import { createSoftwareSky } from '../weather/software.js'
 import { createCloudLayer } from '../weather/cloud-layer.js'
@@ -167,7 +168,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const world = createWorld()
   world.install(initialMap ?? generateMap(p), null)
   const trainingSky = { weather: 'clear', seed: p.seed, clouds: 0 }
-  const climate = createClimate(p)
+  const climate = createClimate(p, daylight.current(p), world.region(world.spawn.x, world.spawn.y))
   const { air } = climate
   const clouds = createCloudLayer(world, air)
   const software = createSoftwareSky()
@@ -338,7 +339,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const blasts = Array.from({ length: BLAST_N }, () => ({ on: false, t: 0, x: 0, y: 0, z: 0, wet: false, size: 1 }))
   // the enemy: jets that wander the sky near the player (0 flying, 1 shot down and falling, 2 gone: another is on its way)
   // (… atk: it is after the player; atkT: seconds until it changes its mind; burst, due, cool: its gun)
-  const sites = createCrashSites(world, addSmoke, addDebris, blastAt)
+  const sites = createCrashSites(world, addSmoke, addDebris, blastAt, clouds.rainAt)
   const foes = []
   let pilotSerial = 0
   let hull = stats.hp // how many more hits the player's jet will take
@@ -413,6 +414,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   /** where the pilot is: his jet, or the stand-in for him while he is out of one */
   const pilotAt = () => (ej !== EJ_FLY && handed < 1 ? ghost : jets[0])
+  const pilotRegion = () => world.region(pilotAt().x, pilotAt().y)
   /** what the camera follows */
   const focus = pilotAt
 
@@ -631,8 +633,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function setParams(next, prepared) {
     const prev = p
     p = { ...next }
-    climate.forecast(drill ? trainingSky : p)
-    clouds.arrange()
     const previous = stats
     const type = drill ? 'fighter' : byType[p.playerType]?.type ?? previous.type
     stats = loadout(type, p)
@@ -641,7 +641,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if ((prev.foeFire && !p.foeFire) || (prev.weapons && !p.weapons)) clearHostileFire()
     if (prev.boostSeconds !== p.boostSeconds) afterburner.reset()
     if (prev.ammo !== p.ammo || prev.missiles !== p.missiles) rearm()
-    if (prev.weather !== p.weather || prev.seed !== p.seed || p.clouds === 0) storm.reset(p.seed)
+    if (prev.weather !== p.weather || prev.initialWeather !== p.initialWeather || prev.seed !== p.seed || p.clouds === 0) storm.reset(p.seed)
     if (prev.seed !== p.seed || prev.terrain !== p.terrain || prev.land !== p.land) {
       world.install(prepared ?? generateMap(p), pilotAt())
       heightMap = world.heightMap
@@ -655,6 +655,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       sites.reset()
       for (let o = 0; o < smoke.length; o += SMOKE_F) if (smoke[o + 9] === 3) smoke[o + 8] = 0
     }
+    daylight.advance(0, p)
+    climate.forecast(drill ? trainingSky : p, daylight.current(p), pilotRegion())
+    clouds.arrange()
     if (
       prev.timeOfDay !== p.timeOfDay || prev.bodyColor !== p.bodyColor ||
       prev.accentColor !== p.accentColor || prev.canopyColor !== p.canopyColor
@@ -958,7 +961,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     inCloud = false
     air.mist = 0
     air.charge = 0
-    air.rainHere = 0
+    air.rainHere = air.local = air.gustHere = 0
     for (let n = 0; n < jets.length; n++) {
       const j = jets[n]
       if (j.away) continue
@@ -968,7 +971,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         inCloud = hit
         air.mist = amount
         if (amount && air.electric > 0) air.charge = air.electric * clouds.sample(j.x, j.y, j.z, true)
-        air.rainHere = air.rain * clamp((air.base + air.height * 0.38 - j.z) / (air.height * 0.23), 0, 1)
+        air.local = clouds.shower(j.x, j.y, j.z)
+        air.rainHere = clouds.rain.intensity(j.z, air.local)
+        air.gustHere = gustAt(air, j.z, air.local)
       }
       if (!hit) continue
       // vapour torn off it: curling away from the wingtips and streaming behind
@@ -2639,7 +2644,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     // the clock, and the time things happen in: the same, but for the moment after a missile is thrown off
     const real = clamp(dtRaw, 0, 0.05)
     daylight.advance(real, p)
-    climate.advance(real, drill ? trainingSky : p)
+    climate.advance(real, drill ? trainingSky : p, daylight.current(p), pilotRegion())
     score.step(real, !drill && ej === EJ_FLY)
     effects.step(real)
     heal(bonuses.tick(real))
@@ -2719,9 +2724,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     stepWreckage(dt)
     sites.step(time, dt, jetSize(), air)
-    if (ej === EJ_FLY) crosswind(air, lead, dt)
-    for (const ally of allies) crosswind(air, ally.j, dt)
-    for (const foe of foes) if (foe.state === 0) crosswind(air, foe.j, dt)
+    if (ej === EJ_FLY) crosswind(air, clouds, lead, dt)
+    for (const ally of allies) crosswind(air, clouds, ally.j, dt)
+    for (const foe of foes) if (foe.state === 0) crosswind(air, clouds, foe.j, dt)
     stepClouds(real)
     storm.step(real, p, lead, ej === EJ_FLY && truce <= 0 && introDone, allies, foes)
     stepFoes(dt)
@@ -2976,7 +2981,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       sunSide,
       sunReach: 0.72 - 0.28 * sunFront,
       sunColor: sunlight.glass,
-      sunPower: (1 + 0.1 * sunlight.warm - 0.55 * sunlight.night) * (1 - air.shade * 0.71) * (1 - air.core),
+      sunPower: (1 + 0.1 * sunlight.warm - 0.55 * sunlight.night) * sunlightAt(air, lead.z) * (1 - air.core),
       discharge: air.light.intensity,
       damage: lead.condition.grade,
       thrust: lead.condition.thrust,
@@ -3023,8 +3028,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       fb.fill(0, rowLo * W, rowHi * W)
     } else {
       gpuLayers = false
-      terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
-      terrain.drawSky(frame, world.skyline(cam.x, cam.y), time, air.skyCover)
+      terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize(), air })
+      terrain.drawSky(frame, world.skyline(cam.x, cam.y), time, air)
       software.paint(frame, { air, clouds, sunlight, time, world })
       frame.atmosphere = software
     }
@@ -3039,7 +3044,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     gpu?.backdrop(frame)
     worldLayer = null
     planes.draw(frame, {
-      p, time, introT, sunlight, air, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
+      p, time, introT, sunlight, air, clouds, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
       lead: jets[0], guard: has('immune') ? Math.round(26 + 6 * Math.cos(time * 4)) : has('shield') ? -15 : 0,
       boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
       idleFlame: flameLength(0), flameBend: flameBend(), cockpit: cockpitIn(),
@@ -3223,7 +3228,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get counterOpen() { return stats.hasRails && counterT > 0 && armed() },
     /** 0..1: how far into the slow motion of a missile thrown off things are */
     get slow() { return slowAmt },
-    get region() { return world.region(pilotAt().x, pilotAt().y) },
+    get region() { return pilotRegion() },
     get coordinates() {
       const jet = pilotAt()
       return { x: (Math.floor(jet.x) + world.offset.x) & (N - 1), y: (Math.floor(jet.y) + world.offset.y) & (N - 1), yaw: jet.yaw }
@@ -3294,7 +3299,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       else if (!mode) foeMissileWait = 16
       drill = mode
       storm.reset(p.seed)
-      climate.forecast(drill ? trainingSky : p)
+      climate.forecast(drill ? trainingSky : p, daylight.current(p), pilotRegion())
       clouds.arrange()
       syncFoes()
     },
@@ -3349,7 +3354,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       audio.spray = spray
       audio.gun = Math.max(armed() && time - lastRound < 1 / byType.fighter.gunRate ? 1 : 0, foeGun * 0.6)
       audio.rain = air.rainHere
-      audio.gust = air.gust
+      audio.gust = air.gustHere
       audio.cloud = inCloud && ej === EJ_FLY ? 1 : 0
       // (a missile on its way: 0 none … towards 1 as it closes; 1 while a roll would throw it off)
       audio.slow = slowAmt

@@ -1,3 +1,4 @@
+import { overDeck } from '../weather/ceiling.js'
 import { pack, newPalette } from '../palette.js'
 import { clamp } from './math.js'
 import { blend } from './pixels.js'
@@ -13,8 +14,8 @@ export function createPaint() {
   let hx, hy, hz, glass, wet, light, ambient
 
   function prepare(frame, state) {
-    const { air, sunlight } = state
-    const { sunX, sunY, glass: color, visibility, night } = sunlight
+    const { sunlight } = state
+    const { sunX, sunY } = sunlight
     const eye = 1 / Math.hypot(1, frame.vTan)
     const sun = 1 / Math.hypot(sunX, sunY, 1.1)
     hx = -sunX * sun + frame.vSin * eye
@@ -24,10 +25,17 @@ export function createPaint() {
     hx *= norm
     hy *= norm
     hz *= norm
-    wet = air.rainHere
-    ambient = (1 - air.shade * 0.8) * (1 - air.mist * 0.92)
-    light = visibility * (1 - 0.64 * night) * ambient
-    glass = blend(color, cold, Math.round(185 * wet))
+  }
+
+  function illuminate(state, j) {
+    const { air, sunlight, clouds, lead } = state
+    const { visibility, night } = sunlight
+    wet = j === lead ? air.rainHere : clouds.rainAt(j.x, j.y, j.z)
+    const fog = j === lead ? air.mist : clouds.density(j.x, j.y, j.z)
+    const deck = 1 - overDeck(air, j.z)
+    ambient = (1 - air.shade * deck * 0.8) * (1 - fog * 0.92)
+    light = visibility * (1 - 0.64 * night) * ambient * (1 - (1 - air.direct) * deck)
+    glass = blend(sunlight.glass, cold, Math.round(185 * wet))
   }
 
   function shade(row, palette, mix, normal, state, j) {
@@ -54,6 +62,7 @@ export function createPaint() {
   }
 
   function stack(ax, palette, state, j) {
+    illuminate(state, j)
     const { sunlight } = state
     const norm = 1 / (Math.hypot(sunlight.sunX, sunlight.sunY, 1.1) * Math.hypot(1, 0.4))
     const offset = 0.77 - 0.21 * sunlight.night
@@ -68,6 +77,7 @@ export function createPaint() {
   }
 
   function shell(ax, palette, state, j) {
+    illuminate(state, j)
     const up = ax.ux * hx + ax.uy * hy + ax.uz * hz
     for (let i = 0; i < 3; i++) {
       shade(tones[i], palette, (i - 1) * (0.52 + 0.48 * ambient), up * (0.34 + i * 0.33), state, j)

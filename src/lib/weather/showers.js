@@ -1,0 +1,78 @@
+import { SIDE, GRID } from './field.js'
+import { clamp } from '../eject/math.js'
+
+const wrap = x => x - SIDE * Math.round(x / SIDE)
+const unit = GRID / SIDE
+const falloff = value => {
+  const t = clamp(value, 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
+export function footprint(bank, dx, dy) {
+  const distance = (dx * dx + dy * dy) / (bank.radius * bank.radius)
+  return bank.size * bank.storm * falloff((1.18 - distance) / 0.96)
+}
+
+export function createShowers(air, banks) {
+  const wetness = new Uint8Array(GRID * GRID)
+  let update = 0, revision = 0, damp = false
+
+  function shower(x, y, z) {
+    if (air.showers <= 0) return 0
+    let value = 0
+    for (const bank of banks) {
+      if (!bank.on || bank.storm <= 0 || z >= bank.top) continue
+      const dx = wrap(x - air.x - bank.cx), dy = wrap(y - air.y - bank.cy)
+      if (Math.abs(dx) > bank.radius * 1.09 || Math.abs(dy) > bank.radius * 1.09) continue
+      const mass = footprint(bank, dx, dy)
+      const rain = mass * falloff((bank.top - z) / (bank.top - bank.base) * 1.4)
+      value = Math.max(value, rain)
+    }
+    return value
+  }
+
+  function intensity(z, local) {
+    return air.sheet * falloff((air.ceiling - z) / 92) + air.showers * local
+  }
+  function rainAt(x, y, z) {
+    return intensity(z, shower(x, y, z))
+  }
+
+  function reset() {
+    wetness.fill(0)
+    revision++
+    update = 0
+    damp = false
+  }
+  function soak(dt) {
+    if (air.showers <= 0 && !damp) return
+    update += dt
+    if (update < 0.2) return
+    update %= 0.2
+    revision++
+    damp = false
+    for (let i = 0; i < wetness.length; i++) {
+      const water = wetness[i]
+      if (!water) continue
+      wetness[i] = water - Math.ceil(water / 130)
+      damp = true
+    }
+    if (!air.showers) return
+    for (const bank of banks) {
+      if (!bank.on || bank.storm <= 0) continue
+      const x = (bank.cx + air.x) * unit
+      const y = (bank.cy + air.y) * unit
+      const r = bank.radius * 1.09 * unit
+      for (let v = Math.ceil(y - r); v <= y + r; v++) {
+        for (let u = Math.ceil(x - r); u <= x + r; u++) {
+          const i = (u & 255) | ((v & 255) << 8)
+          const water = air.showers * footprint(bank, (u - x) / unit, (v - y) / unit) * 255
+          if (water <= wetness[i]) continue
+          wetness[i] += Math.ceil((water - wetness[i]) * 0.15)
+          damp = true
+        }
+      }
+    }
+  }
+  return { shower, rainAt, intensity, wetness, reset, soak, get revision() { return revision } }
+}

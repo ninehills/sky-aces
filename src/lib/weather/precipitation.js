@@ -52,7 +52,7 @@ export function drawRain(fb, w, h, air, speed, yaw, roll, forward, cockpit) {
     const vx = u * flow + dx, vy = v * flow + dy
     const x = w * (0.5 + u + z * vx), y = h * (0.46 + v + z * vy)
     if (x < -26 || x > w + 26 || y < -26 || y > h + 26) continue
-    const length = (0.009 + 0.025 * p.size) * (1 + 0.36 * air.gust)
+    const length = (0.009 + 0.025 * p.size) * (1 + 0.36 * air.gustHere)
     const k = strength * (48 + p.size * 105) * Math.min(1, 7 * t, (1 - t) * 5)
     streak(fb, w, h, x, y, w * vx * length, h * vy * length, k)
   }

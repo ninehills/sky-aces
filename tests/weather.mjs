@@ -27,16 +27,26 @@ function cruise(scene, duration, hz) {
 }
 
 function forecast() {
-  const params = { ...base, weather: 'auto', weatherInterval: 15 }
+  const params = { ...base, weather: 'auto', initialWeather: 'cloudy', weatherInterval: 15, timeOfDay: 'auto', startHour: 5, dayLength: 4 }
   const scene = sortie(params, null)
   const visited = new Set()
+  const transitions = {
+    clear: ['cloudy', 'fog'], cloudy: ['overcast', 'clear', 'cells', 'fog'], overcast: ['cloudy', 'rain', 'fog', 'cells'],
+    cells: ['rain', 'thunder'], thunder: ['rain'], rain: ['overcast', 'cells'], fog: ['clear', 'cloudy'],
+  }
   const air = scene.weather
   let raining = false, drying = false
   for (let i = 0; i < 4400; i++) {
-    const previous = air.rain, cover = air.threshold
+    const previous = air.rain, cover = air.threshold, name = air.name, light = air.direct
     scene.step(0.05)
     scene.takeSounds()
     assert.ok(Math.abs(air.rain - previous) < 0.01)
+    assert.ok(Math.abs(air.direct - light) < 0.025)
+    if (name !== air.name) {
+      assert.ok(transitions[name].includes(air.name), name + ' → ' + air.name)
+      if (air.name === 'fog') assert.ok(scene.hour < 9 || scene.hour > 20)
+    }
+    if (air.electric > 0.1) assert.ok(air.shade > 0.5 && air.deck > 0.69)
     assert.ok(Math.abs(air.threshold - cover) < 0.007)
     if (air.rain > 0.5 && air.wet < air.rain) raining = true
     if (air.rain < 0.01 && air.wet > 0.05) drying = true
@@ -60,6 +70,71 @@ function forecast() {
   scene.drill('')
   cruise(scene, 0.2, 60)
   assert.equal(air.name, 'thunder')
+}
+
+function sectors() {
+  const clear = sortie({ weather: 'auto', weatherInterval: 15 }, null)
+  const regions = new Set()
+  for (let i = 0; i < 5200; i++) {
+    clear.step(0.05)
+    clear.takeSounds()
+    assert.notEqual(clear.weather.name, 'fog')
+    regions.add(clear.region)
+  }
+  assert.ok(regions.size > 2)
+  for (const weather of Object.keys(weatherNames)) {
+    const params = { weather, crash: false, autoRepair: false }
+    const scene = sortie(params, null)
+    const air = scene.weather
+    const convection = weather === 'thunder' || weather === 'cells'
+    const covered = convection || weather === 'overcast' || weather === 'rain'
+    assert.equal(air.direct === 0, covered, weather)
+    let local = 0, dry = false, charged = false, bolt = false, left = false
+    for (let i = 0; i < 60 * 46; i++) {
+      scene.step(1 / 60)
+      scene.takeSounds()
+      assert.equal(air.name, weather)
+      if (air.charge > 0) assert.ok(air.mist > 0 && convection)
+      if (air.bolt) bolt = true
+      if (weather === 'rain') assert.ok(air.rainHere > 0.56)
+      else if (!convection) assert.equal(air.rainHere + air.charge + air.electric, 0)
+      if (air.rainHere === 0) dry = true
+      if (air.charge > 0.12) charged = true
+      local = Math.max(local, air.local)
+      if (local > 0.3 && air.local === 0 && air.charge === 0) left = true
+    }
+    assert.equal(bolt, convection)
+    assert.equal(charged, convection)
+    assert.equal(left, convection)
+    if (weather === 'cells') assert.ok(dry && local > 0.5)
+    scene.setKeys(0, -0.7, false)
+    cruise(scene, 13, 60)
+    assert.ok(scene.radar.me.z > 600)
+    assert.equal(air.rainHere + air.charge + air.whiteout + air.local, 0)
+    assert.equal(scene.audio.rain + scene.audio.gust, 0)
+  }
+}
+
+function stormCoverage() {
+  for (const clouds of [0.05, 0.45, 1]) {
+    const scene = sortie({ clouds }, null)
+    const air = scene.weather
+    let flashed = false
+    for (let i = 0; i < 60 * 12; i++) {
+      scene.step(1 / 60)
+      scene.takeSounds()
+      assert.equal(air.electric, 1)
+      assert.equal(air.direct, 0)
+      assert.equal(air.rainHere, scene.audio.rain)
+      if (air.bolt) flashed = true
+    }
+    assert.ok(flashed)
+    scene.setParams({ ...base, clouds: 0 })
+    cruise(scene, 0.5, 60)
+    assert.equal(air.bolt, null)
+    assert.equal(air.rainHere + air.charge + air.electric + air.local + air.fog, 0)
+    assert.equal(air.direct, 1)
+  }
 }
 
 function cover() {
@@ -147,6 +222,8 @@ function lightning(hz, reward) {
 }
 
 forecast()
+sectors()
+stormCoverage()
 cover()
 visibility()
 const strikes = []

@@ -1,5 +1,6 @@
+import { deckField, overDeck, sunlightAt } from '../weather/ceiling.js'
 import { vaporField } from '../weather/vapor.js'
-import { bakeShadows } from '../weather/projection.js'
+import { createWeatherMap } from '../weather/projection.js'
 import { GRID } from '../weather/field.js'
 import { N } from '../eject/world.js'
 import { WIDTH, HEIGHT, cloudMap, ridges } from '../eject/horizon.js'
@@ -26,16 +27,17 @@ export function createMaps(device) {
   })
   const field = texture('地形高度', N, N)
   const land = texture('地表材质', N, N)
-  const shadows = new Uint8Array(GRID * GRID * 2)
-  const clouds = device.createTexture({ label: '云影', size: [GRID, GRID], format: 'rg8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST })
+  const shadows = createWeatherMap()
+  const clouds = device.createTexture({ label: '云影、雨区和地表湿度', size: [GRID, GRID], format: 'rgba8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST })
   const cuts = texture('穿云尾迹', GRID, GRID)
-  const noise = texture('地表细节与水汽', 256, 512)
+  const noise = texture('地表细节、水汽和高云', 512, 1024)
   const horizon = texture('天际线', WIDTH, atlasRows)
   const plans = texture('机体投影', 256, 128 * types.length)
   const put = (target, data, width, height, y) => queue.writeTexture(
     { texture: target, origin: [0, y] }, data, { bytesPerRow: width }, [width, height],
   )
   put(noise, vaporField, 256, 256, 256)
+  put(noise, deckField, 512, 512, 512)
   put(horizon, cloudMap, WIDTH, HEIGHT, 0)
   put(horizon, ridges.heights, WIDTH, 1, HEIGHT)
   put(horizon, ridges.face, WIDTH, 160, HEIGHT + 1)
@@ -46,7 +48,7 @@ export function createMaps(device) {
   const entries = [field, land, clouds, noise, horizon, plans, cuts]
   let map, ground
   let rev = -1
-  let cloudRev = -1, shadowRev = -1
+  let cloudRev = -1
   function sync(world, layer) {
     const changed = world !== map || rev !== world.revision
     if (changed && ground !== world.heightMap) {
@@ -57,10 +59,8 @@ export function createMaps(device) {
     }
     map = world
     rev = world.revision
-    if (changed || shadowRev !== layer.shapeRevision) {
-      bakeShadows(shadows, layer.clouds)
-      queue.writeTexture({ texture: clouds }, shadows, { bytesPerRow: GRID * 2 }, [GRID, GRID])
-      shadowRev = layer.shapeRevision
+    if (shadows.sync(layer)) {
+      queue.writeTexture({ texture: clouds }, shadows.data, { bytesPerRow: GRID * 4 }, [GRID, GRID])
     }
     if (layer.disturbed && (changed || cloudRev !== layer.revision)) {
       queue.writeTexture({ texture: cuts }, layer.cuts, { bytesPerRow: GRID }, [GRID, GRID])
@@ -81,7 +81,7 @@ export function createMaps(device) {
 
 function shadows(view, originX, originY, frame, state) {
   const { jets, wreck, scale, p, introT, sunlight } = state
-  if (!p.shadow || introT <= 0.3) return 0
+  if (!p.shadow || introT <= 0.3 || state.air.direct < 0.12) return 0
   let n = 0
   for (const jet of wreck ? [wreck, ...jets] : jets) {
     if (jet.away) continue
@@ -98,7 +98,7 @@ function shadows(view, originX, originY, frame, state) {
 }
 
 export function createProjection() {
-  const view = new Float32Array(152)
+  const view = new Float32Array(156)
   const depths = new Float32Array(MAX_ROWS * 4)
   function prepare(frame, state) {
     const { world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
@@ -118,19 +118,20 @@ export function createProjection() {
     const radius = Math.min(w, h * 1.8) * (moon ? 0.029 : 0.024 + warm * 0.014)
     const mountain = world.skyline(cam.x, cam.y)
     view.set([world.offset.x, world.offset.y, N - 1, 0], 148)
+    view.set([air.deck, air.ceiling, air.showers, visibility * air.direct], 152)
     const bx = wrap(cam.x), by = wrap(cam.y)
     const cast = shadows(view, bx, by, frame, state)
     view.set([w, h, colHi - colLo, rowHi - rowLo, colLo, rowLo, vCx, vCy, vS, vQ, vTan, vYaw, bx, by, cam.alt, time])
     view.set([c, s, Math.cos(vRoll), Math.sin(vRoll), rolled ? W >> 1 : 0, turnY, count, cast], 16)
-    view.set([mountain, horizon + hazeDepth, 28 / span, focal, sx, sy, radius, visibility], 24)
-    view.set([night, Number(moon), warm, air.skyCover, sunX, sunY, depth, tilt], 32)
+    view.set([mountain, horizon + hazeDepth, 28 / span, focal, sx, sy, radius, visibility * sunlightAt(air, cam.alt)], 24)
+    view.set([night, Number(moon), warm, Math.round(air.skyCover * (1 - overDeck(air, cam.alt))), sunX, sunY, depth, tilt], 32)
     view.set([air.x, air.y, depth > 0.1 ? vCx + focal * side / depth : -1e6, time * 36 % 256], 40)
     const motion = air.motion
     view.set([motion.x, motion.y, motion.phase, motion.weight], 60)
     view.set([air.mist, air.whiteout, air.threshold, air.convection], 100)
     view.set([air.shade, air.rain, air.wet, air.fog], 104)
     view.set([air.vx, air.vy, Number(clouds.disturbed), air.flash], 108)
-    view.set([frame.vC, frame.vK, air.rainHere, air.gust], 112)
+    view.set([frame.vC, frame.vK, air.rainHere, air.gustHere], 112)
     view.set([air.bolt ? bx + air.bolt.x - cam.x : 0, air.bolt ? by + air.bolt.y - cam.y : 0, air.bolt?.z ?? 0, 0], 116)
     view.set([air.light.x, air.light.y, air.light.scale, air.light.intensity], 120)
     return count

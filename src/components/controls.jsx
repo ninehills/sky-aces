@@ -144,7 +144,10 @@ export function Controls({ terrain, settings, update, reset, close, saved }) {
                         <div className="ai-key">自动模式从起飞时间开始推进，选择具体时段可固定光照。</div>
                       )}
                       {c.prop === 'weather' && (
-                        <div className="ai-key">自动模式从初始天气开始演变，选择具体天气可固定。厚云能隐蔽机身、干扰锁定。雷达上紫色表示带电云区，停留越久越容易遭雷击，命中一次扣 3 格生命。</div>
+                        <div className="ai-key">自动模式会根据时段、地形和前期天气演变。积雨云下有局地阵雨，雨幕和厚云会干扰锁定。雷达紫色区域为带电云体，停留越久越容易遭雷击，每次伤害 3 格。</div>
+                      )}
+                      {c.prop === 'clouds' && (
+                        <div className="ai-key">云量调整云团的数量和大小。设为 0 时关闭云、雾、降雨和雷击。</div>
                       )}
                       {c.prop === 'autoRepair' && (
                         <div className="ai-key">机体受损会降低飞行速度、转向和爬升能力。维修能恢复性能，开启自动维修后脱离受击 6 秒开始修复。</div>

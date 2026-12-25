@@ -1,4 +1,6 @@
-import { clamp } from '../eject/math.js'
+import { clamp, hash8 } from '../eject/math.js'
+import { deckNoise, deckOpacity } from './ceiling.js'
+import { createShowers } from './showers.js'
 import { maxParts, sculpt } from './shapes.js'
 import { COUNT, SIDE, GRID } from './field.js'
 
@@ -7,7 +9,9 @@ const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)
 export function createCloudLayer(world, air) {
   const clouds = Array.from({ length: COUNT }, () => ({
     parts: Array.from({ length: maxParts }, () => ({})),
+    shaft: { x: 0, y: 0, floor: -2, r: 0, h: 0 },
   }))
+  const rain = createShowers(air, clouds)
   const cuts = new Uint8Array(GRID * GRID)
   const touched = new Uint16Array(GRID * GRID)
   let count = 0, age = 0, revision = 0, last = -1, layout = -1
@@ -32,13 +36,18 @@ export function createCloudLayer(world, air) {
       const angle = field[off + 6], variety = field[off + 7]
       const r = field[off + 3] * (0.64 + growth * 0.36)
       const h = field[off + 4] * (0.5 + growth * 0.5)
-      const storm = i % 3 !== 0 ? smooth((air.convection - 0.24) / 0.7) : 0
+      const humid = hash8(i * 37 + Math.round(variety * 511)) / 255
+      const onset = 0.3 + 0.32 * humid
+      const storm = i % 3 !== 0 ? smooth((air.convection - onset) / 0.49) : 0
       bank.storm = storm
       bank.cx = field[off] + focusX
       bank.cy = field[off + 1] + focusY
-      bank.base = field[off + 2] - 16 * storm
+      const high = field[off + 2] > 130
+      bank.base = field[off + 2] - (high ? 59 : 16) * storm
       bank.radius = r
-      sculpt(bank, i, angle, variety, h)
+      sculpt(bank, i, angle, variety, h * (high ? 1 + 0.2 * storm : 1))
+      bank.shaft.h = bank.base + 10
+      bank.shaft.r = r * 1.09
     }
   }
   function align(spawn, yaw) {
@@ -69,6 +78,7 @@ export function createCloudLayer(world, air) {
       }
     }
     layout = -1
+    rain.reset()
     arrange()
   }
   function clear() {
@@ -82,6 +92,7 @@ export function createCloudLayer(world, air) {
       clear()
     }
     arrange()
+    rain.soak(dt)
     if (!count) return
     age += dt
     if (age < 0.09) return
@@ -99,7 +110,7 @@ export function createCloudLayer(world, air) {
     for (let i = 0; i < bank.count; i++) {
       const part = bank.parts[i]
       const dz = (z - part.floor) * part.invHeight
-      if (dz < 0 || dz >= 1) continue
+      if (dz < -part.skirt || dz >= 1) continue
       const dx = x - part.x, dy = y - part.y
       const val = 1 - (dx * dx + dy * dy) * part.invRadius2 - dz * dz
       if (val > 0.32) return 1
@@ -158,14 +169,30 @@ export function createCloudLayer(world, air) {
     const fog = air.fog * clamp((290 - Math.min(a.z, b.z)) / 180, 0, 1)
     let depth = length * fog * 0.0027
     if (depth >= 4) return 0
+    let transmittance = 1
+    if (air.deck > 0.42 && (a.z - air.ceiling) * (b.z - air.ceiling) < 0) {
+      const t = (air.ceiling - a.z) / dz
+      const mass = deckNoise((a.x - air.x + t * dx) / 8, (a.y - air.y + t * dy) / 8)
+      transmittance -= deckOpacity(mass, air.deck) * smooth(Math.min(t, 1 - t) * length / 50)
+    }
     const horizontal = Math.max(0.001, dx * dx + dy * dy)
     for (const bank of clouds) {
-      if (!bank.on || Math.min(a.z, b.z) > bank.top || Math.max(a.z, b.z) < bank.low) continue
+      if (!bank.on || Math.min(a.z, b.z) > bank.top) continue
       const cx = wrap(bank.cx + air.x - a.x - dx * 0.5) + dx * 0.5
       const cy = wrap(bank.cy + air.y - a.y - dy * 0.5) + dy * 0.5
       const t = clamp((cx * dx + cy * dy) / horizontal, 0, 1)
       const range = bank.span
       if ((cx - t * dx) ** 2 + (cy - t * dy) ** 2 > range * range) continue
+      if (air.showers && bank.storm && Math.min(a.z, b.z) < bank.base) {
+        const dx0 = cx - t * dx, dy0 = cy - t * dy
+        const half = Math.sqrt(Math.max(0, bank.shaft.r ** 2 - dx0 * dx0 - dy0 * dy0) / horizontal)
+        let start = Math.max(0, t - half), end = Math.min(1, t + half)
+        if (dz > 0) end = Math.min(end, (bank.base - a.z) / dz)
+        if (dz < 0) start = Math.max(start, (bank.base - a.z) / dz)
+        const edge = Math.max(0, 1 - (dx0 * dx0 + dy0 * dy0) / bank.shaft.r ** 2)
+        depth += length * Math.max(0, end - start) * edge * bank.size * bank.storm * air.showers * 0.008
+      }
+      if (Math.max(a.z, b.z) < bank.low) continue
       if (length > 18 && bank.size >= 0.72 && (cx * cx + cy * cy < range * range || (cx - dx) ** 2 + (cy - dy) ** 2 < range * range)) {
         const atEnd = Math.max(mass(bank, -cx, -cy, a.z), mass(bank, dx - cx, dy - cy, b.z))
         if (atEnd * bank.size >= 0.72) return 0
@@ -183,7 +210,7 @@ export function createCloudLayer(world, air) {
         if (depth > 4) return 0
       }
     }
-    return Math.exp(-depth)
+    return transmittance * Math.exp(-depth)
   }
   function loseTrack(missile, target, dt) {
     if (transmission(missile, target) < 0.17) missile.blind += dt
@@ -191,6 +218,7 @@ export function createCloudLayer(world, air) {
     return missile.blind > 0.32
   }
   return {
+    shower: rain.shower, rainAt: rain.rainAt, rain,
     loseTrack, align, arrange, clouds, sample, density, transmission, pierce, step, clear, cuts, wake,
     get shapeRevision() { return shapeRevision },
     get revision() { return revision },

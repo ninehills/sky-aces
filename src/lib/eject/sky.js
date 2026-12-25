@@ -1,5 +1,6 @@
 import { clamp, hash8 } from './math.js'
 import { blend, BAYER } from './pixels.js'
+import { overDeck, sunlightAt } from '../weather/ceiling.js'
 import { ANGLE, HEIGHT, MASK, WIDTH, cloudMap, ridges } from './horizon.js'
 
 const STEPS = 28
@@ -48,10 +49,12 @@ export function createSky() {
     crater = color(0xabb6e0, 0xc6c9ed, 0xb5c9ec)
   }
 
-  function draw(frame, fade, time, cover) {
+  function draw(frame, fade, time, air) {
     const { W, fb, colLo, colHi, rowLo, rowHi, frameH, frameW, vQ, vCy, vS, vTan, vCos, vSin, vCx, vYaw } = frame
     if (vQ < 1e-7) return
-    const { sunX, sunY, sunCol, sunGlow, visibility, night, warm, moon, haze, tilt } = light
+    const { sunX, sunY, sunCol, sunGlow, night, warm, moon, haze, tilt } = light
+    const visibility = light.visibility * sunlightAt(air, frame.cam.alt)
+    const cover = Math.round(air.skyCover * (1 - overDeck(air, frame.cam.alt)))
     const focal = vS / vQ
     const horizon = vCy - focal * vTan
     const cos = 1 / Math.max(1e-3, Math.hypot(sunX, sunY))

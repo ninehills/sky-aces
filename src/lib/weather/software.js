@@ -1,7 +1,8 @@
+import { ceilingAt, overheadLight, skylight } from './ceiling.js'
 import { vaporTone } from './vapor.js'
 import { GRID } from './field.js'
 import { cloudPalette } from './palette.js'
-import { bakeShadows, projectClouds } from './projection.js'
+import { createWeatherMap, projectClouds } from './projection.js'
 import { blend } from '../eject/pixels.js'
 import { hash8, clamp } from '../eject/math.js'
 import { pack } from '../palette.js'
@@ -9,7 +10,39 @@ import { pack } from '../palette.js'
 const ease = v => v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v)
 const spot = (x, y) => hash8(Math.floor(x) * 5731 + Math.floor(y) * 4013) / 255 - 0.5
 
-function raster(frame, state, field) {
+function curtain(frame, air, out, x0, y0, x1, y1, dx, d, z, radius, height, amount) {
+  const { W, vQ: q, vS, vSin, vCos, vCx, vCy, vTan, vK } = frame
+  const wind = (air.vx * vCos - air.vy * vSin) * 0.003
+  for (let x = x0; x < x1; x++) {
+    const side = (x - vCx) / vS
+    const u = side - dx, v = side * q
+    const a = 1 + v * v
+    const middle = (d - u * v) / a
+    const edge = 1 - ((u + v * middle) ** 2 + (middle - d) ** 2) / (radius * radius)
+    if (edge <= 0) continue
+    const span = radius * Math.sqrt(edge / a)
+    for (let y = y0; y < y1; y++) {
+      const up = (vCy - y) / vS
+      const slope = up * q - vTan
+      const rise = Math.abs(slope) < 1e-5 ? 1e-5 : slope
+      const lo = (z - up) / rise, hi = (z + height - up) / rise
+      const clip = q < 0.00001 ? up - 21 : -18 - 46 * vK
+      const first = Math.max(clip, middle - span, Math.min(lo, hi))
+      const last = Math.min(middle + span, Math.max(lo, hi))
+      if (first >= last) continue
+      const h = up + slope * d - z
+      const offset = side * (1 + q * d) - dx + h * wind
+      const streak = spot(offset / 3.5, 2) + spot(offset / 1.7, (h + air.tick * 54) / 31) * 0.5
+      const alpha = Math.round(255 * clamp(amount * edge * (0.86 + 0.22 * streak), 0, 1))
+      if (!alpha) continue
+      const key = Math.floor(clamp(60000 - first * 8, 1, 65535)) * 65536
+      const at = y * W + x
+      out[at] = Math.max(out[at], key + clamp(Math.round(last - first), 1, 255) * 256 + alpha)
+    }
+  }
+}
+
+function raster(frame, state, field, shafts) {
   const { air, sunlight, clouds } = state
   const { W, vQ: q, vS, vSin: s, vCos: c, vCx, vCy, vTan, vK, cam } = frame
   const across = -sunlight.sunX * c + sunlight.sunY * s
@@ -21,7 +54,8 @@ function raster(frame, state, field) {
   const lead = 18 + 46 * vK
   const stride = inside || W > 600 ? 2 : 1
 
-  projectClouds(frame, air, clouds, (x0, y0, x1, y1, dx, d, z, r, height, opacity, storm, id) => {
+  projectClouds(frame, air, clouds, (x0, y0, x1, y1, dx, d, z, r, height, opacity, storm, skirt) => {
+    if (skirt < 0) return curtain(frame, air, shafts, x0, y0, x1, y1, dx, d, z, r, height, opacity * storm * air.showers)
     const scale = r / height
     const layer = 1 + q * d
     const pixels = (x1 - x0) * (y1 - y0)
@@ -31,7 +65,7 @@ function raster(frame, state, field) {
       const up = (vCy - y) / vS
       const offset = (up - z) * scale
       const slope = (up * q - vTan) * scale
-      const floor = -offset / (Math.abs(slope) < 1e-5 ? 1e-5 : slope)
+      const floor = (-r * skirt - offset) / (Math.abs(slope) < 1e-5 ? 1e-5 : slope)
       const clip = steep ? up - 21 : -lead
       const ny = up * layer - z - vTan * d
       for (let x = x0; x < x1; x += step) {
@@ -62,7 +96,7 @@ function raster(frame, state, field) {
         if (light > 0.87 || (h > 0.62 && root < 0.23 * r) || (h > 0.22 && root < 0.29 * r && big > -0.1)) tone = 4
         if (h < 0.18 && small > 0.2 && big < -0.05) tone = 2
         if (h > 0.25 && small > 0.31 && big > 0.08) tone = Math.min(4, tone + 1)
-        if (!id && h < 0.36) tone = Math.min(tone, 1)
+        if (!skirt && h < 0.36) tone = Math.min(tone, 1)
         let k = alpha * opacity
         if (mask && first < 360) {
           const width = side * (1 + first * q)
@@ -90,11 +124,12 @@ function tint(color, r, g, b, glow, x, y, z) {
 
 export function createSoftwareSky() {
   const palette = new Uint32Array(336)
-  const shadows = new Uint8Array(GRID * GRID * 2)
+  const weatherMap = createWeatherMap()
+  const shadows = weatherMap.data
   const ink = new Uint32Array(16 * 16)
   const mist = new Uint8Array(1851)
-  let field = new Uint32Array(0)
-  let shadowRevision = -1
+  let field = new Uint32Array(0), shafts = new Uint32Array(0)
+  let curtains, camera, atmosphere, sun, sky
   let near, core, haze, vapor, dim, flash, inside, planeLight
   let width, center, size, overhead, light
 
@@ -102,28 +137,42 @@ export function createSoftwareSky() {
     return light.intensity * (0.16 + 1.46 / (1 + ((x - light.x) ** 2 + (y - light.y) ** 2) * light.scale * 3))
   }
 
-  function composite(code, color, distance, depth, vaporAt, glow) {
+  function composite(at, color, distance, depth, vaporAt, glow) {
+    const code = field[at]
     if (distance > 0) {
-      const veil = mist[Math.min(1850, distance | 0)]
+      const slope = (center - Math.floor(at / width)) / size * camera.vQ - camera.vTan
+      const reach = 1850 - 1250 * atmosphere.deck * ease((slope - 0.03) / 0.27)
+      const veil = mist[Math.min(reach, distance) | 0]
       if (veil) color = blend(color, glow ? tint(haze, 1, 1, 1, glow, 54, 74, 135) : haze, veil)
     }
     const fog = core * ease((distance - 21) / 38)
     if (inside || fog) color = blend(color, vaporAt, Math.max(fog, clamp(distance * 0.017, 0, 0.96) * inside) * 256)
-    if (!code) return color
     const ahead = (60000 - (code >>> 16)) * 0.125
-    if (ahead > depth) return color
-    const alpha = ((code >>> 8) & 255) * Math.min(1, (depth - ahead) * 0.032) * (1 - core)
-    const row = clamp(Math.floor((ahead - 180) / 95), 0, 13)
-    const cloud = ink[row * 16 + (code & 15)]
-    const band = glow * (0.82 + (code & 15) * 0.027)
-    return blend(color, band ? tint(cloud, 1, 1, 1, band, 143, 158, 245) : cloud, alpha)
+    if (code && ahead < depth) {
+      const alpha = ((code >>> 8) & 255) * Math.min(1, (depth - ahead) * 0.032) * (1 - core)
+      const row = clamp(Math.floor((ahead - 180) / 95), 0, 13)
+      const cloud = ink[row * 16 + (code & 15)]
+      const band = glow * (0.82 + (code & 15) * 0.027)
+      color = blend(color, band ? tint(cloud, 1, 1, 1, band, 143, 158, 245) : cloud, alpha)
+    }
+    if (atmosphere.deck > 0.42 && ahead > near) {
+      color = overheadLight(camera, atmosphere, sun, palette, sky, at % width, Math.floor(at / width),
+        Math.min(depth, code ? ahead : depth), depth - distance, color)
+    }
+    const shaft = curtains && shafts[at]
+    if (!shaft) return color
+    const start = (60000 - (shaft >>> 16)) * 0.125
+    const span = clamp(Math.min(depth, ahead) - start, 0, (shaft >>> 8) & 255)
+    const alpha = (1 - Math.exp(-span * (shaft & 255) / 255 * 0.0115)) * (1 - core)
+    const rain = blend(haze, palette[262], (0.8 - 0.39 * ease((start - 140) / 960)) * 256)
+    return blend(color, glow ? tint(rain, 1, 1, 1, glow, 124, 158, 244) : rain, alpha * 256)
   }
 
   function aircraft(at, color, d) {
     const clip = overhead ? (center - Math.floor(at / width)) / size - 21 : near
     const glow = flash ? radiance(at % width, Math.floor(at / width)) : 0
     const c = tint(color, planeLight, planeLight, planeLight, glow, 89, 117, 189)
-    return composite(field[at], c, d - clip, d, glow ? tint(vapor, 1, 1, 1, glow, 123, 160, 244) : vapor, glow)
+    return composite(at, c, d - clip, d, glow ? tint(vapor, 1, 1, 1, glow, 123, 160, 244) : vapor, glow)
   }
 
   function paint(frame, state) {
@@ -131,11 +180,13 @@ export function createSoftwareSky() {
     const { air, clouds, sunlight, world, time } = state
     if (field.length < W * H) field = new Uint32Array(W * H)
     field.fill(0, rowLo * W, rowHi * W)
-    if (clouds.shapeRevision !== shadowRevision) {
-      bakeShadows(shadows, clouds.clouds)
-      shadowRevision = clouds.shapeRevision
+    weatherMap.sync(clouds)
+    curtains = air.showers > 0
+    if (curtains) {
+      if (shafts.length < W * H) shafts = new Uint32Array(W * H)
+      shafts.fill(0, rowLo * W, rowHi * W)
     }
-    raster(frame, state, field)
+    raster(frame, state, field, shafts)
     dim = air.shade
     flash = air.flash
     light = air.light
@@ -145,8 +196,11 @@ export function createSoftwareSky() {
     overhead = vQ < 0.00001
     const damp = clamp((325 - cam.alt) / 220, 0, 1)
     planeLight = 1 - dim * damp * 0.14
-    const sky = blend(pack(140, 168, 199), pack(27, 40, 69), sunlight.night * 256)
-    haze = blend(sunlight.haze, sky, (dim * 0.83 + 0.08) * 256)
+    camera = frame
+    atmosphere = air
+    sun = sunlight
+    sky = skylight(air, sunlight.night)
+    haze = blend(sunlight.haze, sky, (dim * 0.94 + 0.04) * 256)
     cloudPalette(palette, sunlight, dim)
     for (let j = 0; j < 14; j++) {
       for (let i = 0; i < 10; i++) {
@@ -160,8 +214,6 @@ export function createSoftwareSky() {
     const spread = 130 / frame.frameH
     vapor = blend(middle, haze, 77)
     for (let i = 0; i <= 1850; i++) mist[i] = Math.round((1 - Math.exp(-damp * air.fog * 0.0027 * i)) * 255)
-    const weather = Math.round(dim * 0.76 * damp * 256)
-    const { wet } = air
     const { matMap, nz } = world
     const wave = Math.floor(time * 7)
     const foam = tint(pack(156, 199, 214), 1, 1, 1, -sunlight.night, 101, 129, 139)
@@ -184,7 +236,7 @@ export function createSoftwareSky() {
         }
         let color = fb[at]
         if (depth > 50000) {
-          color = blend(color, sky, weather)
+          color = ceilingAt(frame, air, sky, color, (x - vCx) / vS, up, sunlight.night)
           if (glow) color = tint(color, 1, 1, 1, glow, 79, 110, 176)
         } else {
           const scale = 1 + depth * vQ
@@ -193,19 +245,29 @@ export function createSoftwareSky() {
           const z = cam.alt + up * scale - depth * vTan
           const sx = Math.round((px - air.x - sunlight.sunX * (128 - z)) / 8)
           const sy = Math.round((py - air.y - sunlight.sunY * (128 - z)) / 8)
-          const index = ((sy & 255) * GRID + (sx & 255)) * 2
+          const index = ((sy & 255) * GRID + (sx & 255)) * 4
+          const ground = ((Math.round(py / 8) & 255) * GRID + (Math.round(px / 8) & 255)) * 4
+          const wet = Math.min(1, air.wet + shadows[ground + 3] / 255)
           const cover = shadows[index + 1] * 2 > z ? shadows[index] / 255 : 0
           const shade = Math.round(cover * 5) * 0.2 * (1 - 0.66 * dim)
           const glowGround = flash ? flash * (0.17 + (1.28 + wet * 0.54) /
             (1 + ((px - air.bolt.x) ** 2 + (py - air.bolt.y) ** 2) * 0.000099)) : 0
           color = tint(color, 1 - 0.32 * shade - 0.38 * dim, 1 - 0.265 * shade - 0.31 * dim,
             1 - 0.16 * shade - 0.19 * dim, glowGround * (0.72 + 0.28 * cover), 97, 122, 171)
-          if (wet > 0.004 && distance < 1100) {
+          if (dim > 0.01) {
+            const neutral = (color & 255) * 0.23 + ((color >>> 8) & 255) * 0.63 + ((color >>> 16) & 255) * 0.14
+            color = blend(color, pack(neutral * 0.94, neutral * 1.02, neutral * 1.16), dim * 107.52)
+          }
+          if (Math.max(wet, air.rain) > 0.004 && distance < 1100) {
             const u = Math.floor(px), v = Math.floor(py)
             const m = matMap[world.at(u, v)]
             const ripple = nz[((v + wave) & 255) * 256 + (((u + wave) >> 1) & 255)]
             if (m < 4) {
-              if (ripple >= 231 && nz[((v + wave) & 255) * 256 + ((u >> 3) & 255)] >= 130) color = blend(color, foam, wet * 123)
+              if (ripple >= 231 && nz[((v + wave) & 255) * 256 + ((u >> 3) & 255)] >= 130) {
+                const cloud = (Math.round((px - air.x) / 8) & 255) | ((Math.round((py - air.y) / 8) & 255) << 8)
+                const rain = air.sheet + air.showers * shadows[cloud * 4 + 2] / 255
+                color = blend(color, foam, rain * 123)
+              }
             } else {
               color = blend(color, 0xff000000, wet * 41)
               if (nz[((v >> 2) & 255) * 256 + ((u >> 3) & 255)] >= 151) {
@@ -215,7 +277,7 @@ export function createSoftwareSky() {
           }
         }
         const code = field[at]
-        const scene = composite(code, color, distance, depth, cloudLight, glow)
+        const scene = composite(at, color, distance, depth, cloudLight, glow)
         fb[at] = core ? blend(scene, cloudLight, core * core * 256) : scene
         if (core > 0.96) zbuf[at] = Math.min(depth, start + 58)
         else if (((code >>> 8) & 255) >= 240) zbuf[at] = Math.min(depth, (60000 - (code >>> 16)) * 0.125 + 31)

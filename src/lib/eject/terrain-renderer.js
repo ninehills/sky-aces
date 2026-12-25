@@ -62,7 +62,7 @@ export function createTerrainRenderer(world) {
     return tod
   }
 
-  function drawWorld(frame, { p, time, introT, jets, wreck, scale }) {
+  function drawWorld(frame, { p, time, introT, jets, wreck, scale, air }) {
     const { W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, cam, vCos, vSin, vQ, vS, vTan, vCx } = frame
     const _fb = fb
     const _zb = zbuf
@@ -93,7 +93,7 @@ export function createTerrainRenderer(world) {
     const isc = 1 / scale
     let reach = 0
     let nShadow = 0
-    if (p.shadow && introT > 0.3) {
+    if (p.shadow && introT > 0.3 && air.direct >= 0.12) {
       const casting = wreck ? [wreck, ...jets] : jets
       for (let i = 0; i < casting.length && nShadow < 3; i++) {
         const jet = casting[i]
@@ -127,7 +127,8 @@ export function createTerrainRenderer(world) {
     const shadowSpan = Math.hypot(sunX, sunY) || 1
     const sunDepth = (sunX * s + sunY * c) / shadowSpan
     const sunAcross = (sunY * s - sunX * c) / shadowSpan
-    const reflected = light.visibility > 0.01 && q > 0.0001 && sunDepth > 0.1
+    const visibility = light.visibility * air.direct
+    const reflected = visibility > 0.01 && q > 0.0001 && sunDepth > 0.1
     const hzR = hazeCol & 255
     const hzG = (hazeCol >> 8) & 255
     const hzB = (hazeCol >> 16) & 255
@@ -199,14 +200,14 @@ export function createTerrainRenderer(world) {
             if (((_nz[((gy & 255) << 8) | (gx & 255)] + tF) & 255) < 120) top = shade ? topShade[2] : foamCol
           } else if (shade === 0 && fine) {
             const n1 = _nz[((gy & 255) << 8) | (((gx + tW1) >> 2) & 255)]
-            if (n1 > 243) {
+            if (n1 > 255 - 12 * visibility) {
               const n2 = _nz[(((gy + 91) & 255) << 8) | (((gx + 1024 - tW2) >> 2) & 255)]
               if (n2 > 128) top = n1 > 252 ? sparkB : sparkA
             }
           }
           if (sheen > 0 && !shade && mat < 3 && Math.abs(px - sunLine) < shineW) {
             const glint = _nz[((gy & 255) << 8) | (((gx + tW2) >> 3) & 255)]
-            const strength = (1 - Math.abs(px - sunLine) / shineW) * sheen * light.visibility
+            const strength = (1 - Math.abs(px - sunLine) / shineW) * sheen * visibility
             if (glint * strength > 46) top = blend(top, glint > 193 ? sparkB : light.sunGlow, Math.round(244 * strength))
           }
           side = top

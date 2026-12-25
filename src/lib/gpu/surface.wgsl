@@ -104,7 +104,7 @@ fn sea(color: vec3f, x: f32, row: vec4f, uv: vec2i, kind: u32, shadow: bool) -> 
     }
   } else if (!shadow && row.w < 1.8) {
     let n = detail((uv.x + a) >> 2u, uv.y);
-    if (n > 243.0 && detail((uv.x + 1024 - b) >> 2u, uv.y + 91) > 128.0) {
+    if (n > 255.0 - 12.0 * view.skyLayer.w && detail((uv.x + 1024 - b) >> 2u, uv.y + 91) > 128.0) {
       out = paint(select(274u, 275u, n > 252.0));
     }
   }
@@ -113,7 +113,7 @@ fn sea(color: vec3f, x: f32, row: vec4f, uv: vec2i, kind: u32, shadow: bool) -> 
   let angle = height / max(1.0, row.x + 1.0 / view.lens.y);
   let sheen = clamp(1.0 - abs(angle - view.direction.w / view.direction.z) * 1.55, 0.0, 1.0);
   let width = max(1.0, view.size.x * (0.036 + 0.085 * (1.0 - sheen)));
-  let strength = max(0.0, 1.0 - abs(x - view.drift.z) / width) * sheen * view.sun.w;
+  let strength = max(0.0, 1.0 - abs(x - view.drift.z) / width) * sheen * view.skyLayer.w;
   let glint = detail((uv.x + b) >> 3u, uv.y);
   if (glint * strength > 46.0) {
     out = mix(out, paint(select(325u, 275u, glint > 193.0)), strength * (244.0 / 256.0));

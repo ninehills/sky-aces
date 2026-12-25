@@ -111,7 +111,7 @@ function checkCombinations(scene) {
 }
 
 function checkTurrets() {
-  const scene = flight({ bombers: 1 })
+  const scene = flight({ bombers: 1, playerType: 'fighter' })
   const counts = [0, 0, 0, 0, 0]
   assert.deepEqual(
     scene.radar.foes[0].turrets.map((t) => t.name),

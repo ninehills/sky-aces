@@ -1,3 +1,4 @@
+import { weatherNames } from '../src/lib/weather/climate.js'
 import { defaults } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { generateMap } from '../src/lib/eject/world.js'
@@ -92,6 +93,32 @@ function compareWeather(renderer) {
   return results
 }
 
+function compareSkies(renderer, base, map) {
+  const settings = {
+    ...base, intro: false, enemies: 0, interceptors: 0, bombers: 0, playerType: 'fighter',
+    followPointer: false, stunts: false, crash: false, view: 'chase', grain: 0,
+  }
+  const frames = []
+  for (const [weather, name] of Object.entries(weatherNames)) {
+    const scene = createScene({ ...settings, weather, timeOfDay: 'day' }, undefined, undefined, map)
+    scene.resize(tile.width, tile.height)
+    scene.setKeys(0, -0.75, false)
+    for (let i = 0; i < 570; i++) {
+      simulate(scene, 1 / 60)
+      scene.takeSounds()
+      if (i === 280) scene.setKeys(0, 0, false)
+      if (i === 493) check(scene.did.z > scene.weather.ceiling, name + ' 未爬升至云层上方')
+      if (i !== 4 && i !== 142 && i !== 493) continue
+      try {
+        frames.push(compare(scene, renderer))
+      } catch (error) {
+        throw new Error(name + ' 高度 ' + Math.round(scene.did.z) + ' ' + error.message)
+      }
+    }
+  }
+  return frames
+}
+
 function compareCabin(renderer, base, map) {
   const scene = createScene({ ...base, playerType: 'bomber', weather: 'rain', timeOfDay: 'sunset',
     view: 'chase', intro: false, enemies: 0, interceptors: 0, bombers: 0, stunts: false, grain: 0 }, undefined, undefined, map)
@@ -143,6 +170,8 @@ async function verify() {
     }
     const comparison = compareWeather(renderer)
     const cabin = compareCabin(renderer, base, map)
+    const skies = compareSkies(renderer, base, map)
+    lines.push('七种天气爬升对照 ' + skies.length + ' 帧　最大平均通道误差 ' + Math.max(...skies))
     lines.push('进出座舱和滚转对照 ' + cabin.length + ' 帧　最大平均通道误差 ' + Math.max(...cabin))
     lines.push('雷暴穿云、雷击和出云对照 ' + comparison.length + ' 帧　最大平均通道误差 ' + Math.max(...comparison))
     report.textContent = lines.join('\n')

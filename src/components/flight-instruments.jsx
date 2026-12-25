@@ -17,6 +17,8 @@ function conditions(scene) {
   if (air.charge > 0.06) return ['thunder', '雷击风险', 'warning']
   if (air.obscured) return ['fog', '云中隐蔽', 'cover']
   if (air.mist >= 0.15) return ['cloudy', '云层边缘', 'mist']
+  if (air.local > 0.24 && air.rainHere > 0.22) return ['rain', '强降雨区', 'warning']
+  if (air.deck > 0.72 && scene.did.z > air.ceiling + 48) return ['cloudy', '云层上方', 'calm']
   if (air.blend > 0.23 && air.name !== air.next) return [air.next, '转' + weatherNames[air.next], 'change']
   if (air.name === 'clear' && (scene.hour < 5 || scene.hour > 19)) return ['moon', '晴夜', 'calm']
   return [air.name, weatherNames[air.name], 'calm']
