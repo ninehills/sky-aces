@@ -1,5 +1,5 @@
 import { JET_W, JET_H, JET_L, JET_PIVOT_K, JET_PIVOT_Y, decodeJet } from './jet-model.js'
-import { exhaustPalette, nozzles } from './eject/exhaust.js'
+import { paintExhaust, nozzles } from './eject/exhaust.js'
 import { scarMap } from './eject/condition.js'
 import { shellOf, createVoxelPainter } from './voxel-sprite.js'
 import { newPalette, paintPalette } from './palette.js'
@@ -191,15 +191,15 @@ function rotor() {
 function exhaust() {
   const { put, shell } = volume(5, 49, -2, 2)
   for (let b = 0; b <= 24; b++) {
-    put(0, -b, 0, b < 6 ? 53 : b < 13 ? 52 : b < 20 ? 51 : 50)
+    put(0, -b, 0, b < 6 ? 64 : b < 13 ? 65 : b < 20 ? 66 : 67)
     if (b >= 17) continue
     for (const side of [-1, 1]) {
-      const edge = b < 6 ? 52 : b < 12 ? 51 : 50
+      const edge = b < 5 ? 65 : b < 10 ? 66 : b < 14 ? 67 : 68
       put(side, -b, 0, edge)
       put(0, -b, side, edge)
       if (b < 7) {
-        put(side, -b, 1, 51)
-        put(side, -b, -1, 51)
+        put(side, -b, 1, 67)
+        put(side, -b, -1, 67)
       }
     }
   }
@@ -280,7 +280,7 @@ export function aircraftIcon(type) {
   composeAircraft(painter, type, pose, [-0.5, 0.35, 1], width / 2, height / 2, 0.1, newTurrets(), 1, 0)
   const palettes = newPalette()
   paintPalette(palettes, byType[type].colors, { night: 0, dusk: 0, dawn: 0 })
-  if (type !== 'bomber') for (const row of palettes) row.set(exhaustPalette(0).nozzle, 49)
+  if (type !== 'bomber') paintExhaust(palettes, 0)
   painter.end(pixels, null, width, height, 0, palettes, 0xff160f0e, 3, null)
   return { width, height, data: new Uint8ClampedArray(pixels.buffer) }
 }

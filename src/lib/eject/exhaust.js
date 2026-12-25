@@ -23,6 +23,12 @@ export function exhaustPalette(thrust) {
   return thrust > 0.18 ? boost : cruise
 }
 
+export function paintExhaust(palette, thrust) {
+  const { nozzle, flame } = exhaustPalette(thrust)
+  for (const row of palette) row.set(nozzle, 49)
+  palette[2].set(flame, 64)
+}
+
 export function enginePower(jet, type, state) {
   if (jet === state.lead) return state.boost
   const nominal = state.p.speed * byType[type].speed / byType.fighter.speed

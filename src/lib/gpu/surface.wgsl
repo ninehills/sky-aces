@@ -215,7 +215,7 @@ fn smokeColor(air: Atmosphere, xy: vec2i, far: f32, below: vec3f) -> vec3f {
 fn visiblePart(at: vec2i) -> u32 {
   if (any(vec2u(at - vec2i(view.bounds.xy)) >= vec2u(view.size.zw))) { return 0u; }
   let mark = aircraftInk[rasterIndex(at)];
-  if ((mark & 511u) >= 256u && paintwork[mark >> 27u].layers != 0u) { return 0u; }
+  if ((mark & 511u) >= 256u) { return 0u; }
   return mark;
 }
 
@@ -236,7 +236,7 @@ fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, key: u32, behind: vec3f) -
     return mix(behind, throughAir(air, paintwork[id].depth, objectLight(air, edge)), alpha);
   }
   var color = unpack4x8unorm(paintwork[id].tones[mark & 511u]).rgb;
-  if (paintwork[id].layers == 0u && (near >> 9u) > (mark >> 9u) + 1536u) {
+  if ((mark & 511u) < 256u && paintwork[id].layers == 0u && (near >> 9u) > (mark >> 9u) + 1536u) {
     color = mix(color, edge, 0.5);
   }
   return mix(behind, throughAir(air, paintwork[id].depth, objectLight(air, color)), alpha);

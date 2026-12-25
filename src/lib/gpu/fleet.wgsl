@@ -109,7 +109,8 @@ fn aircraft(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) l
   let direction = parts[id].light.xyz;
   let brightness = dot(normal, direction) * inverseSqrt(max(0.00001, dot(normal, normal) * dot(direction, direction)));
   let tone = select(select(96u, 192u, brightness > 0.62), 0u, brightness < -0.45);
-  let color = (spec.z << 27u) | (aircraftColor(v, parts[id].base.w) + tone);
+  let base = aircraftColor(v, parts[id].base.w);
+  let color = (spec.z << 27u) | (base + select(tone, 192u, base >= 64u));
   let center = parts[id].base.xyz + axes * v.xyz;
   for (var i = 0u; i < count; i++) {
     let p = center + grid[i];

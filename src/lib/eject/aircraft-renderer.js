@@ -8,7 +8,7 @@ import { composeAircraft } from '../airframes.js'
 import { createVoxelPainter } from '../voxel-sprite.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
-import { enginePower, exhaustPalette } from './exhaust.js'
+import { enginePower, exhaustPalette, paintExhaust } from './exhaust.js'
 import { createPaint } from './paint.js'
 import { scarInk, scarMap } from './condition.js'
 import { blend } from './pixels.js'
@@ -148,10 +148,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     const power = type === 'bomber' ? 0 : enginePower(j, type, stateNow)
     const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner * (1 + 1.35 * power) : 0
     const palette = paint.shell(ax, base, stateNow, j)
-    if (type !== 'bomber') {
-      const { nozzle } = exhaustPalette(power)
-      for (const row of palette) row.set(nozzle, 49)
-    }
+    if (type !== 'bomber') paintExhaust(palette, power)
     const brush = frame.fleet?.airframe(distance, opacity, outlineCol, palette) ?? planePainter
     composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame, j.condition.grade)
     if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)

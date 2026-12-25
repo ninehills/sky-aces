@@ -59,6 +59,8 @@ export function shellOf(grid, W, L, H, pivot) {
   return { n: xs.length, x: new Float32Array(xs), y: new Float32Array(ys), z: new Float32Array(zs), c: new Uint8Array(cs), d: new Uint8Array(ds), reach: reach + 1 }
 }
 
+const solid = code => code !== 0 && (code & 64) === 0
+
 /** half way from one colour to another */
 const between = (a, b) => ((((a ^ b) & 0xfefefefe) >>> 1) + (a & b)) >>> 0
 
@@ -139,7 +141,7 @@ export function createVoxelPainter() {
         const sy = by + a * pose[1] + b * pose[4] + c * pose[7]
         const sd = pd + a * pose[2] + b * pose[5] + c * pose[8]
         const base = grade ? scarInk(m.c[v], m.scars[v], a, grade) : m.c[v]
-        const code = base + (tone[m.d[v]] << 8)
+        const code = base + ((base >= 64 ? 2 : tone[m.d[v]]) << 8)
         for (let o = 0; o < no; o++) {
           const x = Math.round(sx + offX[o])
           const y = Math.round(sy + offY[o])
@@ -181,15 +183,17 @@ export function createVoxelPainter() {
           let col
           if (code === 0) {
             if (x <= 0 || y <= 0 || x >= side - 1 || y >= side - 1) continue
-            if ((ink[at - 1] | ink[at + 1] | ink[at - side] | ink[at + side]) === 0) continue
+            if (!solid(ink[at - 1]) && !solid(ink[at + 1]) && !solid(ink[at - side]) && !solid(ink[at + side])) continue
             col = outline
+          } else if (!solid(code)) {
+            col = pals[2][code & 255]
           } else {
             const d = deep[at] - gap
             // a part of him in front of this one: this pixel is in its shadow line
-            const l = ink[at - 1] !== 0 && deep[at - 1] < d
-            const r = ink[at + 1] !== 0 && deep[at + 1] < d
-            const u = ink[at - side] !== 0 && deep[at - side] < d
-            const dn = ink[at + side] !== 0 && deep[at + side] < d
+            const l = solid(ink[at - 1]) && deep[at - 1] < d
+            const r = solid(ink[at + 1]) && deep[at + 1] < d
+            const u = solid(ink[at - side]) && deep[at - side] < d
+            const dn = solid(ink[at + side]) && deep[at + side] < d
             col = pals[code >> 8][code & 255]
             if (l || r || u || dn) col = between(col, outline)
           }
