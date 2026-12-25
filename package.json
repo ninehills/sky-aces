@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "lint": "eslint src tests",
-    "test": "node tests/flight.mjs"
+    "test": "node tests/flight.mjs && node tests/combat.mjs"
   },
   "dependencies": {
     "react": "19.2.8",

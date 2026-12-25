@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import FighterJetEject from './components/fighter-jet-eject.jsx'
 import { defaults, sections, optionLabels } from './controls.js'
+import { aircraft, countAvailable, MAX_ENEMIES } from './lib/aircraft.js'
+import { NumberEntry } from './components/number-entry.jsx'
+import { AircraftCounter } from './components/aircraft-counter.jsx'
 import './style.css'
 
 const paths = {
@@ -95,17 +98,8 @@ function VariantMenu({ restart, reset }) {
 
 function Numeric({ control, value, change }) {
   const { label, prop, min, max, step, default: initial } = control
-  const [draft, setDraft] = useState(null)
   const slider = control.control === 'slider'
   const fill = slider ? ((value - min) / (max - min)) * 100 : 0
-  const commit = (e) => {
-    const num = e.currentTarget.valueAsNumber
-    if (Number.isFinite(num)) {
-      const snapped = slider ? min + Math.round((num - min) / step) * step : Math.round(num)
-      change(slider ? Math.min(max, Math.max(min, Number(snapped.toFixed(5)))) : snapped)
-    }
-    setDraft(null)
-  }
   return (
     <div className="param num" title={label}>
       {slider && (
@@ -124,25 +118,7 @@ function Numeric({ control, value, change }) {
         </>
       )}
       <label htmlFor={prop}>{label}</label>
-      <input
-        type="number"
-        id={prop}
-        aria-label={label}
-        min={min}
-        max={max}
-        step={step}
-        value={draft ?? value}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') {
-            e.currentTarget.value = value
-            e.currentTarget.blur()
-          }
-        }}
-      />
+      <NumberEntry id={prop} label={label} min={min} max={max} step={step ?? 1} value={value} change={change} />
     </div>
   )
 }
@@ -190,6 +166,7 @@ function Controls({ settings, update }) {
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState({})
   const filter = query.trim().toLowerCase()
+  const total = aircraft.reduce((sum, m) => sum + settings[m.prop], 0)
   return (
     <aside aria-label="游戏参数">
       <div className="panel-title">
@@ -202,9 +179,11 @@ function Controls({ settings, update }) {
       <div className="groups" key={filter}>
         {sections.map(({ title, controls }) => {
           const visible = controls.filter(
-            ({ label, prop, visibleWhen }) =>
+            ({ label, prop, detail, options, visibleWhen }) =>
               (!visibleWhen || settings[visibleWhen.prop] === visibleWhen.equals) &&
-              [title, label, prop].some((text) => text.toLowerCase().includes(filter)),
+              [title, label, prop, detail || '', ...(options || []).map((option) => optionLabels[option])].some(
+                (text) => text.toLowerCase().includes(filter),
+              ),
           )
           if (!visible.length) return null
           const expanded = !collapsed[title] || !!filter
@@ -217,12 +196,41 @@ function Controls({ settings, update }) {
               >
                 <Icon name="down" size={12} />
                 {title}
+                {controls[0].control === 'aircraft' && (
+                  <span className="total" aria-live="polite" data-full={total === MAX_ENEMIES}>
+                    {total} / {MAX_ENEMIES} 架
+                  </span>
+                )}
               </button>
               {expanded && (
-                <ul>
+                <ul data-kind={controls[0].control}>
                   {visible.map((c) => (
                     <li key={c.prop} data-prop={c.prop}>
-                      <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
+                      {c.control === 'aircraft' ? (
+                        <AircraftCounter
+                          control={c}
+                          value={settings[c.prop]}
+                          max={countAvailable(settings, c.prop)}
+                          change={(value) => update(c.prop, value)}
+                        />
+                      ) : (
+                        <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
+                      )}
+                      {c.prop === 'gunSight' && settings.gunSight && (
+                        <div className="sight-key">
+                          <span>
+                            <b>+</b>机炮准星
+                          </span>
+                          <span>
+                            <i />
+                            提前量
+                          </span>
+                          <span>
+                            <i />
+                            已对准
+                          </span>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -245,7 +253,12 @@ function App() {
     setSettings(defaults)
     restart()
   }
-  const update = (prop, value) => setSettings((old) => ({ ...old, [prop]: value }))
+  const update = (prop, value) =>
+    setSettings((old) => {
+      const count = aircraft.some((m) => m.prop === prop)
+      const next = count ? Math.max(0, Math.min(countAvailable(old, prop), Math.round(value))) : value
+      return old[prop] === next ? old : { ...old, [prop]: next }
+    })
   return (
     <div className="workspace" data-panel={show}>
       <main>
@@ -279,7 +292,7 @@ function App() {
           </div>
         </header>
         <div className="game" aria-label="游戏画面">
-          <FighterJetEject key={run} {...settings} />
+          <FighterJetEject key={run} {...settings} onViewChange={(view) => update('view', view)} />
         </div>
       </main>
       {show && (

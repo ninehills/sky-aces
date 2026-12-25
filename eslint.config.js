@@ -18,4 +18,7 @@ export default [{
     'no-unexpected-multiline': 'error',
     'use-isnan': 'error',
   }
+}, {
+  files: ['src/**/*.js', 'tests/**/*.mjs'],
+  rules: { 'no-unused-vars': 'error' },
 }]

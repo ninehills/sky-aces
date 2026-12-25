@@ -1,12 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-// The fighter jet scene with crashes: hold a dive into the ground and the pilot ejects, comes
-// down under a parachute and is picked up by a new jet. It has its own copy of the scene
-// (src/lib/eject/scene.js), so the original component is untouched by anything done here.
-import { createScene, DEFAULT_PARAMS } from '../lib/eject/scene.js'
+import { createScene } from '../lib/eject/scene.js'
 import { createFlameLayer } from '../lib/flame-layer.js'
 import { createSound } from '../lib/sound.js'
 import { createTutorial, lessonWords } from '../lib/eject/tutorial.js'
-const KEYS = Object.keys(DEFAULT_PARAMS)
 const padKind = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : 'pad')
 
 // Intel: what does what, for whatever is flying the jet, in three short lists.
@@ -55,6 +51,7 @@ const lessonsFor = (input, o) => {
     ['Lock on', 'Keep an enemy ahead until the box turns red'],
     ['Missile', pad ? (ps ? '○' : 'B') : touch ? 'Missile' : 'M'],
   ]
+  if (o.gunSight) fight.push(['Lead sight', 'Place the cross on the cyan ring. Green means the shot is lined up.'])
   if (o.hunted) {
     fight.push(['Dodge a missile', 'Roll as the two rings meet'])
     fight.push(['Counter', `Missile straight after a dodge fires three${o.missiles > 0 ? ', and costs none' : ''}`])
@@ -101,13 +98,14 @@ const FLY = {
   TouchBoost: 'boost', // the on-screen Boost button counts as a key held down
 }
 export default function FighterJetEject({
-  pixelSize = 0,
-  showHint = true,
-  touchControls = 'auto',
-  sound = true,
-  volume = 0.6,
-  radio = true,
-  ...rest
+  pixelSize,
+  showHint,
+  touchControls,
+  sound,
+  volume,
+  radio,
+  onViewChange,
+  ...params
 }) {
   // the sound waits for a click, a touch or a key before it may start
   const soundRef = useRef(null)
@@ -165,20 +163,18 @@ export default function FighterJetEject({
   const sendKeysRef = useRef(() => {})
   // the finger that is steering: which one, when and where it came down, and whether it has moved since
   const steerRef = useRef(null)
-  // props → scene settings (anything left out falls back to its default)
-  const params = {
-    ...DEFAULT_PARAMS,
-  }
-  for (const k of KEYS) {
-    const v = rest[k]
-    if (v !== undefined && v !== null) params[k] = v
-  }
   if (noFire) params.flameStyle = 'pixel'
   const signature = JSON.stringify(params)
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const fireRef = useRef(null)
   const sceneRef = useRef(null)
+  const viewChange = useRef(onViewChange)
+  viewChange.current = onViewChange
+  const cycleView = (scene) => {
+    scene.toggleView()
+    viewChange.current?.(scene.view)
+  }
   const paramsRef = useRef(params)
   const pixelRef = useRef(pixelSize)
   const triggersRef = useRef({
@@ -416,7 +412,7 @@ export default function FighterJetEject({
         triggers.pad = gun
         scene.setFire(triggers.pad || triggers.mouse || triggers.touch)
       }
-      if (view && !pad.view) scene.toggleView()
+      if (view && !pad.view) cycleView(scene)
       const changed = turn !== pad.turn || climb !== pad.climb || thrust !== pad.thrust
       pad.turn = turn
       pad.climb = climb
@@ -454,7 +450,9 @@ export default function FighterJetEject({
       // what has just happened, and how things stand, for the sound
       const happened = scene.takeSounds()
       for (let i = 0; i < happened.length; i++) noise.play(happened[i])
-      noise.update(scene.audio)
+      const audio = scene.audio
+      if (intelRef.current) audio.gun = 0
+      noise.update(audio)
       if (scene.kills !== killsRef.current) {
         killsRef.current = scene.kills
         setKills(scene.kills)
@@ -537,6 +535,7 @@ export default function FighterJetEject({
       return !!el && el !== wrap && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName) || el.isContentEditable)
     }
     const onKey = (e) => {
+      if (e.target?.closest?.('aside, header')) return
       // I opens intel; I or Escape shuts it (wherever the focus is); while it is open the keys that
       // fly the jet do nothing
       if (intelRef.current) {
@@ -564,7 +563,7 @@ export default function FighterJetEject({
       if (e.code === 'Space' || e.key === ' ') {
         e.preventDefault()
         if (e.repeat) return
-        scene.toggleView()
+        cycleView(scene)
         return
       }
       // F: a loop back over the top; G: forward and under (which wants height under the jet)
@@ -682,7 +681,7 @@ export default function FighterJetEject({
     wake()
     const scene = sceneRef.current
     if (!scene) return
-    scene.toggleView()
+    cycleView(scene)
     wrapRef.current?.focus({
       preventScroll: true,
     }) // so the keys still fly it after a click
@@ -887,7 +886,8 @@ export default function FighterJetEject({
                 stick: params.invertY,
                 crash: params.crash,
                 armed: params.weapons,
-                hunted: params.weapons && params.foeFire && params.enemies > 0,
+                hunted: params.weapons && params.foeFire && params.enemies + params.interceptors > 0,
+                gunSight: params.gunSight,
                 ammo: params.ammo,
                 missiles: params.missiles,
                 reload: params.reload,
@@ -930,7 +930,7 @@ export default function FighterJetEject({
             <div
               role="status"
               aria-live="polite"
-              className="pointer-events-none absolute left-1/2 top-[calc(max(16px,env(safe-area-inset-top))_+_2.5rem)] w-[min(25rem,calc(100%-2rem))] -translate-x-1/2 rounded-[4px] bg-[#0b1a33]/80 px-3 pb-3 pt-2.5 font-mono text-[11px] leading-snug text-white/90 min-[940px]:top-[max(16px,env(safe-area-inset-top))]"
+              className="pointer-events-none absolute left-1/2 top-[calc(max(16px,env(safe-area-inset-top))_+_2.5rem)] w-[min(25rem,calc(100%-2rem))] -translate-x-1/2 rounded-[4px] bg-[#0b1a33]/80 px-3 pb-3 pt-2.5 font-mono text-[11px] leading-snug text-white/90 @min-[940px]:top-[max(16px,env(safe-area-inset-top))]"
             >
               <div className="flex items-center justify-between gap-3 uppercase leading-none tracking-[0.16em] text-white/55">
                 <span>{ended ? 'Tutorial' : `Tutorial · ${step.group}`}</span>

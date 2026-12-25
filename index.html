@@ -9,6 +9,9 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script type="module">
+      if (location.protocol === 'file:' && !import.meta.env) location.replace('./dist/index.html')
+      else import('./src/main.jsx')
+    </script>
   </body>
 </html>

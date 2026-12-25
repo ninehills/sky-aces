@@ -1,4 +1,88 @@
+import { aircraft } from './lib/aircraft.js'
+import { DEFAULT_RATE, MAX_RATE } from './lib/gunnery.js'
+
 export const sections = [
+  {
+    title: '敌机编队',
+    controls: aircraft.map(({ type, prop, label, detail }) => ({
+      type,
+      prop,
+      label,
+      detail,
+      control: 'aircraft',
+      default: 1,
+    })),
+  },
+  {
+    title: '空战',
+    controls: [
+      { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
+      {
+        prop: 'gunRate',
+        control: 'slider',
+        label: '机炮射速（发/秒）',
+        min: 1,
+        max: MAX_RATE,
+        step: 1,
+        default: DEFAULT_RATE,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
+        prop: 'gunSight',
+        control: 'switch',
+        label: '机炮准星与提前量',
+        default: true,
+        visibleWhen: { prop: 'weapons', equals: true },
+      },
+      {
+        prop: 'ammo',
+        control: 'slider',
+        label: '机炮备弹量（0 为无限）',
+        min: 0,
+        max: 1000,
+        step: 10,
+        visibleWhen: { prop: 'weapons', equals: true },
+        default: 300,
+      },
+      {
+        prop: 'missiles',
+        control: 'slider',
+        label: '导弹挂载量（0 为无限）',
+        min: 0,
+        max: 12,
+        step: 1,
+        visibleWhen: { prop: 'weapons', equals: true },
+        default: 6,
+      },
+      {
+        prop: 'reload',
+        control: 'slider',
+        label: '机炮和导弹装填时间（秒）',
+        min: 0,
+        max: 15,
+        step: 0.5,
+        visibleWhen: { prop: 'weapons', equals: true },
+        default: 5,
+      },
+      {
+        prop: 'foeFire',
+        control: 'switch',
+        label: '允许敌机开火',
+        visibleWhen: { prop: 'weapons', equals: true },
+        default: true,
+      },
+      {
+        prop: 'slowMo',
+        control: 'slider',
+        label: '闪避慢动作时长（秒，0 为关闭）',
+        min: 0,
+        max: 2.5,
+        step: 0.05,
+        visibleWhen: { prop: 'weapons', equals: true },
+        default: 1.3,
+      },
+    ],
+  },
   {
     title: '操作辅助',
     controls: [
@@ -74,69 +158,6 @@ export const sections = [
       { prop: 'followPointer', control: 'switch', label: '跟随鼠标飞行', default: true },
       { prop: 'invertY', control: 'switch', label: '向后拉杆爬升，向前推杆俯冲', default: true },
       { prop: 'stunts', control: 'switch', label: '自动驾驶时翻滚', default: true },
-    ],
-  },
-  {
-    title: '空战',
-    controls: [
-      { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
-      {
-        prop: 'ammo',
-        control: 'slider',
-        label: '机炮备弹量（0 为无限）',
-        min: 0,
-        max: 1000,
-        step: 10,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 300,
-      },
-      {
-        prop: 'missiles',
-        control: 'slider',
-        label: '导弹挂载量（0 为无限）',
-        min: 0,
-        max: 12,
-        step: 1,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 6,
-      },
-      {
-        prop: 'reload',
-        control: 'slider',
-        label: '机炮和导弹装填时间（秒）',
-        min: 0,
-        max: 15,
-        step: 0.5,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 5,
-      },
-      {
-        prop: 'enemies',
-        control: 'slider',
-        label: '敌机数量',
-        min: 0,
-        max: 5,
-        step: 1,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 3,
-      },
-      {
-        prop: 'foeFire',
-        control: 'switch',
-        label: '允许敌机开火',
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: true,
-      },
-      {
-        prop: 'slowMo',
-        control: 'slider',
-        label: '闪避慢动作时长（秒，0 为关闭）',
-        min: 0,
-        max: 2.5,
-        step: 0.05,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 1.3,
-      },
     ],
   },
   {
@@ -294,4 +315,16 @@ export const sections = [
 
 export const defaults = Object.fromEntries(sections.flatMap((group) => group.controls.map((c) => [c.prop, c.default])))
 
-export const optionLabels = { auto: '自动', on: '开启', off: '关闭', top: '俯视', chase: '追尾', cockpit: '座舱', day: '白天', sunset: '黄昏', night: '夜晚', pixel: '像素', realistic: '写实' }
+export const optionLabels = {
+  auto: '自动',
+  on: '开启',
+  off: '关闭',
+  top: '俯视',
+  chase: '追尾',
+  cockpit: '座舱',
+  day: '白天',
+  sunset: '黄昏',
+  night: '夜晚',
+  pixel: '像素',
+  realistic: '写实',
+}

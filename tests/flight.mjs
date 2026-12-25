@@ -12,11 +12,11 @@ for (const { logicalPath, byteSize, sha256 } of assets) {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, logicalPath)
 }
 assert.equal(assets.length, 32)
-assert.equal(sections.flatMap(s => s.controls).length, Object.keys(defaults).length)
+assert.equal(sections.flatMap((s) => s.controls).length, Object.keys(defaults).length)
 
 const scene = createScene(defaults)
 scene.resize(270, 190)
-const tick = frames => {
+const tick = (frames) => {
   for (let i = 0; i < frames; i++) scene.step(1 / 60)
 }
 const render = () => {
@@ -56,7 +56,12 @@ assert.equal(scene.ammo.missiles, 1)
 assert.ok(scene.takeSounds().includes('reload'))
 
 let card
-const tutor = createTutorial(scene, { change: step => { card = step }, chime() {} })
+const tutor = createTutorial(scene, {
+  change: (step) => {
+    card = step
+  },
+  chime() {},
+})
 tutor.setFlyer('pointer')
 tutor.start({ armed: true, crash: true })
 assert.equal(card.count, 14)
@@ -82,3 +87,74 @@ assert.equal(scene.ammo.rounds, defaults.ammo)
 assert.equal(scene.ammo.missiles, defaults.missiles)
 render()
 console.log('通过素材校验、三视角渲染、飞行、弹药装填、14 步教程切换和竖屏场景验证')
+
+function completeTraining() {
+  const flight = createScene(defaults)
+  flight.resize(270, 190)
+  const finished = new Set()
+  let lesson,
+    loopStarted = false
+  const course = createTutorial(flight, {
+    change(next) {
+      lesson = next
+      if (next?.phase === 'done') finished.add(next.id)
+    },
+    chime() {},
+  })
+  course.setFlyer('pointer')
+  course.start({ armed: true, crash: true })
+  const count = lesson.count
+  for (let frame = 0; frame < 60 * 120 && course.on; frame++) {
+    const id = lesson.phase === 'do' ? lesson.id : ''
+    const { height, threat, counterOpen, out } = flight.did
+    let turn = 0,
+      climb = 0
+    if (id === 'turn') turn = 1
+    if (id === 'climb') climb = -1
+    if (id === 'dive' || (id === 'eject' && !out)) climb = 1
+    if (id === 'view') flight.toggleView()
+    if (id === 'roll') {
+      flight.press()
+      flight.release()
+    }
+    if (id === 'backflip') flight.loop(1)
+    if (id === 'frontflip' && !loopStarted) {
+      if (height < 220) climb = -1
+      else {
+        flight.loop(-1)
+        loopStarted = true
+      }
+    }
+    if (id === 'lock' || id === 'missile') {
+      const {
+        me,
+        foes: [foe],
+        locked,
+      } = flight.radar
+      const a = Math.atan2(foe.x - me.x, -(foe.y - me.y)) - me.yaw
+      turn = Math.atan2(Math.sin(a), Math.cos(a)) * 2.2
+      if (id === 'missile' && locked && !flight.did.launched) flight.missile()
+    }
+    if ((id === 'dodge' || id === 'counter') && threat < 0.34) flight.roll()
+    if (id === 'counter' && counterOpen) flight.missile()
+    flight.setKeys(turn, climb, id === 'thrust')
+    flight.setFire(id === 'cannon')
+    flight.step(1 / 60)
+    course.tick(1 / 60)
+    if (frame % 60 === 0) flight.render()
+  }
+  assert.equal(lesson, null)
+  assert.equal(finished.size, count)
+  assert.equal(flight.did.rounds, 24)
+  assert.equal(flight.did.launched, 4)
+  assert.equal(flight.did.downed, 1)
+  assert.equal(flight.did.evades, 1)
+  assert.equal(flight.did.counters, 1)
+  assert.equal(flight.did.out, false)
+  assert.deepEqual(
+    flight.radar.foes.map((f) => f.type),
+    ['fighter', 'interceptor', 'bomber'],
+  )
+}
+completeTraining()
+console.log('通过完整飞行教程，依次完成 14 项训练及三机型编队恢复')

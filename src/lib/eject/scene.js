@@ -9,7 +9,7 @@
 // the jet. The camera slides between them, so the switch is a single continuous move.
 
 import {
-  JET_W, JET_L, JET_H, JET_PALETTE, decodeJet,
+  JET_W, JET_L, JET_H, decodeJet,
   JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_ENGINE_R, JET_NOZZLE_K,
   JET_WINGTIP_A, JET_WINGTIP_K, JET_WINGTIP_Y,
 } from '../jet-model.js'
@@ -17,63 +17,19 @@ import { PILOT_W, PILOT_L, PILOT_H, PILOT_PIVOT, PILOT_SILL, PILOT_RISER, PILOT_
 import { createVoxelPainter, shellOf } from '../voxel-sprite.js'
 import { createPost } from '../post.js'
 import { buildCockpit, drawCockpit } from '../cockpit.js'
-
-export const DEFAULT_PARAMS = {
-  speed: 92,
-  boost: 1.8,
-  agility: 1.25,
-  altitude: 64,
-  ceiling: 300,
-  clearance: 7,
-  bank: 52,
-  spread: 1,
-  jetScale: 1,
-  cameraFollow: 0.6,
-  view: 'top',
-  chaseDistance: 2.6,
-  chaseAngle: 12,
-  chaseSize: 0.19,
-  transition: 1.4,
-  timeOfDay: 'day',
-  clouds: 0.45,
-  land: 0.33,
-  seed: 7,
-  afterburner: 0.8,
-  flameStyle: 'pixel',
-  trails: true,
-  wingmen: 0,
-  shadow: true,
-  followPointer: true,
-  invertY: true,
-  crash: true,
-  ejectZoom: 0.8,
-  bloom: 0.5,
-  vivid: 0.25,
-  vignette: 0.3,
-  grain: 0,
-  flash: 0.6,
-  shake: 1,
-  wake: 1,
-  weapons: true,
-  enemies: 3,
-  foeFire: true,
-  cloudCut: true,
-  slowMo: 1.3,
-  ammo: 300,
-  missiles: 6,
-  reload: 5,
-  stunts: true,
-  intro: true,
-  bodyColor: '#545969',
-  accentColor: '#f0580e',
-  canopyColor: '#1e8ca0',
-}
+import { aircraft, byType, newTurrets, roster } from '../aircraft.js'
+import { newPalette, paintPalette, baseColors, pack, grade } from '../palette.js'
+import { composeAircraft } from '../airframes.js'
+import { flyBomber, interceptorPass } from '../enemy-flight.js'
+import {
+  CANNON_SPEED as SHOT_SPEED, ENEMY_SHOT_SPEED as FOE_SHOT, SHOT_LIFE,
+  DEFAULT_RATE, cannonRate, cannonSight, roundHits, stepTurrets,
+} from '../gunnery.js'
 
 // ───────────────────────────────────────────────────────────── constants
 const N = 2048 // world size (wraps)
 const NM = N - 1
 const NSHIFT = 11
-const HMAX = 40 // tallest terrain stack, trees included
 
 const NC = 1024 // cloud map size (wraps)
 const NCM = NC - 1
@@ -96,17 +52,14 @@ const SMOKE_N = 360 // puffs of smoke kept alive at once
 const SMOKE_F = 10 // numbers kept per puff
 const DEBRIS_N = 56 // bits of wreckage (and sparks) in the air at once
 const DEBRIS_F = 8 // numbers kept per bit: x y z, speed x y z, when it was thrown, what it is
-const SHOT_N = 72 // cannon rounds in the air at once
+const SHOT_N = 384 // cannon rounds in the air at once
 const SHOT_F = 8 // numbers kept per round: x y z, speed x y z, when it was fired, whose it is (0 the player's, 1 the enemy's)
-const SHOT_SPEED = 620 // how fast a round leaves the jet, px per second
-const SHOT_LIFE = 0.95 // seconds it flies
-const SHOT_RATE = 18 // rounds a second, from the two guns in turn
 const GUN_A = 9 // where the guns are slung: this far out along each wing, in jet pixels
 const GUN_B = 2 // … this far ahead of the jet's middle
 const GUN_H = -1.8 // … and this far under the wing
 const GUN_MEET = 520 // the two streams are set to cross this far ahead, px
 const RAIL_A = 13.5 // the missiles hang further out, near the wingtips
-const CASE_N = 48 // spent cartridge cases in the air at once
+const CASE_N = 96 // spent cartridge cases in the air at once
 const CASE_F = 7 // numbers kept per case: x y z, speed x y z, when it was thrown out
 const CASE_LIFE = 1.5 // seconds one is followed for as it falls
 const MISSILE_N = 6 // missiles in the air at once
@@ -116,10 +69,7 @@ const MISSILE_BURN = 1.9 // … and burns for
 const MISSILE_PUSH = 430 // full thrust, px per second per second
 const MISSILE_TOP = 400 // the fastest it flies, px per second faster than the jet's cruise
 const MISSILE_TURN = 3.4 // how sharply one that has a target can turn after it, rad per second
-const FOE_MAX = 5 // enemy jets at once
-const FOE_HP = 5 // cannon rounds one takes
 const HULL = 6 // cannon rounds the player's jet takes
-const FOE_SHOT = 380 // how fast an enemy's round flies, px per second: slower than the player's, so it can be seen coming
 const FOE_MISSILE_HIT = 4 // what one of the enemy's missiles takes off the player's hull
 const PARRY = 0.6 // a roll throws a missile off if it is no further through than this when the missile arrives (it takes 0.85 s)
 const SLOW_RATE = 0.13 // how fast time goes in the slow motion of a missile thrown off
@@ -172,8 +122,6 @@ const FLAME_GROW = 1.3 // a smooth flame fades out along its length, so it is dr
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
 // ───────────────────────────────────────────────────────────── helpers
-const pack = (r, g, b) =>
-  ((255 << 24) | (clamp255(b) << 16) | (clamp255(g) << 8) | clamp255(r)) >>> 0
 /** one colour over another, k parts in 256 */
 function blend(bg, fg, k) {
   const r = ((bg & 255) * (256 - k) + (fg & 255) * k) >> 8
@@ -197,12 +145,7 @@ const BRASS = [pack(255, 240, 170), pack(232, 184, 78), pack(150, 106, 40)] // a
 const SUN_DAY = pack(255, 246, 222)
 const SUN_SUNSET = pack(255, 170, 92)
 const SUN_NIGHT = pack(150, 190, 255)
-function clamp255(v) {
-  return v < 0 ? 0 : v > 255 ? 255 : v | 0
-}
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v)
-const lum = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
-
 function mulberry32(seed) {
   let a = seed | 0
   return () => {
@@ -240,22 +183,6 @@ export function parseColor(str, fallback) {
     if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) return [parts[0], parts[1], parts[2]]
   }
   return fallback
-}
-
-/** colour grading per time of day (amount 0..1) */
-function grade(c, tod, amount) {
-  if (tod === 'day' || amount <= 0) return c
-  let r, g, b
-  if (tod === 'sunset') {
-    r = 0.95 * c[0] + 0.1 * c[1] + 12
-    g = 0.72 * c[1] + 0.05 * c[0] + 4
-    b = 0.7 * c[2] + 0.08 * c[0] + 10
-  } else {
-    r = 0.22 * c[0] + 2
-    g = 0.3 * c[1] + 6
-    b = 0.5 * c[2] + 22
-  }
-  return [c[0] + (r - c[0]) * amount, c[1] + (g - c[1]) * amount, c[2] + (b - c[2]) * amount]
 }
 
 // tileable value noise, one octave added into `field`
@@ -399,12 +326,10 @@ export function createScene(initial) {
   }
 
   // ── palettes (rebuilt when colours or the time of day change)
-  const jetPal = new Uint32Array(96)
-  const jetPalLit = new Uint32Array(96) // one tone up, for surfaces turned to the sun
-  const jetPalDim = new Uint32Array(96) // one tone down, for surfaces turned away
-  const foePal = new Uint32Array(96) // the same three for an enemy's jet: rust red, with yellow markings and dark glass
-  const foePalLit = new Uint32Array(96)
-  const foePalDim = new Uint32Array(96)
+  const inkPals = newPalette()
+  const [jetPalDim, jetPal, jetPalLit] = inkPals
+  const enemyPals = Object.fromEntries(aircraft.map(({ type }) => [type, newPalette()]))
+  const [foePalDim, foePal, foePalLit] = enemyPals.fighter
   let outlineCol = 0
   const topLit = new Uint32Array(NMAT)
   const topShade = new Uint32Array(NMAT)
@@ -427,51 +352,9 @@ export function createScene(initial) {
 
   function rebuildPalettes() {
     const tod = p.timeOfDay
-    // jet: recolour each family from its key tone
-    const keys = {
-      0: { key: 4, col: parseColor(p.bodyColor, [84, 89, 105]), def: [84, 89, 105] },
-      1: { key: 3, col: parseColor(p.accentColor, [240, 88, 14]), def: [240, 88, 14] },
-      2: { key: 3, col: parseColor(p.canopyColor, [30, 140, 160]), def: [30, 140, 160] },
-    }
-    const keyLum = {}
-    for (const row of JET_PALETTE) {
-      const fam = row[4]
-      if (fam < 3 && ((row[0] - 1) & 15) === keys[fam].key) keyLum[fam] = lum([row[1], row[2], row[3]])
-    }
-    const jetAmount = tod === 'sunset' ? 0.5 : tod === 'night' ? 0.16 : 0
-    const paint = (pal, lit, dim, cols) => {
-      for (const row of JET_PALETTE) {
-        const idx = row[0]
-        const fam = row[4]
-        let c = [row[1], row[2], row[3]]
-        if (fam < 3) {
-          const k = keys[fam]
-          const col = cols[fam]
-          const same = col[0] === k.def[0] && col[1] === k.def[1] && col[2] === k.def[2]
-          if (!same) {
-            const l = lum(c)
-            const kl = keyLum[fam] || 100
-            if (l <= kl) {
-              const f = l / kl
-              c = [col[0] * f, col[1] * f, col[2] * f]
-            } else {
-              const f = (l - kl) / (255 - kl)
-              c = [col[0] + (255 - col[0]) * f, col[1] + (255 - col[1]) * f, col[2] + (255 - col[2]) * f]
-            }
-          }
-          c = grade(c, tod, jetAmount)
-        }
-        pal[idx] = pack(c[0], c[1], c[2])
-      }
-      for (const row of JET_PALETTE) {
-        const idx = row[0]
-        const fam = row[4]
-        lit[idx] = fam < 3 && pal[idx + 1] ? pal[idx + 1] : pal[idx]
-        dim[idx] = fam < 3 && ((idx - 1) & 15) > 0 ? pal[idx - 1] : pal[idx]
-      }
-    }
-    paint(jetPal, jetPalLit, jetPalDim, [keys[0].col, keys[1].col, keys[2].col])
-    paint(foePal, foePalLit, foePalDim, [[136, 58, 50], [246, 206, 64], [46, 44, 56]])
+    const colors = [p.bodyColor, p.accentColor, p.canopyColor].map((c, i) => parseColor(c, baseColors[i]))
+    paintPalette(inkPals, colors, tod)
+    for (const model of aircraft) paintPalette(enemyPals[model.type], model.colors, tod)
     cockpit = null // repainted in the new colours shortly
     cockpitDue = 0.3
     const oc = tod === 'night' ? [44, 64, 118] : grade([13, 15, 26], tod, 0.3)
@@ -746,6 +629,7 @@ export function createScene(initial) {
   let colHi = 0
   let rowLo = 0
   let rowHi = 0
+  let frameW = 0
   let frameH = 0 // height of the frame on screen (H is the sheet's while the world is drawn on it)
   let backdrop = new Uint32Array(0) // what was behind a jet, kept while it fades in or out
   let sheetBackdrop = new Uint32Array(0)
@@ -774,7 +658,6 @@ export function createScene(initial) {
   let vCos = 1
   let vSin = 0
   let vYaw = 0
-  let vIn = 0 // 0..1: how far into the cockpit the camera is
   const smoke = new Float32Array(SMOKE_N * SMOKE_F) // x, y, z, born, size, push x, push y, strength, life
   let smokeHead = 0
   let smokeClock = 0
@@ -821,7 +704,7 @@ export function createScene(initial) {
   const debris = new Float32Array(DEBRIS_N * DEBRIS_F).fill(-1)
   let debrisHead = 0
   // the cannon and the missiles
-  const shots = new Float32Array(SHOT_N * SHOT_F).fill(-1e9)
+  const shots = new Float64Array(SHOT_N * SHOT_F).fill(-1e9)
   let shotHead = 0
   // the spent cases the guns throw out: they fall away behind and below, turning over
   const cases = new Float32Array(CASE_N * CASE_F).fill(-1e9)
@@ -835,6 +718,7 @@ export function createScene(initial) {
   let missileLoad = 0
   const ammoOut = { rounds: 0, roundsMax: 0, gunLoad: 0, missiles: 0, missilesMax: 0, missileLoad: 0 }
   let gunDue = 0 // seconds until the next round
+  let lastRound = -Infinity
   let gunSide = 1 // the rounds leave one side of the nose, then the other
   let muzzleL = 0 // 1 → 0: the flash at each gun's muzzle
   let muzzleR = 0
@@ -951,7 +835,6 @@ export function createScene(initial) {
     const top = 1 - vC - vK
     const jolt = shake > 0 ? shake * 3.2 * clamp(p.shake, 0, 3) : 0
     vCx = (W >> 1) + Math.round(Math.sin(time * 91) * jolt)
-    vIn = vK
     cam.x = follow.x
     cam.y = follow.y
     cam.alt = follow.alt
@@ -1133,6 +1016,8 @@ export function createScene(initial) {
   const reloadTime = () => clamp(p.reload, 0, 120)
   /** the cannon full and every rail loaded: a new jet, or the settings changed */
   function rearm() {
+    gunDue = 0
+    lastRound = -Infinity
     roundsLeft = roundsMax()
     missilesLeft = missilesMax()
     gunLoad = 0
@@ -1144,6 +1029,8 @@ export function createScene(initial) {
   function setParams(next) {
     const prev = p
     p = { ...next }
+    if (prev.gunRate !== p.gunRate) gunDue *= cannonRate(prev.gunRate) / cannonRate(p.gunRate)
+    if ((prev.foeFire && !p.foeFire) || (prev.weapons && !p.weapons)) clearHostileFire()
     if (prev.ammo !== p.ammo || prev.missiles !== p.missiles) rearm()
     if (prev.seed !== p.seed) { worldDirty = 0.2; reseat = true }
     if (prev.land !== p.land) worldDirty = 0.2
@@ -1534,10 +1421,9 @@ export function createScene(initial) {
 
   // ── the enemy
   /** puts an enemy jet in the sky: somewhere ahead of the player to begin with, further off and anywhere round after */
-  function placeFoe(i, first) {
-    const f = foes[i]
+  function positionFoe(f, first) {
     const me = pilotAt()
-    const n = i * 37 + ((time * 10) | 0) * 3
+    const n = f.slot * 37 + ((time * 10) | 0) * 3
     const a = me.yaw + (hash8(n + 5) / 255 - 0.5) * (first ? 2 : 5.4)
     const d = (first ? 360 : 640) + (hash8(n + 11) / 255) * 260
     const j = f.j
@@ -1558,27 +1444,95 @@ export function createScene(initial) {
       j.vx = Math.sin(j.yaw) * p.speed
       j.vy = -Math.cos(j.yaw) * p.speed
     }
+    if (f.type === 'bomber') {
+      j.z = Math.max(groundAt(j.x, j.y) + 44, me.z + 16 + 12 * Math.sin(f.wob))
+      j.yaw = me.yaw + (f.wob % 2 < 1 ? -0.45 : 0.45)
+    }
+    if (f.type === 'interceptor') j.yaw += Math.PI * 0.8
     j.yawRate = 0
     j.roll = 0
     j.pitch = 0
-    j.glass = true
+    j.trailLen = 0
+    j.lastTrailX = j.x
+    j.lastTrailY = j.y
+  }
+
+  function placeFoe(f, first) {
+    positionFoe(f, first)
+    f.j.glass = true
+    f.atk = false
+    f.burst = 0
+    f.cool = 1
+    f.due = 0
+    f.pass = 0
+    f.turrets = f.type === 'bomber' ? newTurrets() : []
     f.state = 0
-    f.hp = FOE_HP
+    f.hp = byType[f.type].hp
     f.t = 0
     f.vz = 0
   }
+  function clearHostileFire() {
+    for (const m of inbound) m.on = false
+    for (let o = 0; o < shots.length; o += SHOT_F) if (shots[o + 7] === 1) shots[o + 6] = -1e9
+    for (const f of foes) {
+      f.atk = false
+      f.burst = 0
+    }
+    threatT = 99
+    foeGun = 0
+  }
+
   function syncFoes() {
-    const want = drill === 'calm' ? 0 : drill ? 1 : clamp(Math.round(p.enemies), 0, FOE_MAX)
-    while (foes.length < want) {
+    const types = drill === 'calm' ? [] : drill ? ['fighter'] : roster(p)
+    if (foes.length === types.length && foes.every((f, i) => f.type === types[i])) return
+    const previous = foes.splice(0)
+    const pools = Object.fromEntries(aircraft.map(({ type }) => [type, previous.filter((f) => f.type === type)]))
+    const retained = types.map((type) => pools[type].shift())
+    const occupied = new Set(retained.filter(Boolean).map((f) => f.slot))
+    let slot = 0
+    for (const [i, type] of types.entries()) {
+      if (retained[i]) {
+        foes.push(retained[i])
+        continue
+      }
+      while (occupied.has(slot)) slot++
       const j = makeJet(0, 0, 0, 0)
       j.foe = true
-      foes.push({ j, state: 0, hp: FOE_HP, t: 0, wob: foes.length * 2.4 + 0.7, vz: 0, atk: false, atkT: 7 + foes.length * 4, burst: 0, due: 0, cool: 1 })
-      placeFoe(foes.length - 1, true)
+      const f = { type, j, slot, wob: slot * 2.4 + 0.7, atkT: type === 'interceptor' ? 4 + slot * 0.65 : 7 + slot * 4 }
+      placeFoe(f, true)
+      foes.push(f)
+      slot++
     }
-    if (foes.length > want) foes.length = want
-    if (lockOn >= foes.length) { lockOn = -1; lockT = 0 }
-    for (const m of missiles) if (m.target >= foes.length) m.target = -1
+    const remap = (i) => (i < 0 ? -1 : foes.indexOf(previous[i]))
+    lockOn = remap(lockOn)
+    if (lockOn < 0) lockT = 0
+    for (const missile of missiles) missile.target = remap(missile.target)
+    for (const missile of inbound) {
+      missile.from = remap(missile.from)
+      if (missile.from < 0) missile.on = false
+    }
+    counterFoe = remap(counterFoe)
+    volleyAt = remap(volleyAt)
+    if (volleyAt < 0) volley = 0
+    if (!foes.length) clearHostileFire()
   }
+
+  function enemyRound(x, y, z, vx, vy, vz) {
+    const o = shotHead * SHOT_F
+    const n = shotHead * 11 + ((time * 60) | 0)
+    shots[o] = x
+    shots[o + 1] = y
+    shots[o + 2] = z
+    shots[o + 3] = vx * FOE_SHOT + (hash8(n * 13) - 128) * 0.16
+    shots[o + 4] = vy * FOE_SHOT + (hash8(n * 29) - 128) * 0.16
+    shots[o + 5] = vz * FOE_SHOT + (hash8(n * 43) - 128) * 0.11
+    shots[o + 6] = time
+    shots[o + 7] = 1
+    shotHead = (shotHead + 1) % SHOT_N
+    const d = Math.hypot(x - jets[0].x, y - jets[0].y, z - jets[0].z)
+    foeGun = Math.max(foeGun, 1 / (1 + (d / 300) ** 2))
+  }
+
   const lead0 = () => jets[0]
   /** the enemy's missiles in the air: after the player, until one is thrown off or arrives */
   function stepInbound(dt) {
@@ -1738,7 +1692,7 @@ export function createScene(initial) {
       const j = f.j
       if (f.state === 2) {
         f.t -= dt
-        if (f.t <= 0) placeFoe(i, false)
+        if (f.t <= 0) placeFoe(f, false)
         continue
       }
       if (f.state === 1) {
@@ -1774,12 +1728,18 @@ export function createScene(initial) {
       const dx = me.x - j.x
       const dy = me.y - j.y
       const dist = Math.hypot(dx, dy)
+      if (f.type === 'bomber') {
+        if (dist > 1450 && !missiles.some((m) => m.on && m.target === i)) positionFoe(f, true)
+        flyBomber(f, me, p.speed, time, dt, groundAt)
+        f.atk = stepTurrets(f, axes(j), lead, riseNow, sc, dt, fight, enemyRound)
+        continue
+      }
       // (one that is after the player does not give up while it is still on its way to him)
       if (!f.atk || dist < 460) f.atkT -= dt
       if (!fight) f.atk = false
       else if (drill) f.atk = true
       else if (f.atkT <= 0) {
-        const others = foes.filter((o) => o !== f && o.atk && o.state === 0).length
+        const others = foes.filter((o) => o !== f && o.type !== 'bomber' && o.atk && o.state === 0).length
         f.atk = !f.atk && others < 2
         f.atkT = (f.atk ? 11 : 4) + (hash8(i * 31 + ((time * 10) | 0)) / 255) * 5
       }
@@ -1830,6 +1790,12 @@ export function createScene(initial) {
       } else if (dist < 130 && Math.abs(toMe) < 2.4) want = toMe > 0 ? -0.9 : 0.9
       const hunted = (lockOn === i && lockT >= LOCK_TIME) || missiles.some((m) => m.on && m.target === i)
       if (hunted && drill !== 'target') want += 0.75 * Math.sign(Math.sin(time * 1.9 + f.wob))
+      if (f.type === 'interceptor') {
+        const pass = interceptorPass(f, dist, p.speed, Math.hypot(lead.vx, lead.vy), want, dt)
+        want = pass.turn
+        sp = pass.speed
+        if (f.pass > 0) aimed = false
+      }
       j.yawRate += (want - j.yawRate) * (1 - Math.exp(-dt * 2.2))
       j.yaw += j.yawRate * dt
       j.roll += (clamp(j.yawRate / 0.9, -1.2, 1.2) * 0.9 - j.roll) * (1 - Math.exp(-dt * 4))
@@ -1844,10 +1810,11 @@ export function createScene(initial) {
       const goal = Math.max(groundAt(j.x + j.vx * 0.8, j.y + j.vy * 0.8) + 30, groundAt(j.x, j.y) + 22, level)
       const dz = clamp((goal - j.z) * (1 - Math.exp(-dt * 1.2)), -(f.atk ? 70 : 34) * dt, (f.atk ? 80 : 46) * dt)
       j.z += dz
+      if (dt > 0) f.vz = dz / dt
       j.pitch += (clamp(dz / Math.max(dt, 1e-4) / v, -0.5, 0.5) - j.pitch) * (1 - Math.exp(-dt * 3))
       // now and then, from further back, a missile: it comes after the player, who can throw it
       // off only by rolling just as it arrives
-      if (f.atk && fight && foeMissileWait <= 0 && dist > 250 && dist < 640 && offAim < 0.3 && !inbound.some((m) => m.on)) {
+      if (f.atk && fight && f.pass <= 0 && foeMissileWait <= 0 && dist > 250 && dist < 640 && offAim < 0.3 && !inbound.some((m) => m.on)) {
         const m = inbound[0]
         const fwd = Math.hypot(j.vx, j.vy) || 1
         m.on = true
@@ -1867,6 +1834,7 @@ export function createScene(initial) {
         sound('foeMissile')
       }
       // its gun: a burst when the player is in its sights, then a pause
+      if (!fight) f.burst = 0
       f.cool -= dt
       if (aimed && f.cool <= 0 && f.burst <= 0) { f.burst = 0.6; f.due = 0 }
       if (f.burst > 0) {
@@ -1876,20 +1844,9 @@ export function createScene(initial) {
         const al = Math.hypot(ax, ay, az) || 1
         while (f.due <= 0) {
           f.due += 1 / 9
-          const o = shotHead * SHOT_F
-          const n = shotHead * 11 + ((time * 60) | 0)
           const fwd = Math.hypot(j.vx, j.vy) || 1
-          shots[o] = j.x + (j.vx / fwd) * 14 * sc
-          shots[o + 1] = j.y + (j.vy / fwd) * 14 * sc
-          shots[o + 2] = j.z
-          // (it does not shoot quite straight)
-          shots[o + 3] = (ax / al) * FOE_SHOT + (hash8(n * 13) - 128) * 0.16
-          shots[o + 4] = (ay / al) * FOE_SHOT + (hash8(n * 29) - 128) * 0.16
-          shots[o + 5] = (az / al) * FOE_SHOT + (hash8(n * 43) - 128) * 0.11
-          shots[o + 6] = time
-          shots[o + 7] = 1
-          shotHead = (shotHead + 1) % SHOT_N
-          foeGun = Math.max(foeGun, 1 / (1 + (dist / 300) ** 2))
+          const offset = (f.type === 'interceptor' ? 25 : 14) * sc
+          enemyRound(j.x + j.vx / fwd * offset, j.y + j.vy / fwd * offset, j.z, ax / al, ay / al, az / al)
         }
       }
     }
@@ -1967,9 +1924,10 @@ export function createScene(initial) {
     // the cannon: rounds at a steady rate for as long as the trigger is held and there are any left
     if (shooting()) {
       const j = jets[0]
-      gunDue -= dt
-      while (gunDue <= 0 && gunLoad <= 0) {
-        gunDue += 1 / SHOT_RATE
+      const interval = 1 / cannonRate(p.gunRate)
+      while (gunDue < dt - 1e-9 && gunLoad <= 0) {
+        const offset = gunDue
+        gunDue += interval
         // a gun under each wing, firing in turn
         mountAt(gunSide * GUN_A, GUN_B, GUN_H)
         const o = shotHead * SHOT_F
@@ -1977,13 +1935,14 @@ export function createScene(initial) {
         // (they go where the nose points, with the jet's own speed behind them, toed in a little so
         // that the two streams meet far ahead, and scatter a hair)
         const toe = (-gunSide * GUN_A * sc * SHOT_SPEED) / GUN_MEET
-        shots[o] = mount.x
-        shots[o + 1] = mount.y
-        shots[o + 2] = mount.z
+        shots[o] = mount.x - j.vx * (dt - offset)
+        shots[o + 1] = mount.y - j.vy * (dt - offset)
+        shots[o + 2] = mount.z - riseNow * (dt - offset)
         shots[o + 3] = mount.fx * SHOT_SPEED + mount.rx * toe + j.vx + (hash8(n * 13) - 128) * 0.05
         shots[o + 4] = mount.fy * SHOT_SPEED + mount.ry * toe + j.vy + (hash8(n * 29) - 128) * 0.05
         shots[o + 5] = mount.fz * SHOT_SPEED + mount.rz * toe + riseNow + (hash8(n * 43) - 128) * 0.05
-        shots[o + 6] = time
+        lastRound = time - dt + offset
+        shots[o + 6] = lastRound
         shots[o + 7] = 0
         shotHead = (shotHead + 1) % SHOT_N
         did.rounds++
@@ -2009,38 +1968,33 @@ export function createScene(initial) {
         else muzzleL = 1
         gunSide = -gunSide
       }
-    } else gunDue = 0
+    }
+    gunDue = Math.max(0, gunDue - dt)
     for (let i = 0; i < SHOT_N; i++) {
       const o = i * SHOT_F
       const age = time - shots[o + 6]
-      if (age < 0 || age > SHOT_LIFE) continue
-      shots[o] += shots[o + 3] * dt
-      shots[o + 1] += shots[o + 4] * dt
-      shots[o + 2] += shots[o + 5] * dt
-      // the enemy's: the player's jet in its way is hit, unless it is rolling, which throws them off
+      if (age <= 0 || age >= SHOT_LIFE + dt) continue
+      const delta = Math.min(dt, age) - Math.max(0, age - SHOT_LIFE)
+      shots[o] += shots[o + 3] * delta
+      shots[o + 1] += shots[o + 4] * delta
+      shots[o + 2] += shots[o + 5] * delta
       if (shots[o + 7] === 1) {
         const lead = jets[0]
-        const reach = 7 * sc + 2
-        if (ej === EJ_FLY && !lead.away && Math.abs(shots[o] - lead.x) < reach && Math.abs(shots[o + 1] - lead.y) < reach && Math.abs(shots[o + 2] - lead.z) < reach * 0.8) {
-          if (lead.stunt < 0) {
-            shots[o + 6] = -1e9
-            hitPlayer()
-            continue
-          }
+        if (ej === EJ_FLY && !lead.away && lead.stunt < 0 && roundHits(shots, o, lead, riseNow, delta, sc, 'player', axes)) {
+          shots[o + 6] = -1e9
+          hitPlayer()
+          continue
         }
-      }
-      // the player's: an enemy in its way is hit
-      let struck = false
-      for (let n = 0; n < foes.length && !struck && shots[o + 7] === 0; n++) {
-        const f = foes[n]
-        if (f.state !== 0) continue
-        const reach = 9 * sc + 2
-        if (Math.abs(shots[o] - f.j.x) < reach && Math.abs(shots[o + 1] - f.j.y) < reach && Math.abs(shots[o + 2] - f.j.z) < reach * 0.8) {
+      } else {
+        for (let n = 0; n < foes.length; n++) {
+          const f = foes[n]
+          if (f.state !== 0 || !roundHits(shots, o, f.j, f.vz, delta, sc, f.type, axes)) continue
           hitFoe(n, 1)
-          struck = true
+          shots[o + 6] = -1e9
+          break
         }
+        if (shots[o + 6] < 0) continue
       }
-      if (struck) { shots[o + 6] = -1e9; continue }
       const at = (((shots[o + 1] | 0) & NM) << NSHIFT) | ((shots[o] | 0) & NM)
       if (shots[o + 2] <= heightMap[at]) {
         // it strikes: a spurt of water, or of dust
@@ -2566,7 +2520,6 @@ export function createScene(initial) {
   // The pilot and his seat are voxel models, turned the way they face and inked by the painter.
   const pose = new Float64Array(9)
   const lightIn = [0, 0, 1]
-  const inkPals = [jetPalDim, jetPal, jetPalLit]
   /**
    * Stands a model at the point last projected: g is the size of one of its voxels (world px),
    * yaw the way it faces, pitch how far it is tipped back, lean a turn in the picture's own plane.
@@ -2877,6 +2830,76 @@ export function createScene(initial) {
     }
   }
 
+  function currentSight() {
+    if (!p.gunSight || !armed()) return null
+    mountAt(0, GUN_B, GUN_H)
+    return cannonSight(mount, jets[0], riseNow, foes, lockOn, GUN_MEET)
+  }
+
+  function drawCannonSight() {
+    const solution = currentSight()
+    if (!solution) return
+    const { bore, impact, target } = solution
+    if (!project(bore.x, bore.y, bore.z)) return
+    let bx = prX,
+      by = prY
+    const radius = clamp(Math.round(Math.min(frameW, frameH) * 0.028), 4, 12)
+    const edge = radius + 4
+    const far = -1e9
+    const onScreen = (x, y) => x > edge && x < W - edge && y > edge && y < H - edge
+    if (!onScreen(bx, by) && vC + vK < 0.65) {
+      const me = jets[0]
+      if (!project(me.x, me.y, me.z)) return
+      const k = Math.min(
+        1,
+        (frameW * 0.35) / Math.max(1, Math.abs(bx - prX)),
+        (frameH * 0.35) / Math.max(1, Math.abs(by - prY)),
+      )
+      bx = prX + (bx - prX) * k
+      by = prY + (by - prY) * k
+    }
+    bx = Math.round(bx)
+    by = Math.round(by)
+    const shade = pack(6, 27, 38)
+    const cyan = pack(65, 255, 240)
+    const green = pack(122, 255, 108)
+    const line = (x, y, a, b, color) => {
+      thread(x + 1, y + 1, a + 1, b + 1, shade, far, 228)
+      thread(x, y, a, b, color, far, 256)
+    }
+    let aligned = false
+    if (impact && project(impact.x, impact.y, impact.z) && onScreen(prX, prY)) {
+      const x = Math.round(prX),
+        y = Math.round(prY)
+      const j = foes[target].j
+      const gap = Math.hypot(impact.x - bore.x, impact.y - bore.y, impact.z - bore.z)
+      aligned = gap <= 7 * jetSize() + 2
+      const color = aligned ? green : cyan
+      if (project(j.x, j.y, j.z) && onScreen(prX, prY)) {
+        const d = Math.hypot(x - prX, y - prY)
+        const r = Math.max(3, radius - 1)
+        for (let t = r + 3; t < d - 4; t += 4) {
+          const px = Math.round(x + ((prX - x) * t) / d),
+            py = Math.round(y + ((prY - y) * t) / d)
+          line(px, py, px, py, color)
+        }
+        for (let i = 0; i < 16; i++) {
+          const a = (i * Math.PI) / 8,
+            b = ((i + 1) * Math.PI) / 8
+          line(x + r * Math.cos(a), y + r * Math.sin(a), x + r * Math.cos(b), y + r * Math.sin(b), color)
+        }
+      }
+    }
+    if (!onScreen(bx, by)) return
+    const cross = gunLoad > 0 ? HUD_SEEK : aligned ? green : pack(252, 255, 242)
+    const inner = Math.max(2, Math.round(radius * 0.55))
+    for (const side of [-1, 1]) {
+      line(bx + inner * side, by, bx + (radius + 2) * side, by, cross)
+      line(bx, by + inner * side, bx, by + (radius + 2) * side, cross)
+    }
+    line(bx, by, bx, by, cross)
+  }
+
   /** the sights: a mark over each enemy, brackets closing on the one being locked on to, a box on the one that is */
   function drawSights(framed) {
     if (!p.weapons || foes.length === 0) return
@@ -2903,7 +2926,7 @@ export function createScene(initial) {
         box(vx - 2, vy - 2, vx + 3, vy + 3, i === lockOn ? HUD_SEEK : f.atk && ((time * 6) | 0) % 2 === 0 ? HUD_LOCK : HUD_FOE, far)
         continue
       }
-      const size = Math.max(7, Math.round(JET_L * 0.42 * sc * prM))
+      const size = Math.max(7, Math.round(byType[f.type].reach * sc * prM))
       if (i === lockOn && armed()) {
         const locked = lockT >= LOCK_TIME
         const u = clamp(lockT / LOCK_TIME, 0, 1)
@@ -4021,7 +4044,42 @@ export function createScene(initial) {
     }
   }
 
+  const planePainter = createVoxelPainter()
+  function drawAirframe(foe) {
+    const j = foe.j
+    if (!project(j.x, j.y, j.z)) return
+    const cx = prX,
+      cy = prY,
+      distance = prV
+    const scale = jetSize()
+    const reach = (byType[foe.type].reach + 16) * prM * scale
+    if (cx < colLo - reach || cx > colHi + reach || cy < rowLo - reach || cy > rowHi + reach) return
+    const ax = axes(j)
+    const stretch = Math.min(7, spreadNow)
+    const slope = vTan + (vQ * (cy - vCy)) / vS
+    const skew = (vQ * (cx - vCx)) / vS
+    const depth = Math.hypot(1, slope, skew)
+    const transform = (i, x, y, z, spacing) => {
+      const d = -(x * vSin + y * vCos)
+      const across = x * vCos - y * vSin
+      pose[i] = prM * scale * spacing * (across - skew * d)
+      pose[i + 1] = -prM * scale * spacing * (z + slope * d)
+      pose[i + 2] = (spacing * (d + skew * across - slope * z)) / depth
+      lightIn[i / 3] = -x * sunX - y * sunY + z * 1.1
+    }
+    transform(0, ax.rx, ax.ry, ax.rz, 1)
+    transform(3, ax.fx, ax.fy, ax.fz, 1)
+    transform(6, ax.ux, ax.uy, ax.uz, stretch)
+    const flame = foe.state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
+    composeAircraft(planePainter, foe.type, pose, lightIn, cx, cy, time, foe.turrets, flame)
+    planePainter.end(fb, zbuf, W, H, distance, enemyPals[foe.type], outlineCol, 3)
+  }
+
   function drawJet(j, index) {
+    if (j.foe && foes[index - 3].type !== 'fighter') {
+      drawAirframe(foes[index - 3])
+      return
+    }
     if (j.away) return
     const lidUp = !j.glass || j.lid > 0 // the canopy is off or open: its glass is not in its usual place
     const c = vCos
@@ -4468,6 +4526,7 @@ export function createScene(initial) {
       turn: clamp(lead.yawRate / Math.max(0.1, p.agility), -1, 1),
       boost,
       pivotY,
+      gunSight: p.gunSight && armed(),
       horizonY: vCy,
       focal: vS / vQ,
       // the head sways with the flying, and shudders while the thrusters are open
@@ -4487,6 +4546,7 @@ export function createScene(initial) {
   function render() {
     if (W === 0) return bytes
     updateView()
+    frameW = W
     frameH = H
     flameOut.count = 0
     aboardDone = false
@@ -4545,6 +4605,7 @@ export function createScene(initial) {
     drawWeapons()
     drawPilot()
     drawSights(!rolled)
+    drawCannonSight()
     if (rolled) {
       W = w0
       H = h0
@@ -4599,11 +4660,17 @@ export function createScene(initial) {
     /** a roll, as a click gives (for a game controller's button) */
     roll() { if (introT > 1.9) startRoll() },
     /** where everyone is, for a map or a test: the lead jet, each enemy (state 0 is flying), and the lock */
+    get sight() { return currentSight() },
     get radar() {
       const lead = jets[0]
       return {
-        me: { x: lead.x, y: lead.y, z: lead.z, yaw: lead.yaw, pitch: lead.pitch },
-        foes: foes.map((f) => ({ x: f.j.x, y: f.j.y, z: f.j.z, state: f.state, hp: f.hp, atk: f.atk })),
+        me: { x: lead.x, y: lead.y, z: lead.z, vx: lead.vx, vy: lead.vy, vz: riseNow, yaw: lead.yaw, pitch: lead.pitch },
+        foes: foes.map((f) => ({
+          type: f.type, x: f.j.x, y: f.j.y, z: f.j.z, vx: f.j.vx, vy: f.j.vy, vz: f.vz,
+          yaw: f.j.yaw, state: f.state, hp: f.hp, atk: f.atk,
+          turrets: f.turrets.map((t) => ({ name: t.mount.name, yaw: t.yaw, pitch: t.pitch, fired: t.fired })),
+        })),
+        inbound: inbound.filter((m) => m.on).map((m) => m.from),
         lock: lockOn,
         locked: lockOn >= 0 && lockT >= LOCK_TIME,
         attackers: foes.filter((f) => f.atk && f.state === 0).length,
@@ -4652,6 +4719,7 @@ export function createScene(initial) {
      */
     drill(mode) {
       if (mode === drill) return
+      if (!drill || !mode) clearHostileFire()
       if (!drill || !mode) {
         foes.length = 0
         hull = HULL
@@ -4716,7 +4784,7 @@ export function createScene(initial) {
       audio.air = out ? 1 : 0
       audio.alarm = warn ? 1 : 0
       audio.spray = spray
-      audio.gun = Math.max(shooting() ? 1 : 0, foeGun * 0.6)
+      audio.gun = Math.max(armed() && time - lastRound < 1 / DEFAULT_RATE ? 1 : 0, foeGun * 0.6)
       audio.cloud = inCloud && ej === EJ_FLY ? 1 : 0
       // (a missile on its way: 0 none … towards 1 as it closes; 1 while a roll would throw it off)
       audio.slow = slowAmt

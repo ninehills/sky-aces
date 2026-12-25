@@ -50,7 +50,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid #e87c47; outline-
   box-shadow: 0 1px 4px #0003,inset 0 1px #fff1,inset -1px -1px #e39b712e; border-radius: 6px; font-weight: 500;
 }
 .remix:hover, .brand a:hover { color: white }
-.game { flex: 1; min-height: 0; position: relative; border-radius: 10px 10px 6px 16px; overflow: hidden }
+.game { container-type: inline-size; flex: 1; min-height: 0; position: relative; border-radius: 10px 10px 6px 16px; overflow: hidden }
 .workspace[data-panel=false] .game { border-bottom-right-radius: 16px }
 .scrim { display: none }
 .workspace aside {
@@ -112,3 +112,28 @@ button:focus-visible, input:focus-visible { outline: 1px solid #e87c47; outline-
   .brand span, .remix { display: none }
   .variants { left: 50%; transform: translateX(-50%) }
 }
+
+.section-title { width: 100%; min-height: 20px }
+.total { margin-left: auto; font-variant-numeric: tabular-nums; color: #d3d3d3 }
+.total[data-full=true] { color: #ff915d }
+.groups ul[data-kind=aircraft] { gap: 5px }
+.squad-row {
+  display: grid; grid-template-columns: 61px 1fr auto; align-items: center; height: 54px; padding: 0 8px 0 1px;
+  background: #323232; border: 1px solid #ffffff12; border-radius: 6px;
+}
+.squad-row canvas { image-rendering: pixelated; width: 59px; height: 42px }
+.squad-row label { color: #e6e6e6; line-height: 1.6; font-weight: 500; cursor: pointer }
+.squad-row small { display: block; color: #a8a8a8; font-size: 10px; font-weight: 400 }
+.squad-row[data-inactive=true] :is(canvas, label) { opacity: 0.55 }
+.stepper { display: flex; align-items: center; border-radius: 5px; background: #292929; padding: 2px; gap: 1px }
+.stepper button, .stepper input { height: 25px; width: 25px; text-align: center; color: #fafafa; border-radius: 3px; line-height: 1 }
+.stepper button { font-size: 15px; background: #424242 }
+.stepper button:hover:not(:disabled) { background: #565656 }
+.stepper button:disabled { color: #6f6f6f; background: #323232; cursor: default }
+.stepper input { appearance: textfield; font-variant-numeric: tabular-nums }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { appearance: none }
+.sight-key { display: flex; align-items: center; padding: 6px 9px 0; gap: 16px; color: #b8b8b8; font-size: 10.5px }
+.sight-key span { display: inline-flex; gap: 5px; align-items: center }
+.sight-key b { color: white; font: 16px/1 ui-monospace,monospace }
+.sight-key i { width: 9px; height: 9px; border: 1.5px solid #41fff0; border-radius: 50% }
+.sight-key span:last-child i { border-color: #7aff6c }

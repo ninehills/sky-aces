@@ -710,15 +710,17 @@ function drawHud(fb, art, live, gx, gy) {
       for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) if (g[r] & (4 >> c)) put(x + i * 4 + c, y + r)
     }
   }
-  // reticle: four corners and a cross
-  const q = R(9)
-  const l = Math.max(2, R(4))
-  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    line(cx + sx * q, py + sy * q, cx + sx * (q - l), py + sy * q)
-    line(cx + sx * q, py + sy * q, cx + sx * q, py + sy * (q - l))
+  if (!live.gunSight) {
+    // reticle: four corners and a cross
+    const q = R(9)
+    const l = Math.max(2, R(4))
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      line(cx + sx * q, py + sy * q, cx + sx * (q - l), py + sy * q)
+      line(cx + sx * q, py + sy * q, cx + sx * q, py + sy * (q - l))
+    }
+    line(cx - R(3), py, cx + R(3), py)
+    line(cx, py - R(3), cx, py + R(3))
   }
-  line(cx - R(3), py, cx + R(3), py)
-  line(cx, py - R(3), cx, py + R(3))
   // horizon and pitch bars: fixed to the world, so they tilt and slide with it
   const c = Math.cos(live.roll)
   const sn = Math.sin(live.roll)
