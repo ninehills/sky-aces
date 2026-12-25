@@ -2905,7 +2905,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     return cockpit
   }
   const blips = []
-  function drawCockpitView() {
+  function drawCockpitView(gpu, clean) {
     const lead = pilotAt()
     // the panel and the hoop slide into place over the later part of the move
     const inPlace = cockpitIn()
@@ -2936,6 +2936,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const sunFront = (-sunlight.sunX * sn + sunlight.sunY * cs) / sl
     const sunSide = (-sunlight.sunX * cs - sunlight.sunY * sn) / sl
     drawCockpit(fb, cockpitArt(), {
+      panel: gpu?.panel,
+      clear: clean && air.rainHere < 0.015 && !effects.onGlass && Math.abs(lead.condition.grade) < 2,
       time,
       inPlace,
       hud: h * h * (3 - 2 * h),
@@ -3130,7 +3132,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     drawRain(fb, W, H, air, speedNow, vYaw, vRoll, vC + vK, vK)
     if (rolled) {
       if (vK > 0.5 && ej === EJ_FLY) effects.cockpit({ W, H, fb }, time, cockpitIn())
-      drawCockpitView()
+      drawCockpitView(gpu, cockpitSheet)
     }
     if (p.weapons && ej === EJ_FLY && time - impact.time < 0.62) drawDamage({ W, H, vYaw, vK, thread }, impact, time)
     if (threatT <= 90 && ej === EJ_FLY) drawThreat({

@@ -92,6 +92,28 @@ function compareWeather(renderer) {
   return results
 }
 
+function compareCabin(renderer, base, map) {
+  const scene = createScene({ ...base, playerType: 'bomber', weather: 'rain', timeOfDay: 'sunset',
+    view: 'chase', intro: false, enemies: 0, interceptors: 0, bombers: 0, stunts: false, grain: 0 }, undefined, undefined, map)
+  scene.resize(tile.width, tile.height)
+  scene.setKeys(0.21, -0.19, true)
+  const samples = new Set([5, 13, 21, 30, 39, 53, 68, 83, 93, 103, 115, 127, 151, 165, 172, 182, 194, 207, 229])
+  const results = []
+  scene.toggleView()
+  for (let i = 0; i < 230; i++) {
+    if (i === 76) scene.roll()
+    if (i === 160) scene.toggleView()
+    simulate(scene, 1 / 120)
+    if (!samples.has(i)) continue
+    try {
+      results.push(compare(scene, renderer))
+    } catch (error) {
+      throw new Error('座舱过渡第 ' + i + ' 帧 ' + error.message)
+    }
+  }
+  return results
+}
+
 async function verify() {
   const driver = await prepareGraphics()
   check(driver?.healthy, '当前环境无法初始化 WebGPU')
@@ -120,6 +142,8 @@ async function verify() {
       }
     }
     const comparison = compareWeather(renderer)
+    const cabin = compareCabin(renderer, base, map)
+    lines.push('进出座舱和滚转对照 ' + cabin.length + ' 帧　最大平均通道误差 ' + Math.max(...cabin))
     lines.push('雷暴穿云、雷击和出云对照 ' + comparison.length + ' 帧　最大平均通道误差 ' + Math.max(...comparison))
     report.textContent = lines.join('\n')
     report.dataset.results = JSON.stringify(results)

@@ -357,9 +357,10 @@ export function drawCockpit(fb, art, live) {
   // (the hoop is further from the light's path, so it catches less of it)
   const canopyLight = light && live.discharge <= 0.05 ? { ...light, k: light.k >> 1 } : light
   if (Math.abs(live.damage) >= 2) drawCracks(fb, art, live, oCanopy)
-  lay(fb, art, art.canopy, oCanopy.x, oCanopy.y, oCanopy.f, -art.pad, H + art.pad, canopyLight)
+  if (!live.panel) lay(fb, art, art.canopy, oCanopy.x, oCanopy.y, oCanopy.f, -art.pad, H + art.pad, canopyLight)
   drawHud(fb, art, live, oGlass.x, oGlass.y)
-  lay(fb, art, art.panel, oPanel.x, oPanel.y, oPanel.f, art.panelTop, H + art.pad, light)
+  if (live.panel) live.panel(fb, art, [oCanopy, oPanel, oDeck, oRear], light, live.clear)
+  else lay(fb, art, art.panel, oPanel.x, oPanel.y, oPanel.f, art.panelTop, H + art.pad, light)
 
   const v = new Sheet(fb, W, H)
   v.ox = oPanel.x
@@ -382,7 +383,7 @@ export function drawCockpit(fb, art, live) {
   instruments(v, art, live)
 
   // ── the nearer layer: consoles and side walls, then the lever and the stick in front of them
-  lay(fb, art, art.deck, oDeck.x, oDeck.y, oDeck.f, 0, H + art.pad, light)
+  if (!live.panel) lay(fb, art, art.deck, oDeck.x, oDeck.y, oDeck.f, 0, H + art.pad, light)
   v.ox = oDeck.x
   v.oy = oDeck.y
   for (let i = 0; i < art.deckKeys.length; i++) {
@@ -484,5 +485,5 @@ export function drawCockpit(fb, art, live) {
   }
 
   // the frame behind your head, nearest of all
-  lay(fb, art, art.rear, oRear.x, oRear.y, oRear.f, -art.pad, art.rearBottom + 1, null)
+  if (!live.panel) lay(fb, art, art.rear, oRear.x, oRear.y, oRear.f, -art.pad, art.rearBottom + 1, null)
 }

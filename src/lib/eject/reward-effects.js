@@ -198,5 +198,9 @@ export function createRewardEffects(has) {
     if (healAge < 1.9) crosses(frame, W * 0.5, H * 0.47, W * 0.29, healAge, amount, fade)
   }
 
-  return { step, activate, heal, reset, draw, cockpit, hit() { impact = 0 } }
+  return {
+    step, activate, heal, reset, draw, cockpit,
+    hit() { impact = 0 },
+    get onGlass() { return healAge < 1.9 || has('immune') || has('shield') || has('armor') },
+  }
 }

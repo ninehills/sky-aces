@@ -119,11 +119,12 @@ function foreground(pixels, width, height) {
   return { pixels, rows, strips, spans: new Uint32Array(spans) }
 }
 
-/** paints the fixed parts of the cockpit for a frame of W × H */
+export const padding = height => Math.ceil(14 * (height / 300)) + 3
+
 export function buildCockpit(W, H, pal) {
   const s = H / 300
   const cx = W >> 1
-  const pad = Math.ceil(14 * s) + 3
+  const pad = padding(H)
   const aw = W + pad * 2
   const ah = H + pad * 2
   const R = (v) => Math.round(v * s)

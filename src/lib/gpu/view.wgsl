@@ -17,8 +17,8 @@ struct View {
   drift: vec4f,
   finish: vec4f,
   fx: vec4f,
-  camera: vec4f,
-  extra: vec4f,
+  smoke: vec4f,
+  panel: vec4f,
   motion: vec4f,
   shadow: array<Shadow, 3>,
   layer: vec4f,
@@ -27,6 +27,12 @@ struct View {
   flight: vec4f,
   storm: vec4f,
   lightning: vec4f,
+  canopy: vec4f,
+  board: vec4f,
+  deck: vec4f,
+  hoop: vec4f,
+  beam: vec4f,
+  glass: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

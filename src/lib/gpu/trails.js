@@ -1,4 +1,7 @@
+import { createPlumes } from './plumes.js'
+
 export function createTrails() {
+  const smoke = createPlumes()
   let left = new Int32Array(0)
   let right = new Int32Array(0)
   let depth = new Float32Array(0)
@@ -12,7 +15,9 @@ export function createTrails() {
   let active
   let base
 
-  function reset({ W, H, colLo, colHi, rowLo, rowHi }) {
+  function reset(frame) {
+    smoke.reset(frame)
+    const { W, H, colLo, colHi, rowLo, rowHi } = frame
     if (H > left.length) {
       left = new Int32Array(H)
       right = new Int32Array(H)
@@ -74,5 +79,8 @@ export function createTrails() {
     return address
   }
 
-  return { reset, pixel, upload }
+  function plumes(queue, buffer, view) {
+    base = smoke.upload(queue, buffer, view)
+  }
+  return { reset, pixel, upload, plumes, smoke: smoke.add }
 }

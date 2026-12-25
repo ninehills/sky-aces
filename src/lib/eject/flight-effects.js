@@ -7,6 +7,7 @@ import { clamp, hash8 } from './math.js'
 import { BAYER, blend } from './pixels.js'
 import { NM, NSHIFT } from './world.js'
 
+export const SMOKE_RADIUS = 60
 export const SMOKE_N = 360 // puffs of smoke kept alive at once
 export const SMOKE_F = 10 // numbers kept per puff
 export const WAKE_N = 150 // marks of a jet's wake on the water kept at once
@@ -185,9 +186,13 @@ export function drawSmoke({ W, H, fb, zbuf, project, trails }, { smoke, time, da
     if (!point) continue
     const { x: prX, y: prY, scale: prM, distance: prV } = point
     const rad = Math.max(0.8, smoke[o + 4] * (1 + 2.4 * u) * prM)
-    if (rad > 60) continue
+    if (rad > SMOKE_RADIUS) continue
     const alpha = smoke[o + 7] * (1 - u) * (1 - u) * (u < 0.08 ? u / 0.08 : 1) * night
     const shade = kind === 1 ? 238 - 44 * u : kind === 2 ? 16 + 58 * u : 26 + 70 * u
+    if (trails) {
+      trails.smoke(prX, prY, prV - 1, rad, alpha, shade)
+      continue
+    }
     const cr = shade
     const cg = shade + 1
     const cb = shade + 7
@@ -207,7 +212,6 @@ export function drawSmoke({ W, H, fb, zbuf, project, trails }, { smoke, time, da
         const r = ((bg & 255) * (256 - k) + cr * k) >> 8
         const g = (((bg >> 8) & 255) * (256 - k) + cg * k) >> 8
         const b = (((bg >> 16) & 255) * (256 - k) + cb * k) >> 8
-        trails?.pixel(x, y, prV - 1)
         const a = 255 - (((255 - (bg >>> 24)) * (256 - k)) >> 8)
         _fb[at] = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0
       }

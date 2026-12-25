@@ -1,6 +1,8 @@
 import { cloudJobs } from '../weather/projection.js'
 import { cloudPalette } from '../weather/palette.js'
+import { smokeWords } from './plumes.js'
 import { createTrails } from './trails.js'
+import { createPanel } from './panel.js'
 import { createFleet } from './fleet.js'
 import { createMaps, createProjection } from './maps.js'
 
@@ -32,11 +34,13 @@ function targets(driver, size, fixed) {
   }
   const hits = memory('地形深度', capacity * 4)
   const ink = memory('飞机深度与材质', capacity * 4)
-  const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, (capacity + 2 * Math.ceil(Math.sqrt(capacity))) * 16))
+  const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, (capacity + 2 * Math.ceil(Math.sqrt(capacity))) * 16 + 4 * (Math.ceil(Math.sqrt(capacity) / 32) ** 2 + smokeWords)))
   const image = memory('合成画面', w * h * 4)
   const half = ((w + 1) >> 1) * ((h + 1) >> 1)
   const glow = memory('高光', half * 16)
   const temp = memory('模糊缓存', half * 16)
+  const panel = createPanel(device, w, h)
+  resources.push(panel.texture)
   const overlay = surface('前景', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
   const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
   const bank = memory('云层遮挡', capacity * 4)
@@ -52,13 +56,13 @@ function targets(driver, size, fixed) {
   compute('aircraft', [fixed.view, ...fixed.fleet.geometry, ink], 0, 1)
   compute('pixelClouds', [fixed.view, clouds.parts, clouds.jobs, bank, fixed.maps.views[6]], 0, 1)
   compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), overlay.createView(), image, ink,
-    fixed.fleet.colors, rear, bank], Math.ceil(w / 8), Math.ceil(h / 8))
+    fixed.fleet.colors, rear, bank, panel.image], Math.ceil(w / 8), Math.ceil(h / 8))
   compute('highlights', [fixed.view, image, fixed.hot, glow], hx, hy)
   compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
   const output = group(device, pipelines.present, [result.createView()])
-  return { ...size, bank, clouds, hits, ink, rear, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
+  return { ...size, bank, clouds, hits, ink, rear, panel, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
 }
 
 export function createRenderer(driver, canvas) {
@@ -112,18 +116,24 @@ export function createRenderer(driver, canvas) {
       lastLight = state.sunlight
     }
     count = data.prepare(frame, state)
+    data.view[58] = 0
     data.view[119] = tiles
     target.passes[0].x = state.air.whiteout === 1 ? 0 : Math.ceil((colHi - colLo) / 32)
     target.passes[0].y = Math.ceil((count - 1) / 4)
   }
 
   function backdrop(frame) {
+    fixed.trails.plumes(queue, target.rear, data.view)
     data.view[50] = fixed.trails.upload(queue, target.rear, frame.fb)
     data.view[51] = 0
   }
 
   function weapons(frame) {
     data.view[51] = fixed.trails.upload(queue, target.rear, frame.fb)
+  }
+
+  function panel(fb, art, positions, light, clear) {
+    target.panel.paint(data.view, fb, art, positions, light, clear)
   }
 
   function present(bytes, look) {
@@ -167,5 +177,5 @@ export function createRenderer(driver, canvas) {
     fixed.fleet.dispose()
     for (const resource of [fixed.view, fixed.palette, fixed.hot, fixed.depths]) resource.destroy()
   }
-  return { begin, backdrop, weapons, present, dispose, fleet: fixed.fleet, trails: fixed.trails, get healthy() { return driver.healthy } }
+  return { begin, backdrop, weapons, panel, present, dispose, fleet: fixed.fleet, trails: fixed.trails, get healthy() { return driver.healthy } }
 }

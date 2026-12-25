@@ -186,6 +186,32 @@ fn layerColor(air: Atmosphere, xy: vec2i, key: u32, address: f32, below: vec3f) 
   return mix(below, tint, layer.a);
 }
 
+fn smokeColor(air: Atmosphere, xy: vec2i, far: f32, below: vec3f) -> vec3f {
+  if (view.smoke.x == 0.0) { return below; }
+  let tile = vec2u(xy - vec2i(view.bounds.xy)) >> vec2u(5);
+  var cursor = rear[tile.y * u32(view.smoke.x) + tile.x];
+  var depth = 0.0;
+  var shade = 0.0;
+  var opacity = 0.0;
+  while (cursor != 0u && opacity < 0.996) {
+    let i = rear[cursor + 1u];
+    cursor = rear[cursor];
+    let center = bitcast<vec2f>(vec2u(rear[i], rear[i + 1u]));
+    let delta = vec2f(xy) - center;
+    let d = dot(delta, delta) * bitcast<f32>(rear[i + 3u]);
+    let z = bitcast<f32>(rear[i + 2u]);
+    if (d >= 1.0 || z > far) { continue; }
+    let alpha = bitcast<f32>(rear[i + 4u]) * (1.0 - d) * (1.0 - 0.45 * d);
+    let w = (1.0 - opacity) * alpha;
+    opacity += w;
+    shade += bitcast<f32>(rear[i + 5u]) * w;
+    depth += z * w;
+  }
+  if (opacity < 0.002) { return below; }
+  let tint = (vec3f(shade / opacity) + vec3f(0, 1, 7)) / 255.0;
+  return mix(below, throughAir(air, depth / opacity, objectLight(air, tint)), opacity);
+}
+
 fn visiblePart(at: vec2i) -> u32 {
   if (any(vec2u(at - vec2i(view.bounds.xy)) >= vec2u(view.size.zw))) { return 0u; }
   let mark = aircraftInk[rasterIndex(at)];
@@ -222,7 +248,7 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
   let xy = unroll(gid.xy);
   let at = rasterIndex(xy);
   let key = hits[at];
-  let fg = textureLoad(foreground, vec2i(gid.xy), 0);
+  let fg = cockpitLayer(vec2i(gid.xy), textureLoad(foreground, vec2i(gid.xy), 0));
   var col = fg.rgb;
   if (fg.a < 1.0) {
     var dist = 1e9;
@@ -234,7 +260,8 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
       scene = mix(throughAir(air, dist, base), air.vapor, view.layer.y * view.layer.y);
     }
     let rearLayer = layerColor(air, xy, key, view.fx.z, scene);
-    let model = aircraftColor(air, xy, at, key, rearLayer);
+    let plumes = smokeColor(air, xy, dist, rearLayer);
+    let model = aircraftColor(air, xy, at, key, plumes);
     let front = layerColor(air, xy, key, view.fx.w, model);
     col += front * (1.0 - fg.a);
   }

@@ -80,7 +80,7 @@ function shadows(view, originX, originY, frame, state) {
 }
 
 export function createProjection() {
-  const view = new Float32Array(124)
+  const view = new Float32Array(148)
   const depths = new Float32Array(MAX_ROWS * 4)
   function prepare(frame, state) {
     const { p, world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
