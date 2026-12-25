@@ -72,7 +72,7 @@ export function createTutorial(scene, tell) {
   let wait = 0 // seconds until it moves on
   let flyer = 'pointer'
   // how things stood when the step began, and what has been done in it since
-  const base = { rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, downed: 0, struck: 0, evades: 0, counters: 0 }
+  const base = { rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, missileKills: 0, struck: 0, evades: 0, counters: 0 }
   let turned = 0
   let rose = 0
   let fell = 0
@@ -91,7 +91,7 @@ export function createTutorial(scene, tell) {
     base.fwd = d.fwd
     base.rounds = d.rounds
     base.launched = d.launched
-    base.downed = d.downed
+    base.missileKills = d.missileKills
     base.struck = d.struck
     base.evades = d.evades
     base.counters = d.counters
@@ -233,7 +233,7 @@ export function createTutorial(scene, tell) {
             hint = d.foe ? '' : '下一架靶机正在接近。'
             break
           case 'missile':
-            progress = d.downed > base.downed ? 1 : 0
+            progress = d.missileKills > base.missileKills ? 1 : 0
             hint = !d.foe ? '下一架靶机正在接近。' : d.missilesDry ? '导弹正在装填。' : d.lock < 1 && d.launched === base.launched ? '保持靶机在前方，等待目标框变红。' : ''
             break
           case 'dodge':

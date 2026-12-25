@@ -87,6 +87,7 @@ export default function FighterJetEject({
     missiles: 0,
     missilesMax: 0,
     missileLoad: 0,
+    boostLevel: 12, boostFree: false, boosting: false,
   })
   const ammoRef = useRef('')
   // a word in the middle of the frame for a moment: a missile thrown off, a counter-attack made
@@ -290,7 +291,8 @@ export default function FighterJetEject({
         const gl = Math.ceil(a.gunLoad * 20) / 20
         const ml = Math.ceil(a.missileLoad * 20) / 20
         const focused = scene.magnification > 1.02
-        const sig = `${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}`
+        const boostLevel = Math.ceil(a.boostReserve * 12 - 1e-8)
+        const sig = `${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}|${a.boostFree}|${boostLevel}|${a.boosting}`
         if (sig !== ammoRef.current) {
           ammoRef.current = sig
           setAmmo({
@@ -303,6 +305,7 @@ export default function FighterJetEject({
             missiles: a.missiles,
             missilesMax: a.missilesMax,
             missileLoad: ml,
+            boostLevel, boostFree: a.boostFree, boosting: a.boosting,
           })
         }
       }

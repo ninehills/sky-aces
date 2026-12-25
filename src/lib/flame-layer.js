@@ -114,15 +114,13 @@ void main() {
   float dia = smoothstep(1.0, 0.1, knot + abs(x) * 2.2) * exp(-t * 2.2) * (0.3 + 0.7 * uPower) * step(0.0, cell);
   heat = clamp(heat + (dia * 0.5 + uPower * 0.06) * smoothstep(0.05, 0.5, fire), 0.0, 1.0);
 
-  // colour by heat: ember, orange, yellow, white
-  vec3 col = mix(vec3(0.6, 0.07, 0.02), vec3(1.0, 0.34, 0.05), smoothstep(0.0, 0.28, heat));
-  col = mix(col, vec3(1.0, 0.7, 0.2), smoothstep(0.24, 0.52, heat));
-  col = mix(col, vec3(1.0, 0.93, 0.66), smoothstep(0.48, 0.78, heat));
-  col = mix(col, vec3(0.96, 0.98, 1.0), smoothstep(0.76, 1.0, heat));
-  // a blue skin round the root, where the burn is cleanest
-  float skin = (1.0 - smoothstep(0.0, 0.4, t)) * smoothstep(0.03, 0.14, heat) * (1.0 - smoothstep(0.2, 0.5, heat));
-  col = mix(col, vec3(0.34, 0.54, 1.0), skin * 0.8);
-
+  float lit = smoothstep(0.12, 0.28, uPower);
+  vec3 rim = mix(vec3(0.08, 0.19, 0.82), vec3(0.74, 0.045, 0.08), lit);
+  vec3 mid = mix(vec3(0.08, 0.54, 1.0), vec3(1.0, 0.16, 0.07), lit);
+  vec3 root = mix(vec3(0.36, 0.87, 1.0), vec3(1.0, 0.58, 0.21), lit);
+  vec3 col = mix(rim, mid, smoothstep(0.04, 0.45, heat));
+  col = mix(col, root, smoothstep(0.43, 0.82, heat));
+  col = mix(col, vec3(0.97, 0.98, 1.0), smoothstep(0.82, 1.0, heat));
   float alpha = smoothstep(0.02, 0.42, heat);
   // the light it throws around itself
   float glow = max(0.0, 1.0 - exp(-halo * 0.5) - 0.03) * (0.2 + 0.18 * uPower);
@@ -134,7 +132,7 @@ void main() {
   float seen = t < 0.5 ? mix(uVis.x, uVis.y, t * 2.0) : mix(uVis.y, uVis.z, t * 2.0 - 1.0);
   float k = open * seen * uAlpha;
   // colour is sent already multiplied by its strength; the glow adds light without hiding what is behind
-  gl_FragColor = vec4(col * alpha + vec3(1.0, 0.46, 0.14) * glow, alpha * 0.88 + glow * 0.2) * k;
+  gl_FragColor = vec4(col * alpha + mid * glow, alpha * 0.88 + glow * 0.2) * k;
 }
 `
 

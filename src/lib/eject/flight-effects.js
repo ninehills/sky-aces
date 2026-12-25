@@ -1,7 +1,8 @@
 import {
-  JET_PIVOT_K, JET_PIVOT_Y, JET_ENGINE_A, JET_ENGINE_Y, JET_NOZZLE_K,
+  JET_PIVOT_K, JET_PIVOT_Y,
   JET_WINGTIP_A, JET_WINGTIP_K, JET_WINGTIP_Y,
 } from '../jet-model.js'
+import { nozzles } from './exhaust.js'
 import { axes, TRAIL_N } from './kinematics.js'
 import { clamp, hash8 } from './math.js'
 import { BAYER, blend } from './pixels.js'
@@ -17,10 +18,6 @@ export const wingtips = {
   fighter: [JET_WINGTIP_A, JET_PIVOT_K - JET_WINGTIP_K, JET_WINGTIP_Y - JET_PIVOT_Y],
   interceptor: [20, -11, 0],
   bomber: [48, -1, 2],
-}
-const nozzles = {
-  fighter: [JET_ENGINE_A, JET_PIVOT_K - JET_NOZZLE_K, JET_ENGINE_Y - JET_PIVOT_Y],
-  interceptor: [4, -29, -1],
 }
 
 export function traceWingtips(j, time, sc) {
@@ -53,7 +50,7 @@ export function exhaustSmoke(jets, smoke, smokeHead, { length, bend, boost, afte
     if (j.away || !nozzle) continue
     const ax = axes(j)
     const side = (smokeHead + i) & 1 ? 1 : -1
-    const t = j.type === 'interceptor' ? 8 * afterburner : length * 0.78
+    const t = j.type === 'interceptor' ? 8 * afterburner * (1 + 1.35 * boost) : length * 0.78
     const a = (side * nozzle[0] + bend * t * t / Math.max(1, length)) * sc
     const b = (nozzle[1] - t) * sc
     const hy = nozzle[2] * sc

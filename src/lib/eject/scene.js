@@ -20,6 +20,8 @@ import { aircraftPlan } from '../airframes.js'
 import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { equipPilot, flyCombatJet, flyAllies, pilotStatus, reinforce } from '../computer-pilot.js'
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
+import { exhaustGlow } from './exhaust.js'
+import { createAfterburner } from './afterburner.js'
 import { createMagazine } from './magazine.js'
 import { drawRadar } from './radar.js'
 import { visibility, vaporMotion } from '../weather/vapor.js'
@@ -159,7 +161,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   let outlineCol = 0
 
-  const flamePal = new Uint32Array(6)
   const trailPal = new Uint32Array(3)
   const daylight = createDaylight(p)
   let sunlight
@@ -172,7 +173,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const software = createSoftwareSky()
   const { groundAt, groundAhead, spawn } = world
   let { heightMap, matMap } = world
-  const planes = createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard })
+  const planes = createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, pilotAboard })
   const { seats, flameOut } = planes
   const flameData = flameOut.data
   const terrain = createTerrainRenderer(world)
@@ -186,16 +187,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     outlineCol = tod.color(0x0d0f1a, 0x271b2d, 0x263969)
     sunlight = terrain.recolor(tod)
     const { sunCol, sparkB } = sunlight
-    const flames = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20], [176, 48, 26], [96, 34, 40]]
-    for (let i = 0; i < 6; i++) flamePal[i] = pack(flames[i][0], flames[i][1], flames[i][2])
     const tr = [grade([255, 255, 255], tod, 0.8), grade([214, 232, 250], tod, 0.8), grade([170, 204, 240], tod, 0.8)]
     for (let i = 0; i < 3; i++) trailPal[i] = pack(tr[i][0], tr[i][1], tr[i][2])
 
     // what glows: fire, the engines' nozzles and flames, the sun (or the moon and stars), glints on the sea
-    const fl = [[255, 252, 224], [255, 224, 120], [255, 164, 44], [246, 96, 20]]
-    const shine = [[sunCol, 0.4 - 0.22 * tod.night], [sparkB, 0.25 - 0.12 * tod.night]]
+    const shine = [[sunCol, 0.4 - 0.22 * tod.night], [sparkB, 0.25 - 0.12 * tod.night], ...exhaustGlow]
     for (let i = 0; i < 4; i++) {
-      shine.push([FIRE[i], 1 - i * 0.2], [pack(fl[i][0], fl[i][1], fl[i][2]), 1 - i * 0.2])
+      shine.push([FIRE[i], 1 - i * 0.2])
       shine.push([jetPal[53 - i], 0.9 - i * 0.22])
     }
     post.setHot(shine)
@@ -216,6 +214,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const flight = createFlightState()
   let focusAmount = 0
   let burn = 0 // afterburner, eased in after the intro
+  const afterburner = createAfterburner()
   let boost = 0 // 0..1: how hard the thrusters are being pushed (hold)
 
   let riseNow = 0 // how fast the lead jet is gaining height this moment, px per second
@@ -373,7 +372,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   // what the player has done so far and how things stand, for the tutorial to tick off
   const did = {
-    rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, downed: 0, struck: 0, evades: 0, counters: 0,
+    rolls: 0, back: 0, fwd: 0, rounds: 0, launched: 0, downed: 0, missileKills: 0, struck: 0, evades: 0, counters: 0,
     yaw: 0, z: 0, height: 0, boost: 0, lock: 0, threat: 99, hands: false, out: false, counterOpen: false, foe: false, gunDry: false, missilesDry: false,
   }
   let maneuver = null
@@ -528,8 +527,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
 
   /** how long the afterburner flames are, in jet pixels (before the flicker) */
-  function flameLength() {
-    return (0.07 + 0.17 * p.afterburner) * JET_L * burn * clamp(1.6 - spreadNow * 0.6, 0, 1) * (1 + 1.6 * boost)
+  function flameLength(power) {
+    return (0.07 + 0.17 * p.afterburner) * JET_L * burn * clamp(1.6 - spreadNow * 0.6, 0, 1) * (1 + 1.6 * power)
   }
   /** how far the flames bend: the exhaust trails round the inside of a turn */
   function flameBend() {
@@ -567,6 +566,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     burn = p.intro ? 0 : 1
 
     boost = 0
+    afterburner.reset()
     ej = EJ_FLY
     wreck = null
     chute.on = false
@@ -639,6 +639,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (type !== previous.type) switchAircraft(previous)
     if (!p.killRewards || !p.weapons) clearRewards()
     if ((prev.foeFire && !p.foeFire) || (prev.weapons && !p.weapons)) clearHostileFire()
+    if (prev.boostSeconds !== p.boostSeconds) afterburner.reset()
     if (prev.ammo !== p.ammo || prev.missiles !== p.missiles) rearm()
     if (prev.weather !== p.weather || prev.seed !== p.seed || p.clouds === 0) storm.reset(p.seed)
     if (prev.seed !== p.seed || prev.terrain !== p.terrain || prev.land !== p.land) {
@@ -1289,6 +1290,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       ammoLow: cannon.count() < stats.ammo || rails.count() < stats.missiles,
       targets: targets.length,
       canWeaken: targets.some(i => foes[i].hp > 1),
+      limitedBoost: p.boostSeconds > 0,
       limitedRounds: stats.ammo > 0,
       limitedMissiles: stats.missiles > 0,
       canReload: reloadTime() > 0 && (stats.ammo > 0 || stats.missiles > 0),
@@ -1299,6 +1301,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     for (const { ally } of awarded) if (ally) reinforce(allies, ally, jets[0], groundAt)
     if (includes('repair')) heal(stats.hp)
     if (includes('supply')) rearm()
+    if (includes('afterburn')) afterburner.reset()
     if (!cannon.limit() && cannon.load()) cannon.refill()
     if (!rails.limit() && rails.load()) rails.refill()
     if (includes('jam') || includes('clear')) clearHostileFire()
@@ -1350,6 +1353,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     sites.drop(f)
     if (source !== 'collision' && source !== 'lightning') {
       did.downed++
+      if (source === 'missile') did.missileKills++
       if (!drill && ej === EJ_FLY) score.credit(source)
     }
     blastAt(j.x, j.y, j.z, 1.3, 'kill')
@@ -1832,6 +1836,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     fresh.away = true
     fresh.lid = 1
     jets[0] = fresh
+    afterburner.reset()
     boost = 0
     kick = 0
     handed = 0
@@ -2664,11 +2669,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     burn += ((introDone ? 1 : 0) - burn) * (1 - Math.exp(-dt * 5))
 
     // holding down opens the thrusters: longer flames, more speed
-    const pushing = introDone && ((holding && holdT >= HOLD) || input.boost)
+    const full = (holding && holdT >= HOLD) || input.boost
+    const demand = introDone && ej === EJ_FLY ? (full ? 1 : input.thrust) : 0
+    const thrust = afterburner.step(demand, real, p.boostSeconds, !!drill || has('afterburn'))
     // (flying off with the pilot, the thrusters swell and die away again by themselves)
     if (kick > 0) kick = Math.max(0, kick - dt / 1.8)
     const surge = 0.6 * Math.sin(Math.PI * kick) ** 2
-    const boostGoal = Math.max(pushing ? 1 : introDone ? input.thrust : 0, surge)
+    const boostGoal = Math.max(thrust, surge)
     boost += (boostGoal - boost) * (1 - Math.exp(-dt * (boostGoal > boost ? 5 : 2.4)))
     if (boost < 0.0005 && boostGoal === 0) boost = 0
     speedEase += (1 - speedEase) * (1 - Math.exp(-dt * 1.5))
@@ -2704,7 +2711,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const visible = !chase && project(lead.x, lead.y, lead.z)
       const view = { chase, visible, width: W, height: H, steerY: vSteerY, jetX: projected.x, jetY: projected.y, cos: vCos, sin: vSin }
       const movement = flyPlayer(lead, flight, input, view, {
-        p, dt, time, introDone, drill, boost, pushing, focused, maxRate, speed, clearance, altLo, altHi,
+        p, dt, time, introDone, drill, boost, thrust, focused, maxRate, speed, clearance, altLo, altHi,
         crashOn: p.crash && safeT <= 0 && !has('immune'), groundAt, startRoll, finishLoop,
       })
       riseNow = movement.riseNow
@@ -2795,7 +2802,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (smokeClock >= every && burn > 0.6 && p.afterburner > 0.05 && spreadNow < 2) {
       smokeClock = 0
       smokeHead = exhaustSmoke(jets, smoke, smokeHead, {
-        length: flameLength(), bend: flameBend(), boost, afterburner: p.afterburner, time, sc: jetSize(),
+        length: flameLength(boost), bend: flameBend(), boost, afterburner: p.afterburner, time, sc: jetSize(),
       })
     }
 
@@ -3035,7 +3042,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       p, time, introT, sunlight, air, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
       lead: jets[0], guard: has('immune') ? Math.round(26 + 6 * Math.cos(time * 4)) : has('shield') ? -15 : 0,
       boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
-      flameLength: flameLength(), flameBend: flameBend(), cockpit: cockpitIn(),
+      idleFlame: flameLength(0), flameBend: flameBend(), cockpit: cockpitIn(),
     }, { jets, wreck, foes, allies, falling: sites.falling })
     const cockpitSheet = !!gpu && rolled && ej === EJ_FLY && jetFade === 0 && !chute.on && !wreck
     if (ej === EJ_FLY) worldLayer = frame.trails
@@ -3236,6 +3243,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
      */
     get ammo() {
       const t = reloadTime()
+      ammoOut.boostReserve = afterburner.reserve
+      ammoOut.boostFree = !!drill || !p.boostSeconds || has('afterburn')
+      ammoOut.boosting = boost > 0.18
       ammoOut.type = stats.type
       ammoOut.hasRails = stats.hasRails
       ammoOut.rounds = cannon.count()
@@ -3257,6 +3267,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     drill(mode) {
       if (mode === drill) return
       clearRewards()
+      if (!drill || !mode) afterburner.reset()
       if (!drill) combatType = stats.type
       const type = mode ? 'fighter' : byType[p.playerType]?.type ?? combatType
       if (stats.type !== type) {

@@ -60,6 +60,7 @@ const rewards = {
   lock: 'f0f c03 c03 060 0f0 1f8 1f8 0f0 060 c03 c03 f0f',
   jam: '801 c03 626 334 198 0f0 0f0 198 2cc 466 803 001',
   speed: '000 888 ccc 666 333 199 333 666 ccc 888 000 000',
+  afterburn: '008 01c 038 06c 0e6 1f2 3b3 713 e36 67c 3c8 180',
   agility: '0f8 39c 306 603 600 f80 f83 f06 60c 018 030 060',
   'ally-fighter': '060 060 060 0f0 1f8 3fc 7fe fff 060 0f0 1f8 108',
   'ally-interceptor': '060 060 060 0f0 0f0 1f8 3fc 7fe 666 0f0 198 198',

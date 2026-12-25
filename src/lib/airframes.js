@@ -1,4 +1,5 @@
 import { JET_W, JET_H, JET_L, JET_PIVOT_K, JET_PIVOT_Y, decodeJet } from './jet-model.js'
+import { exhaustPalette, nozzles } from './eject/exhaust.js'
 import { scarMap } from './eject/condition.js'
 import { shellOf, createVoxelPainter } from './voxel-sprite.js'
 import { newPalette, paintPalette } from './palette.js'
@@ -188,14 +189,19 @@ function rotor() {
 }
 
 function exhaust() {
-  const { put, shell } = volume(5, 21, -2, 2)
-  for (let b = 0; b <= 10; b++) {
-    put(0, -b, 0, b < 3 ? 53 : b < 7 ? 52 : 51)
-    if (b < 5)
-      for (const side of [-1, 1]) {
-        put(side, -b, 0, 51)
-        put(0, -b, side, 51)
+  const { put, shell } = volume(5, 49, -2, 2)
+  for (let b = 0; b <= 24; b++) {
+    put(0, -b, 0, b < 6 ? 53 : b < 13 ? 52 : b < 20 ? 51 : 50)
+    if (b >= 17) continue
+    for (const side of [-1, 1]) {
+      const edge = b < 6 ? 52 : b < 12 ? 51 : 50
+      put(side, -b, 0, edge)
+      put(0, -b, side, edge)
+      if (b < 7) {
+        put(side, -b, 1, 51)
+        put(side, -b, -1, 51)
       }
+    }
   }
   return shell()
 }
@@ -223,9 +229,8 @@ function model(name) {
 export function composeAircraft(painter, type, pose, light, cx, cy, time, turrets, burn, grade) {
   const body = model(type)
   const scale = Math.max(Math.hypot(pose[0], pose[1]), Math.hypot(pose[3], pose[4]), Math.hypot(pose[6], pose[7]))
-  painter.begin(cx, cy, (body.reach + 12) * scale * 1.25)
+  painter.begin(cx, cy, (body.reach + Math.max(12, burn * 11)) * scale * 1.25)
   painter.add(body, pose, cx, cy, 0, light, -1e9, grade)
-  if (type === 'fighter') return
   const part = (name, a, b, h, transform) => {
     const offset = (i) => a * pose[i] + b * pose[i + 3] + h * pose[i + 6]
     const axes = new Float64Array(9)
@@ -237,12 +242,13 @@ export function composeAircraft(painter, type, pose, light, cx, cy, time, turret
     }
     painter.add(model(name), axes, cx + offset(0), cy + offset(1), offset(2), light)
   }
-  if (type === 'interceptor') {
-    if (burn > 0.01)
-      for (const x of [-4, 4]) {
-        const length = burn * (0.85 + 0.15 * Math.sin(35 * time + x))
-        part('exhaust', x, -29, -1, (r, f, u) => [r, f * length, u])
-      }
+  if (type !== 'bomber') {
+    if (burn <= 0.01) return
+    const [offset, back, z] = nozzles[type]
+    for (const side of [-1, 1]) {
+      const length = burn * (0.4 + 0.035 * Math.sin(35 * time + side * offset))
+      part('exhaust', side * offset, back, z, (r, f, u) => [r, f * length, u])
+    }
     return
   }
   for (const x of nacelles) {
@@ -274,6 +280,7 @@ export function aircraftIcon(type) {
   composeAircraft(painter, type, pose, [-0.5, 0.35, 1], width / 2, height / 2, 0.1, newTurrets(), 1, 0)
   const palettes = newPalette()
   paintPalette(palettes, byType[type].colors, { night: 0, dusk: 0, dawn: 0 })
+  if (type !== 'bomber') for (const row of palettes) row.set(exhaustPalette(0).nozzle, 49)
   painter.end(pixels, null, width, height, 0, palettes, 0xff160f0e, 3, null)
   return { width, height, data: new Uint8ClampedArray(pixels.buffer) }
 }

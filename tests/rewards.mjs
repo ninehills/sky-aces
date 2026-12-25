@@ -36,7 +36,7 @@ function advance(scene, seconds) {
   for (let i = 0; i < seconds * fps; i++) scene.step(1 / fps)
 }
 
-assert.equal(new Set(rewards.map(({ id }) => id)).size, 23)
+assert.equal(new Set(rewards.map(({ id }) => id)).size, 24)
 for (const effect of rewards) {
   const { id, seconds } = effect
   if (effect.ally) continue
@@ -90,6 +90,36 @@ for (const effect of rewards) {
   }
 }
 
+function sustainedThrust() {
+  const scene = sortie(formation, ['afterburn'])
+  const settings = { ...formation, bombers: 0, weather: 'clear', crash: false, boostSeconds: 12 }
+  scene.setParams(settings)
+  scene.setKeys(0, 0, true)
+  advance(scene, 29.5)
+  assert.equal(scene.ammo.boostFree, true)
+  assert.equal(scene.ammo.boostReserve, 1)
+  assert.ok(scene.did.boost > 0.99)
+  advance(scene, 1)
+  assert.equal(scene.ammo.boostFree, false)
+  assert.ok(Math.abs(scene.ammo.boostReserve - 11.5 / 12) < 0.01)
+  advance(scene, 13)
+  assert.equal(scene.ammo.boostReserve, 0)
+  assert.equal(scene.ammo.boosting, false)
+  scene.setKeys(0, 0, false)
+  advance(scene, 3)
+  assert.ok(Math.abs(scene.ammo.boostReserve - 0.5) < 0.001)
+  scene.setKeys(0, 0, false, 0.5)
+  advance(scene, 6)
+  assert.ok(Math.abs(scene.ammo.boostReserve - 0.25) < 0.001)
+  scene.setParams({ ...settings, boostSeconds: 0 })
+  scene.setKeys(0, 0, true)
+  advance(scene, 35)
+  assert.equal(scene.ammo.boostFree, true)
+  assert.equal(scene.ammo.boostReserve, 1)
+  assert.ok(scene.did.boost > 0.99)
+}
+sustainedThrust()
+
 for (const spent of [3, 10]) {
   const params = { ...formation, foeFire: false, ammo: 10, gunRate: 10, reload: 15, aimAssist: 0 }
   const scene = createScene(params, pool => pool.find(effect => effect.id === 'rapid'))
@@ -138,7 +168,7 @@ const stacked = sortie(two, ['rapid', 'agility'])
 assert.equal(stacked.rewards.items.length, 2)
 stacked.setParams({ ...two, killRewards: false })
 assert.equal(stacked.rewards, null)
-console.log('通过 20 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
+console.log('通过 21 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
 
 const damagedFlight = sortie(formation, ['supply'])
 const low = damagedFlight.hull

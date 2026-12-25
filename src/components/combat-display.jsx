@@ -26,6 +26,17 @@ export function AmmoReadout({ ammo, missile }) {
   )
 }
 
+export function BoostReadout({ ammo }) {
+  if (ammo.boostFree) return <span className="boost-free" aria-label="无限加力">∞</span>
+  if (!ammo.boostLevel) return <span className="boost-empty" role="status">松开恢复</span>
+  return (
+    <span className="boost-track" data-on={ammo.boosting} data-low={ammo.boostLevel <= 3}
+      role="meter" aria-label="加力余量" aria-valuenow={ammo.boostLevel} aria-valuemin="0" aria-valuemax="12">
+      <i style={{ width: ammo.boostLevel / 12 * 100 + '%' }} />
+    </span>
+  )
+}
+
 export function CombatDisplay({ transmission, note, step, rewards, weapons, intel, score, hull, buttons, ammo }) {
   const model = byType[ammo.type]
   const { device, pad } = useInput()
@@ -69,13 +80,14 @@ export function CombatDisplay({ transmission, note, step, rewards, weapons, inte
         </div>
       )}
       {(rewards || score.banner) && weapons && !intel && !step && <RewardDisplay hud={rewards} score={score} />}
-      {weapons && !buttons && (
+      {!buttons && (weapons || ammo.boosting || ammo.boostLevel < 12) && (
         <div className="ordnance pixel-box">
-          <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>
-          {ammo.hasRails
+          {weapons && <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>}
+          {weapons && (ammo.hasRails
             ? <span><PadKey index={1} /><PixelIcon name="missiles" scale={1} />导弹 <AmmoReadout ammo={ammo} missile /></span>
-            : <span className="auto-guns">自动炮塔 ×4</span>}
-          {ammo.focused && <span className="aiming">精瞄</span>}
+            : <span className="auto-guns">自动炮塔 ×4</span>)}
+          {weapons && ammo.focused && <span className="aiming">精瞄</span>}
+          <span className="boost-slot"><PadKey index={7} /><PixelIcon name="boost" scale={1} /><span>加力</span><BoostReadout ammo={ammo} /></span>
         </div>
       )}
     </>

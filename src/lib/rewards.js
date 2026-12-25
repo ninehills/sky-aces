@@ -25,6 +25,7 @@ export const rewards = [
   { id: 'lock', name: '瞬间锁定', detail: '准星指向敌机时立即锁定', seconds: 24, group: 'systems' },
   { id: 'jam', name: '电子干扰', detail: '清除来袭火力并使敌机停火', seconds: 16, group: 'systems' },
   { id: 'speed', name: '引擎增压', detail: '飞行速度提高 35%', seconds: 24, group: 'systems' },
+  { id: 'afterburn', name: '无限加力', detail: '立即补满加力，按住加力键不消耗余量', seconds: 30, group: 'systems' },
   { id: 'agility', name: '灵活转向', detail: '转向速度提高 50%', seconds: 24, group: 'systems' },
   { id: 'ally-fighter', ally: 'fighter', name: '战斗机增援', detail: '友军战斗机追击敌机，使用机炮和导弹', group: 'ally', seconds: 0 },
   { id: 'ally-interceptor', ally: 'interceptor', name: '截击机增援', detail: '友军截击机高速突击，使用机炮和导弹', group: 'ally', seconds: 0 },
@@ -52,6 +53,8 @@ function available(id, state) {
       return state.hasRails
     case 'shock':
       return state.canWeaken
+    case 'afterburn':
+      return state.limitedBoost
     case 'rounds':
       return state.limitedRounds
     case 'missiles':

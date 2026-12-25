@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
+import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
 
@@ -16,7 +17,8 @@ function lessonsFor(input, params, ammo) {
   const fly = [
     ['左右转向', first('移动鼠标，或按 A / D', '左右拖动', '左摇杆', '左摇杆')],
     ['爬升 / 俯冲', (pull ? '向下 / 向上' : '向上 / 向下') + (pad || touch ? '' : pull ? '，或按 S / W' : '，或按 W / S')],
-    ['加力', '按住' + first('左键或 Shift', '加力', ' R2', ' RT')],
+    ['加力', '按住' + first('左键或 Shift', '加力', ' R2', ' RT') +
+      (params.boostSeconds ? `，可持续 ${params.boostSeconds} 秒，松开 ${REFILL_SECONDS} 秒回满` : '，不限时')],
     ['切换视角', first('空格键', '视角', '△', 'Y')],
   ]
   const tricks = [

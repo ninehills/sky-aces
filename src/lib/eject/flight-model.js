@@ -10,7 +10,7 @@ export function createFlightState() {
 }
 
 export function flyPlayer(lead, flight, input, view, options) {
-  const { dt, p, speed, boost, maxRate, groundAt, altLo, altHi, clearance, crashOn, time, finishLoop, pushing } = options
+  const { dt, p, speed, boost, maxRate, groundAt, altLo, altHi, clearance, crashOn, time, finishLoop, thrust } = options
   let { want, ask, flown, commit, gain } = readControls(input, view, lead, options)
   steer(lead, want, dt, flown)
   const bankMax = (p.bank * Math.PI) / 180
@@ -22,7 +22,7 @@ export function flyPlayer(lead, flight, input, view, options) {
   const hardBack = ask >= STEEP * 0.97 && !commit
   const hardFwd = ask <= -DIVE * 0.97 && !commit
   // (the thrusters, opened by the pilot: not the push the jet gives itself as it flies off after a rescue)
-  const thrusting = boost > 0.3 && (pushing || input.thrust > 0.3)
+  const thrusting = boost > 0.3 && thrust > 0.3
   // (left to itself, it makes its own way back to its cruising height)
   if (!flown) ask = clamp((p.altitude - lead.z) * 0.012, -0.3, 0.35)
   if (trick) {

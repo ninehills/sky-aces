@@ -8,6 +8,7 @@ import { composeAircraft } from '../airframes.js'
 import { createVoxelPainter } from '../voxel-sprite.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
+import { enginePower, exhaustPalette } from './exhaust.js'
 import { createPaint } from './paint.js'
 import { scarInk, scarMap } from './condition.js'
 import { blend } from './pixels.js'
@@ -95,7 +96,7 @@ function fighterGeometry() {
 const { model, firstSlice, lidB0, lidB1, lidY0, SEAT_B, SEAT_H } = fighterGeometry()
 const { sliceA, sliceB, sliceC } = model
 
-export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard }) {
+export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, pilotAboard }) {
   const seats = {
     fighter: { forward: SEAT_B, height: SEAT_H + 0.5 },
     interceptor: { forward: 17, height: 4 },
@@ -144,8 +145,13 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     transform(0, ax.rx, ax.ry, ax.rz, 1)
     transform(3, ax.fx, ax.fy, ax.fz, 1)
     transform(6, ax.ux, ax.uy, ax.uz, stretch)
-    const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
+    const power = type === 'bomber' ? 0 : enginePower(j, type, stateNow)
+    const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner * (1 + 1.35 * power) : 0
     const palette = paint.shell(ax, base, stateNow, j)
+    if (type !== 'bomber') {
+      const { nozzle } = exhaustPalette(power)
+      for (const row of palette) row.set(nozzle, 49)
+    }
     const brush = frame.fleet?.airframe(distance, opacity, outlineCol, palette) ?? planePainter
     composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame, j.condition.grade)
     if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)
@@ -153,8 +159,8 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
 
   function drawJet(frame, state, j, index) {
     const { W, H, fb, zbuf, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, jetMask, backdrop } = frame
-    const { p, time, outlineCol, introT, spreadNow, burn, boost, jetFade, scale: sc,
-      boarding, climbTilt, flameLength, flameBend, cockpit } = state
+    const { p, time, outlineCol, introT, spreadNow, burn, jetFade, scale: sc,
+      boarding, climbTilt, flameBend, cockpit } = state
     if (j.type && j.type !== 'fighter') {
       drawAirframe(frame, state, { j, type: j.type, turrets: j.turrets, state: index < 0 ? 1 : 0 }, inkPals, jetFade)
       return
@@ -203,6 +209,10 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     const _mk = jetMask
     const _zb = zbuf
     const [palL, palR] = paint.stack(ax, j.foe ? enemyPals.fighter : inkPals, state, j)
+    const boost = enginePower(j, 'fighter', state)
+    const { flame: flamePal, nozzle } = exhaustPalette(boost)
+    palL.set(nozzle, 49)
+    palR.set(nozzle, 49)
     let x0 = W
     let y0 = H
     let x1 = -1
@@ -254,11 +264,12 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     const it = j.foe ? 99 : introT - index * 0.25
     const flameOn = burn > 0.02 && p.afterburner > 0.01 && spreadNow < 2.6
     const flick = 0.82 + 0.18 * Math.sin(time * 47 + index * 2) * Math.sin(time * 31)
-    const flameLen = (flameLength * flick) / (j.foe ? 1 + 1.6 * boost : 1) // (the player's thrusters are his own)
+    const flameLength = state.idleFlame * (1 + 1.6 * boost)
+    const flameLen = flameLength * flick
     const flameWide = 1.15 * (1 + 0.22 * boost)
     const behind = vC + vK > 0.5 // seen from behind, the flames sit in front of the whole tail
-    const bend = flameBend
-    const arch = climbTilt * 0.35
+    const bend = j === state.lead ? flameBend : 0
+    const arch = j === state.lead ? climbTilt * 0.35 : 0
     const smooth = p.flameStyle === 'realistic' && !j.foe // (the smooth flames are kept for the player's own flight)
     const dropOf = (y) => {
       // the intro: slices fall in from the top one after another and land on the stack

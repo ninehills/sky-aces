@@ -15,7 +15,7 @@ const dark = pack(3, 78, 52)
 const cyan = pack(74, 246, 255)
 const blue = pack(60, 146, 255)
 const violet = pack(185, 133, 255)
-const pulseColors = { super: gold, clear: orange, shock: amber, jam: violet, supply: mint, salvo: amber, shield: cyan, immune: gold }
+const pulseColors = { super: gold, clear: orange, shock: amber, jam: violet, supply: mint, afterburn: orange, salvo: amber, shield: cyan, immune: gold }
 
 export const HEAVY_TRACER = [white, orange]
 export const RAPID_TRACER = [white, gold]
@@ -119,7 +119,7 @@ export function createRewardEffects(has) {
   }
 
   function draw(frame, jet, sc, time, fade) {
-    const boost = has('speed') || has('agility')
+    const boost = has('speed') || has('agility') || has('afterburn')
     const attack = has('power') || has('rapid') || has('spread')
     const protection = has('immune') || has('armor') || has('shield')
     if (!boost && !attack && !protection && age > 1.6 && healAge > 1.9 && !has('jam')) return
@@ -151,7 +151,7 @@ export function createRewardEffects(has) {
         if (!tip) continue
         const sign = i ? 1 : -1
         if (boost) {
-          const tint = has('speed') ? cyan : violet
+          const tint = has('afterburn') ? orange : has('speed') ? cyan : violet
           for (let n = 0; n < 5; n++) {
             const t = (time * 1.75 + n * 0.2) % 1
             const end = pos((wing + t * 3) * sign, offset - 36 * t, height)

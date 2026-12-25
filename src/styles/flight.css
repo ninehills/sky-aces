@@ -49,6 +49,29 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 .ordnance svg { color: var(--amber) }
 .ordnance .auto-guns, .ordnance .aiming { color: var(--cyan) }
 .ammo-count { color: var(--amber); display: flex; justify-content: center; min-width: 24px }
+.boost-track {
+  width: 48px; height: 8px; background: #34526d; display: block;
+  mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 4px);
+}
+.boost-track i { height: 100%; display: block; background: #6acfff; border-bottom: 2px solid #357ff1 }
+.boost-track[data-on=true] i { background: #ff8b66; border-color: #df382f }
+.boost-track[data-low=true] i { background: #ffdc61; border-color: #eb8c3d }
+.boost-free, .ordnance .boost-slot svg { color: var(--cyan) }
+.boost-empty { color: var(--amber); white-space: nowrap }
+@container (width < 560px) {
+  .ordnance { gap: 5px; padding-inline: 5px; white-space: nowrap }
+  .ordnance > span { gap: 4px }
+  .ordnance > span + span { padding-left: 5px }
+  .boost-slot > span:first-of-type { display: none }
+}
+@container (width < 405px) {
+  .ordnance > span > svg { display: none }
+  .ordnance .auto-guns { font-size: 0 }
+  .ordnance .auto-guns::after { content: '×4'; font-size: 12px }
+}
+@container (width < 345px) {
+  .ordnance .aiming { display: none }
+}
 .ammo-count[data-low=true] { color: var(--red) }
 .magazine { display: block; width: 40px; background: #405876; height: 8px }
 .magazine i { display: block; height: 100%; background: var(--amber) }
