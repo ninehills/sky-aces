@@ -100,6 +100,7 @@ export class Sheet {
 
 function foreground(pixels, width, height) {
   const spans = []
+  const strips = []
   const rows = new Uint32Array(height + 1)
   for (let y = 0; y < height; y++) {
     const start = y * width
@@ -109,11 +110,13 @@ function foreground(pixels, width, height) {
       if (x === width) break
       spans.push(x)
       while (x < width && pixels[start + x]) x++
+      const left = spans[spans.length - 1]
+      strips.push(x - left >= 48 ? pixels.subarray(start + left, start + x) : null)
       spans.push(x)
     }
     rows[y + 1] = spans.length
   }
-  return { pixels, rows, spans: new Uint32Array(spans) }
+  return { pixels, rows, strips, spans: new Uint32Array(spans) }
 }
 
 /** paints the fixed parts of the cockpit for a frame of W × H */
