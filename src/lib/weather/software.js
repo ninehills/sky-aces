@@ -202,14 +202,14 @@ export function createSoftwareSky() {
             1 - 0.16 * shade - 0.19 * dim, glowGround * (0.72 + 0.28 * cover), 97, 122, 171)
           if (wet > 0.004 && distance < 1100) {
             const u = Math.floor(px), v = Math.floor(py)
-            const m = matMap[(v & 2047) * 2048 + (u & 2047)]
+            const m = matMap[world.at(u, v)]
             const ripple = nz[((v + wave) & 255) * 256 + (((u + wave) >> 1) & 255)]
             if (m < 4) {
               if (ripple >= 231 && nz[((v + wave) & 255) * 256 + ((u >> 3) & 255)] >= 130) color = blend(color, foam, wet * 123)
             } else {
               color = blend(color, 0xff000000, wet * 41)
               if (nz[((v >> 2) & 255) * 256 + ((u >> 3) & 255)] >= 151) {
-                color = blend(color, sunlight.haze, (m >= 24 ? 113 : 32) * (0.43 + ripple * 0.0015) * wet)
+                color = blend(color, sunlight.haze, (m >= 24 && m <= 43 ? 113 : 32) * (0.43 + ripple * 0.0015) * wet)
               }
             }
           }

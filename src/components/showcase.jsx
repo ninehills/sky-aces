@@ -9,7 +9,7 @@ function previewSettings(values, width, height) {
   return {
     ...values, showcase: true, intro: false, view: 'chase', weapons: false,
     enemies: 0, interceptors: 0, bombers: 0, playerType: type, wingmen: 0,
-    timeOfDay: values.timeOfDay === 'auto' ? 'sunset' : values.timeOfDay,
+    weather: values.weather === 'auto' ? values.initialWeather : values.weather,
     altitude: 124, speed: 63, spread: 1, stunts: false, crash: false,
     chaseAngle: 7, chaseSize: size * (type === 'bomber' ? 0.72 : 1),
     flameStyle: 'pixel', jetScale: 0.75, followPointer: false,

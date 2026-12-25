@@ -11,7 +11,15 @@ const types = ['fighter', 'interceptor', 'bomber']
 const atlasRows = HEIGHT + 162
 const wrap = n => n - Math.floor(n / N) * N + N * 2
 
+const released = new WeakMap()
+
 export function createMaps(device) {
+  const idle = released.get(device)
+  if (idle) {
+    released.delete(device)
+    clearTimeout(idle.timer)
+    return idle.maps
+  }
   const { queue } = device
   const texture = (label, width, height) => device.createTexture({
     label, size: [width, height], format: 'r8uint', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
@@ -36,18 +44,19 @@ export function createMaps(device) {
     put(plans, cells, w, h, i * 128)
   })
   const entries = [field, land, clouds, noise, horizon, plans, cuts]
-  let map
+  let map, ground
   let rev = -1
   let cloudRev = -1, shadowRev = -1
   function sync(world, layer) {
     const changed = world !== map || rev !== world.revision
-    if (changed) {
+    if (changed && ground !== world.heightMap) {
+      ground = world.heightMap
       put(field, world.heightMap, N, N, 0)
       put(land, world.matMap, N, N, 0)
       put(noise, world.nz, 256, 256, 0)
-      map = world
-      rev = world.revision
     }
+    map = world
+    rev = world.revision
     if (changed || shadowRev !== layer.shapeRevision) {
       bakeShadows(shadows, layer.clouds)
       queue.writeTexture({ texture: clouds }, shadows, { bytesPerRow: GRID * 2 }, [GRID, GRID])
@@ -58,7 +67,16 @@ export function createMaps(device) {
       cloudRev = layer.revision
     }
   }
-  return { sync, views: entries.map(t => t.createView()), dispose: () => entries.forEach(t => t.destroy()) }
+  const maps = { sync, views: entries.map(t => t.createView()), dispose }
+  function dispose() {
+    map = null
+    const timer = setTimeout(() => {
+      if (released.get(device)?.maps === maps) released.delete(device)
+      for (const t of entries) t.destroy()
+    }, 300)
+    released.set(device, { maps, timer })
+  }
+  return maps
 }
 
 function shadows(view, originX, originY, frame, state) {
@@ -80,10 +98,10 @@ function shadows(view, originX, originY, frame, state) {
 }
 
 export function createProjection() {
-  const view = new Float32Array(148)
+  const view = new Float32Array(152)
   const depths = new Float32Array(MAX_ROWS * 4)
   function prepare(frame, state) {
-    const { p, world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
+    const { world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
     const { frameW: w, frameH: h, W, vCx, vCy, vCos: c, vSin: s, vTan, vQ, vS, vYaw, cam,
       colLo, colHi, rowLo, rowHi } = frame
     const { sunX, sunY, tilt, night, warm, moon, visibility } = light
@@ -98,7 +116,8 @@ export function createProjection() {
     const sx = depth > 0.28 ? vCx + focal * side / depth : -1e6
     const sy = depth > 0.28 ? horizon - focal * tilt / depth : -1e6
     const radius = Math.min(w, h * 1.8) * (moon ? 0.029 : 0.024 + warm * 0.014)
-    const mountain = p.terrain === 'alpine' ? 1.17 : p.terrain === 'forest' ? 0.73 : p.terrain === 'ocean' ? 0.16 : 0.51
+    const mountain = world.skyline(cam.x, cam.y)
+    view.set([world.offset.x, world.offset.y, N - 1, 0], 148)
     const bx = wrap(cam.x), by = wrap(cam.y)
     const cast = shadows(view, bx, by, frame, state)
     view.set([w, h, colHi - colLo, rowHi - rowLo, colLo, rowLo, vCx, vCy, vS, vQ, vTan, vYaw, bx, by, cam.alt, time])

@@ -1,4 +1,5 @@
 import { useImperativeHandle, useRef, useState } from 'react'
+import { optionLabels } from '../controls.js'
 import { ranks } from '../lib/ai/ranks.js'
 import { byType } from '../lib/aircraft.js'
 import { DIAMETER } from '../lib/eject/radar.js'
@@ -27,6 +28,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
   const clock = useRef(null)
   const wind = useRef(null)
   const target = useRef(null)
+  const terrain = useRef(null)
   const [weather, setWeather] = useState(['cloudy', weatherNames.cloudy, 'calm'])
   useImperativeHandle(ref, () => {
     const ctx = canvas.current.getContext('2d')
@@ -52,6 +54,8 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
         if (target.current.textContent !== label) target.current.textContent = label
       }
       if (!radar) return
+      const name = optionLabels[scene.region]
+      if (terrain.current.textContent !== name) terrain.current.textContent = name
       const yaw = scene.paintRadar(pixels)
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
       const minutes = Math.floor(scene.hour * 60) % 1440
@@ -69,6 +73,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
         <span>{label}</span>
         <span className="wind" aria-label="风速" ref={wind} />
       </section>}
+      <span className="radar-region" aria-label="当前地形" ref={terrain} />
       <canvas ref={canvas} width={DIAMETER} height={DIAMETER} aria-label="战术雷达" role="img" />
       <div>
         <PixelIcon name="heading" scale={1} /><span ref={heading} aria-label="航向" />

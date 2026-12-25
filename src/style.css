@@ -3,6 +3,7 @@
 @import './styles/rewards.css';
 @import './styles/menus.css';
 @import './styles/radar.css';
+@import './styles/departure.css';
 @import './styles/controller.css';
 
 @font-face {
@@ -66,4 +67,9 @@ canvas { image-rendering: pixelated }
 .terrain-loading {
   z-index: 20; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   padding: 12px 18px; color: var(--cyan); pointer-events: none;
+}
+.terrain-loading span {
+  display: block; height: 6px; width: 120px; margin-top: 6px;
+  background: repeating-linear-gradient(to right, transparent 0 10px, #0a132a 10px 12px),
+    linear-gradient(to right, var(--cyan) var(--progress), var(--tile) var(--progress));
 }

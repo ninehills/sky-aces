@@ -658,7 +658,8 @@ export default function FighterJetEject({
         <FlightHelp close={() => openIntel(false)} params={params} ammo={ammo} />
       )}
       {paused && !intel && !controls.open && (
-        <PauseMenu model={ammo.type} score={score} sortie={sceneRef.current?.sortie} record={record} resume={() => pauseFlight(false)} home={home}
+        <PauseMenu model={ammo.type} map={map} location={sceneRef.current?.coordinates} region={sceneRef.current?.region}
+          score={score} sortie={sceneRef.current?.sortie} record={record} resume={() => pauseFlight(false)} home={home}
           training={!!step} restart={() => launch(!!step)} help={() => openIntel(true)}
           settings={controls.toggle} controls={controls} />
       )}

@@ -2,7 +2,8 @@ import { aircraft, byType, MAX_RATE } from './lib/aircraft.js'
 
 import { weatherNames } from './lib/weather/climate.js'
 
-export const terrains = ['mixed', 'alpine', 'ocean', 'forest', 'city', 'islands']
+import { terrains } from './lib/eject/world-grid.js'
+export { terrains }
 
 export const sections = [
   {
@@ -322,12 +323,16 @@ export const sections = [
     title: '环境',
     controls: [
       {
-        prop: 'terrain', control: 'segmented', label: '地形', keywords: '地貌 城市 海洋 群岛 山脉 雪山 森林 航母',
+        prop: 'terrain', control: 'segmented', label: '起飞地形', keywords: '地貌 城市 海洋 群岛 山脉 雪山 森林 航母 峡谷 沙丘 河谷 农田 冰川 峡湾',
         options: ['shuffle', ...terrains], default: 'shuffle',
       },
       {
         prop: 'weather', control: 'segmented', label: '天气', keywords: '风雨 风暴 云层 闪电 雷 雾 能见度',
         options: ['auto', ...Object.keys(weatherNames)], default: 'auto',
+      },
+      {
+        prop: 'initialWeather', control: 'segmented', label: '初始天气', options: Object.keys(weatherNames),
+        visibleWhen: { prop: 'weather', equals: 'auto' }, default: 'cloudy',
       },
       {
         prop: 'weatherInterval', control: 'slider', label: '天气变化间隔（秒）', min: 15, max: 180, step: 5,
@@ -339,6 +344,10 @@ export const sections = [
         label: '时段',
         options: ['auto', 'dawn', 'day', 'sunset', 'night'],
         default: 'auto',
+      },
+      {
+        prop: 'startHour', control: 'slider', label: '起飞时间（时）', min: 0, max: 23, step: 1, default: 15,
+        visibleWhen: { prop: 'timeOfDay', equals: 'auto' },
       },
       {
         prop: 'dayLength', control: 'slider', label: '昼夜周期（分钟）', min: 1, max: 30, step: 1, default: 6,
@@ -422,6 +431,7 @@ export const defaults = Object.fromEntries(sections.flatMap((group) => group.con
 
 export const optionLabels = {
   mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',
+  canyon: '赤岩峡谷', dunes: '沙丘', valley: '河谷农田', fjord: '冰川峡湾',
   random: '随机重生', shuffle: '随机地形', ...weatherNames,
   easy: '简单', medium: '中等', hard: '困难',
   ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),

@@ -41,7 +41,8 @@ import { condition, damageTrail } from './condition.js'
 import { createRadio } from '../ai/radio.js'
 import { recordVictory } from '../ai/ranks.js'
 import { createCrashSites } from './crash-sites.js'
-import { createWorld, generateMap, N, NM, NSHIFT } from './world.js'
+import { TAKEOFF_HEADING } from './world-grid.js'
+import { createWorld, generateMap, N } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
 import { clamp, hash8, wrapAngle } from './math.js'
 import { axes, makeJet, spinOf, loopOf, LOOP_T } from './kinematics.js'
@@ -160,15 +161,17 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   const flamePal = new Uint32Array(6)
   const trailPal = new Uint32Array(3)
-  const daylight = createDaylight()
+  const daylight = createDaylight(p)
   let sunlight
   const world = createWorld()
+  world.install(initialMap ?? generateMap(p), null)
   const trainingSky = { weather: 'clear', seed: p.seed, clouds: 0 }
   const climate = createClimate(p)
   const { air } = climate
   const clouds = createCloudLayer(world, air)
   const software = createSoftwareSky()
-  const { heightMap, matMap, groundAt, groundAhead, spawn } = world
+  const { groundAt, groundAhead, spawn } = world
+  let { heightMap, matMap } = world
   const planes = createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard })
   const { seats, flameOut } = planes
   const flameData = flameOut.data
@@ -545,15 +548,16 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
 
   function resetFlight() {
-    const yaw = 0.9
+    const yaw = TAKEOFF_HEADING
     storm.reset(p.seed)
     clouds.align(spawn, yaw)
-    jets = [makeJet(spawn.x, spawn.y, p.altitude, yaw)]
+    const altitude = Math.max(p.altitude, groundAt(spawn.x, spawn.y) + clamp(p.clearance, 2, 60))
+    jets = [makeJet(spawn.x, spawn.y, altitude, yaw)]
     configurePlayer(jets[0])
     cam.x = follow.x = spawn.x
     cam.y = follow.y = spawn.y
     cam.yaw = -yaw * p.cameraFollow
-    cam.alt = follow.alt = p.altitude
+    cam.alt = follow.alt = altitude
     camFix = 0
     camFloor = 0
     floorS = 0
@@ -599,8 +603,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
 
   rebuildPalettes()
-  if (initialMap) world.install(initialMap, null)
-  else world.build(p)
   resetFlight()
   syncWingmen()
 
@@ -641,6 +643,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (prev.weather !== p.weather || prev.seed !== p.seed || p.clouds === 0) storm.reset(p.seed)
     if (prev.seed !== p.seed || prev.terrain !== p.terrain || prev.land !== p.land) {
       world.install(prepared ?? generateMap(p), pilotAt())
+      heightMap = world.heightMap
+      matMap = world.matMap
       clouds.align(pilotAt(), pilotAt().yaw)
       floorS = 0
       for (const jet of [...jets, ...foes.map(f => f.j), ...allies.map(a => a.j)]) {
@@ -920,7 +924,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     b.x = x
     b.y = y
     b.z = z
-    const at = (((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)
+    const at = world.at(x, y)
     b.wet = matMap[at] < 4 && z - heightMap[at] < 6
     b.size = size
     const from = pilotAt()
@@ -1626,7 +1630,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         }
         if (shots[o + 6] < 0) continue
       }
-      const at = (((shots[o + 1] | 0) & NM) << NSHIFT) | ((shots[o] | 0) & NM)
+      const at = world.at(shots[o], shots[o + 1])
       if (shots[o + 2] <= heightMap[at]) {
         // it strikes: a spurt of water, or of dust
         addSmoke(shots[o], shots[o + 1], heightMap[at] + 1, (1.2 + (hash8(i * 7) / 255)) * sc, 0, 0, matMap[at] < 4 ? 0.7 : 0.5, 0.45, matMap[at] < 4 ? 1 : 0)
@@ -1644,7 +1648,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       cases[o] += cases[o + 3] * dt
       cases[o + 1] += cases[o + 4] * dt
       cases[o + 2] += cases[o + 5] * dt
-      const at = (((cases[o + 1] | 0) & NM) << NSHIFT) | ((cases[o] | 0) & NM)
+      const at = world.at(cases[o], cases[o + 1])
       if (cases[o + 2] <= heightMap[at]) {
         if (matMap[at] < 4) addSmoke(cases[o], cases[o + 1], heightMap[at] + 1, 0.8 * sc + 0.4, 0, 0, 0.6, 0.35, 1)
         cases[o + 6] = -1e9
@@ -1730,7 +1734,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   /** how hard a jet is tearing at the water under it: 0 unless it is low over the sea */
   function wakeOf(j) {
     if (j.away) return 0
-    const at = (((j.y | 0) & NM) << NSHIFT) | ((j.x | 0) & NM)
+    const at = world.at(j.x, j.y)
     if (matMap[at] >= 4) return 0
     const low = (WAKE_REACH - (j.z - heightMap[at])) / (WAKE_REACH - 7)
     return clamp(low, 0, 1) * clamp(Math.hypot(j.vx, j.vy) / 50, 0, 1) * clamp(p.wake, 0, 2)
@@ -1756,7 +1760,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         const out = (20 + (hash8(k * 13 + 3) / 255) * 90) * side
         const back = (4 + (hash8(k * 29 + 7) / 255) * 12) * sc
         addSmoke(
-          j.x - fx * back - fy * out * 0.03, j.y - fy * back + fx * out * 0.03, heightMap[((((j.y - fy * back) | 0) & NM) << NSHIFT) | (((j.x - fx * back) | 0) & NM)] + 1 + (hash8(k * 3 + 11) / 255) * 3 * sc,
+          j.x - fx * back - fy * out * 0.03, j.y - fy * back + fx * out * 0.03, groundAt(j.x - fx * back, j.y - fy * back) + 1 + (hash8(k * 3 + 11) / 255) * 3 * sc,
           (1.4 + (hash8(k * 7 + 1) / 255) * 2) * sc * (0.7 + 0.5 * s), -fy * out - fx * sp * 0.25, fx * out - fy * sp * 0.25,
           0.62 * s, 0.5 + (hash8(k * 5 + 9) / 255) * 0.6, 1,
         )
@@ -1958,7 +1962,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const life = debris[o + 7] === 4 ? 0.7 + (hash8(i * 67 + 5) / 255) * 0.9 : 4
       const down = age > 0.15 && debris[o + 2] <= groundAt(debris[o], debris[o + 1])
       // (a piece that falls in the sea makes its own small splash)
-      if (down && debris[o + 7] !== 4 && matMap[(((debris[o + 1] | 0) & NM) << NSHIFT) | ((debris[o] | 0) & NM)] < 4) {
+      if (down && debris[o + 7] !== 4 && matMap[world.at(debris[o], debris[o + 1])] < 4) {
         addSmoke(debris[o], debris[o + 1], debris[o + 2] + 1, 1.6 * jetSize() + 0.8, 0, 0, 0.75, 0.55, 1)
         addSmoke(debris[o], debris[o + 1], debris[o + 2] + 4, 1.1 * jetSize() + 0.5, 0, 0, 0.6, 0.4, 1)
       }
@@ -2974,7 +2978,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       land(right, ahead) {
         const x = lead.x + right * cs + ahead * sn
         const y = lead.y + right * sn - ahead * cs
-        const m = matMap[((y & NM) << NSHIFT) | (x & NM)]
+        const m = matMap[world.at(x, y)]
         return m >= 12 ? 3 : m >= 4 ? 2 : m >= 2 ? 1 : 0
       },
       blips, friendlyBlips,
@@ -3013,13 +3017,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     } else {
       gpuLayers = false
       terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize() })
-      terrain.drawSky(frame, p, time, air.skyCover)
+      terrain.drawSky(frame, world.skyline(cam.x, cam.y), time, air.skyCover)
       software.paint(frame, { air, clouds, sunlight, time, world })
       frame.atmosphere = software
     }
     if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
     sites.draw(frame, time, air, sunlight)
-    drawWake(frame, { wake, time, sunlight, heightMap, matMap, sc: jetSize() })
+    drawWake(frame, { wake, time, sunlight, world, sc: jetSize() })
     drawSmoke(frame, { smoke, time, darkness: sunlight.night })
     // far jets first
     worldLayer = frame.trails
@@ -3169,7 +3173,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get magnification() { return 1 + (FOCUS_ZOOM - 1) * focusAmount },
     paintRadar(pixels) {
       const lead = pilotAt()
-      drawRadar(pixels, { time, lead, matMap, clouds, air, foes, allies, inbound, lock: lockOn, locked: lockT >= LOCK_TIME })
+      drawRadar(pixels, { time, lead, world, clouds, air, foes, allies, inbound, lock: lockOn, locked: lockT >= LOCK_TIME })
       return lead.yaw
     },
     get tracked() {
@@ -3212,8 +3216,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get counterOpen() { return stats.hasRails && counterT > 0 && armed() },
     /** 0..1: how far into the slow motion of a missile thrown off things are */
     get slow() { return slowAmt },
-    /** seconds until a missile arrives (99 when none is coming) */
+    get region() { return world.region(pilotAt().x, pilotAt().y) },
+    get coordinates() {
+      const jet = pilotAt()
+      return { x: (Math.floor(jet.x) + world.offset.x) & (N - 1), y: (Math.floor(jet.y) + world.offset.y) & (N - 1), yaw: jet.yaw }
+    },
     get crashSites() { return sites.sites },
+    /** seconds until a missile arrives (99 when none is coming) */
     get threat() { return threatT },
     get transmission() { return radio.call },
     /** the cannon's trigger, held or let go */

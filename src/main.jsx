@@ -27,7 +27,7 @@ function App() {
   const serial = useRef(0)
   const [region, setRegion] = useState(() => randomTerrain(null))
   const terrain = settings.terrain === 'shuffle' ? region : settings.terrain
-  const { map, loading } = useTerrain({ ...settings, terrain })
+  const { map, loading, progress } = useTerrain({ ...settings, terrain })
   const display = { ...settings, ...map?.settings }
   const toggle = () => setOpen(value => !value)
   const home = () => {
@@ -115,10 +115,15 @@ function App() {
             <FighterJetEject key={session.id} {...display} map={map} session={session} controls={controls}
               record={record} track={track} launch={launch} home={home} onViewChange={view => update('view', view)} />
           ) : (
-            <Hangar controls={controls} settings={display} map={map} loading={loading}
+            <Hangar controls={controls} settings={settings} map={map} loading={loading}
               launch={launch} update={update} record={record} />
           )}
-          {(loading || session?.waiting) && <div className="terrain-loading pixel-box" role="status">正在生成地形</div>}
+          {(loading || session?.waiting) && (
+            <div className="terrain-loading pixel-box" role="status">
+              正在生成地形
+              <span style={{ '--progress': Math.round(progress * 100) + '%' }} />
+            </div>
+          )}
         </div>
       </main>
       {open && (

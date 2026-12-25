@@ -6,6 +6,9 @@ export const SURFACE = {
   road: 23, stripe: 24, pavement: 25, lamp: 26, bridge: 27, signal: 28, beacon: 29,
   chalk: 30, blue: 31, steel: 32, coral: 33, glass: 34, slate: 35,
   vent: 36, helipad: 37, deck: 38, ship: 39, freight: 40, sandbar: 41, shadow: 42, cable: 43,
+  drift: 44, dune: 45, ochre: 46, steppe: 47, clay: 48, mesa: 49, redstone: 50, rim: 51,
+  wheat: 52, wheatLight: 53, crops: 54, cropsDark: 55, tilled: 56, furrow: 57, pasture: 58,
+  glacier: 59, crevasse: 60, moraine: 61, tundra: 62, scree: 63,
 }
 
 export const materials = [
@@ -23,6 +26,12 @@ export const materials = [
   [0xda8a63, 0xa45c56], [0x64bace, 0x366585], [0x7e829e, 0x434e74],
   [0xc3cede, 0x637082], [0xffcb55, 0xe49340], [0x636c7d, 0x39425c],
   [0xc6dae1, 0x667986], [0xd8663f, 0x914046], [0xfff1bf, 0xefcc8c], [0x405262, 0x23304a], [0xf46348, 0xac3f40],
+  [0xffdfa2, 0xd2925c], [0xf5bc72, 0xc77a49], [0xe39a53, 0xb8633e], [0xafae58, 0x7f743c],
+  [0xbb573f, 0x713546], [0xde7851, 0x904144], [0xcb6145, 0x823944], [0xffaf69, 0xb9583a],
+  [0xe9b858, 0x9c6b39], [0xfad373, 0xc68941], [0x8ab452, 0x4d7643], [0x72a547, 0x396842],
+  [0xae744b, 0x765240], [0xc68c58, 0x966345], [0xbad861, 0x648e43],
+  [0xc5efff, 0x78b2da], [0x95d4f2, 0x537da3], [0x7089a3, 0x3b5377],
+  [0x73969a, 0x48647f], [0x9dabbc, 0x62748f],
 ]
 
 export function rgb(value) {

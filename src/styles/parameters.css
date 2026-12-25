@@ -104,6 +104,10 @@
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0; background: none;
 }
 [data-prop=terrain] .segments button:first-child { grid-column: 1 / -1 }
+[data-prop=initialWeather] .segments {
+  display: grid; grid-template-columns: repeat(4, 1fr); height: auto; padding: 4px; gap: 3px;
+}
+[data-prop=initialWeather] .segments span { text-align: center; color: var(--cyan); margin: 0 }
 [data-prop=weather] .segments { grid-template-columns: repeat(4, 1fr); margin-top: 8px }
 :is([data-prop=weather], [data-prop=terrain]) button { height: 32px; background: var(--tile); box-shadow: var(--bevel) }
 .workspace aside {

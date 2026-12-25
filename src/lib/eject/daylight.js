@@ -2,7 +2,7 @@ import { pack } from '../palette.js'
 import { clamp } from './math.js'
 import { rgb } from './terrain-materials.js'
 
-const fixed = { day: 14.3, sunset: 17.7, night: 23.4, dawn: 6.3 }
+export const fixedHours = { day: 14.3, sunset: 17.7, night: 23.4, dawn: 6.3 }
 const lightKeys = [
   [0, 'night'], [4.5, 'night'], [6.3, 'dawn'], [9.5, 'day'], [14.8, 'day'],
   [17.7, 'sunset'], [20.3, 'night'], [24, 'night'],
@@ -13,14 +13,16 @@ function step(a, b, x) {
   return f * f * (3 - 2 * f)
 }
 
-export function createDaylight() {
-  let hour = 15
+export function createDaylight(p) {
+  let start = p.startHour
+  let hour = start
   let last = -1
   let light
   function advance(dt, p) {
-    if (p.timeOfDay === 'auto') hour = (hour + dt * 24 / (60 * p.dayLength)) % 24
+    if (p.startHour !== start) hour = start = p.startHour
+    if (p.timeOfDay === 'auto' && !p.showcase) hour = (hour + dt * 24 / (60 * p.dayLength)) % 24
   }
-  const current = p => fixed[p.timeOfDay] ?? hour
+  const current = p => fixedHours[p.timeOfDay] ?? hour
   function sample(p) {
     const tick = Math.floor(current(p) * 128) / 128
     if (last === tick) return light

@@ -18,7 +18,6 @@ const MAT_SIDE = materials.map(pair => rgb(pair[1]))
 const NMAT = MAT_TOP.length
 
 export function createTerrainRenderer(world) {
-  const { heightMap, matMap, nz } = world
   const topLit = new Uint32Array(NMAT)
   const topShade = new Uint32Array(NMAT)
   const sideLit = new Uint32Array(NMAT)
@@ -117,9 +116,10 @@ export function createTerrainRenderer(world) {
       }
     }
     const peak = world.top
-    const _h = heightMap
-    const _m = matMap
-    const _nz = nz
+    const _h = world.heightMap
+    const _m = world.matMap
+    const _nz = world.nz
+    const ox = world.offset.x, oy = world.offset.y
     const _cy = colY
     const windows = light.night + light.warm * 0.65
     const towerGlass = light.windowDim
@@ -167,9 +167,9 @@ export function createTerrainRenderer(world) {
       wy += ay * colLo
       for (let px = colLo; px < colHi; px++, wx += ax, wy += ay) {
         // terrain
-        const gx = wx | 0
-        const gy = wy | 0
-        const idx = ((gy & NM) << NSHIFT) | (gx & NM)
+        const gx = Math.floor(wx)
+        const gy = Math.floor(wy)
+        const idx = (((gy + oy) & NM) << NSHIFT) | ((gx + ox) & NM)
         const h = _h[idx]
         let cY = _cy[px]
         let yT = rowNow[h]
@@ -213,7 +213,7 @@ export function createTerrainRenderer(world) {
         } else {
           top = shade ? topShade[mat] : topLit[mat]
           side = shade ? sideShade[mat] : sideLit[mat]
-          if (mat >= M.chalk && mat <= M.slate && (_h[idx - 1] < h || _h[idx + 1] < h)) side = sideShade[mat]
+          if (mat >= M.chalk && mat <= M.slate && (_h[(idx & ~NM) | ((idx - 1) & NM)] < h || _h[(idx & ~NM) | ((idx + 1) & NM)] < h)) side = sideShade[mat]
           if (mat === M.signal && ((time * 2) | 0) % 3 === 0) top = pack(255, 100, 64)
           if (mat === M.lamp || mat === M.beacon) top = blend(top, litGlass, 256 * windows)
           if (mat === M.cable) {

@@ -28,7 +28,7 @@ export function createClimate(p) {
   let phase = 0
   let elapsed = 0
   let bearing = 0.47
-  let last = p.weather
+  let last, initial
   const air = {
     ...climates.cloudy,
     name: 'cloudy', next: 'cloudy', blend: 0, x: 0, y: 0, vx: 0, vy: 0, gust: 0,
@@ -37,9 +37,11 @@ export function createClimate(p) {
     wet: 0, flash: 0, bolt: null, rainHere: 0, mist: 0, core: 0, charge: 0, tick: 0,
   }
   function forecast(options) {
-    if (seed !== options.seed || last !== options.weather) {
+    if (seed !== options.seed || last !== options.weather || initial !== options.initialWeather) {
       seed = options.seed
-      index = route = phase = 0
+      route = phase = 0
+      initial = options.initialWeather
+      index = Math.max(0, fronts[route].indexOf(initial))
       last = options.weather
     }
     const current = fronts[route]

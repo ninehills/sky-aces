@@ -1,5 +1,5 @@
 import { clamp, hash8 } from './math.js'
-import { N, indexOf, distanceTo } from './world-grid.js'
+import { N, NM, terrains, indexOf, distanceTo } from './world-grid.js'
 import { SURFACE as M } from './terrain-materials.js'
 
 const BLOCK = 56
@@ -175,7 +175,7 @@ function chooseSite(grid, cx, cy, water, extent) {
         for (let i = -extent; i <= extent; i += 24) {
           const m = grid.matMap[indexOf(x + i, y + j)]
           if (water) score -= m >= M.beach ? 20 : 0
-          else score += m >= M.beach && m <= M.larchDark ? 1 : -0.38
+          else score += m >= M.beach && grid.heightMap[indexOf(x + i, y + j)] < 24 ? 1 : -0.68
         }
       }
       if (score <= best) continue
@@ -187,38 +187,55 @@ function chooseSite(grid, cx, cy, water, extent) {
   return site
 }
 
-export function settle(grid, p) {
-  const { x, y } = grid.spawn
-  const tools = construction(grid)
-  if (p.terrain === 'city' || p.terrain === 'mixed') {
-    const metro = p.terrain === 'city'
-    const center = chooseSite(grid, x + 345, y - 278, false, 110)
-    const radius = metro ? 7 : 4
-    city(grid, tools, center, radius, p.seed)
-    const span = (radius + 1) * BLOCK
-    const canalY = center.y + (metro ? 94 : 54)
-    const left = center.x - span
-    for (let j = -span; j < span; j++) {
-      const offset = Math.round(18 * Math.sin(j / 88))
-      tools.rect(center.x - 110 + offset, center.y + j, 89, 1, 0, M.water)
-      tools.rect(center.x - 111 + offset, center.y + j, 2, 1, 1, M.reef)
-      tools.rect(center.x - 22 + offset, center.y + j, 2, 1, 1, M.reef)
-    }
-    bridge(tools, center.x - 185, canalY, 220)
-    if (metro) bridge(tools, center.x - 177, center.y - 186, 212)
-    const airfield = chooseSite(grid, left - 270, center.y - 116, false, 94)
-    if (Math.abs(distanceTo(airfield.x, center.x)) > span + 62) runway(tools, airfield.x, airfield.y)
-    const suburb = chooseSite(grid, center.x + 925, center.y + 874, false, 120)
-    city(grid, tools, suburb, metro ? 5 : 3, p.seed + 37)
-    if (metro) city(grid, tools, { x: center.x - 244, y: center.y + 975 }, 4, p.seed + 122)
-    return
+function harbor(grid, tools, point, metro, seed) {
+  const center = chooseSite(grid, point.x, point.y, false, 132)
+  const radius = metro ? 6 : 4
+  city(grid, tools, center, radius, seed)
+  const span = (radius + 1) * BLOCK
+  const canalY = center.y + (metro ? 94 : 54)
+  for (let j = -span - 200; j < span + 200; j++) {
+    const dist = Math.max(0, Math.abs(j) - span)
+    const bend = Math.round(18 * Math.sin(j / 88) + dist * 0.43 * Math.sin(j / 138))
+    const half = Math.round(44 * Math.sqrt(1 - dist / 200) * (1 + Math.sin(j / 56) * 0.12))
+    const left = center.x - 66 + bend - half
+    const y = center.y + j
+    tools.rect(left, y, half * 2, 1, 0, M.water)
+    tools.rect(left - 1, y, 2, 1, 0, M.reef)
+    tools.rect(left + half * 2 - 1, y, 2, 1, 0, M.reef)
   }
-  if (p.terrain === 'ocean') {
-    for (const [dx, dy] of [[304, -218], [-522, -665], [742, 688], [-488, 396]]) {
-      const fleet = chooseSite(grid, x + dx, y + dy, true, 124)
-      ship(tools, fleet.x, fleet.y, true)
+  bridge(tools, center.x - 185, canalY, 220)
+  if (metro) bridge(tools, center.x - 177, center.y - 186, 212)
+  const airfield = chooseSite(grid, center.x - span - 225, center.y - 116, false, 94)
+  if (Math.abs(distanceTo(airfield.x, center.x)) > span + 62) runway(tools, airfield.x, airfield.y)
+  return center
+}
+
+export function settle(grid, field, seed) {
+  const tools = construction(grid)
+  const { anchors, starts } = field
+  for (const [i, { region, point }] of anchors.entries()) {
+    const type = terrains[region]
+    if (type !== 'city' && type !== 'ocean' && type !== 'valley') continue
+    const start = starts[type]
+    const main = Math.abs(distanceTo(start.x + 175, point.x)) < 2 && Math.abs(distanceTo(start.y - 140, point.y)) < 2
+    if (type === 'city') {
+      const center = harbor(grid, tools, point, main, seed + i * 727)
+      if (main) {
+        start.x = (center.x - 356) & NM
+        start.y = (center.y + 297) & NM
+      }
+    } else if (type === 'ocean') {
+      const fleet = chooseSite(grid, point.x, point.y, true, 143)
+      ship(tools, fleet.x, fleet.y, main || (hash8(i + seed) & 1))
       ship(tools, fleet.x - 101, fleet.y - 70, false)
-      ship(tools, fleet.x + 78, fleet.y + 100, false)
+      if (main) {
+        ship(tools, fleet.x + 78, fleet.y + 100, false)
+        start.x = (fleet.x - 269) & NM
+        start.y = (fleet.y + 212) & NM
+      }
+    } else if (!main) {
+      const site = chooseSite(grid, point.x, point.y, false, 107)
+      runway(tools, site.x, site.y)
     }
   }
 }

@@ -1,7 +1,6 @@
 import { pack } from '../palette.js'
 import { clamp, hash8 } from './math.js'
 import { BAYER, blend } from './pixels.js'
-import { indexOf } from './world-grid.js'
 
 const CAPACITY = 18
 const hot = pack(255, 179, 39)
@@ -43,7 +42,7 @@ function ripple(frame, site, u, spread, world, tint) {
     if (seed < u * 180) continue
     const r = radius + p.offset * (0.6 + u)
     const x = site.x + r * p.x, y = site.y + r * p.y
-    const at = indexOf(x, y)
+    const at = world.at(x, y)
     if (world.matMap[at] >= 4) continue
     fleck(frame, x, y, world.heightMap[at] + 0.65, 0.65 + seed * 0.002, tint, a)
   }
@@ -58,7 +57,7 @@ function debris(frame, site, age, world, wet) {
     const r = (0.9 + 11 * (i / 32) ** 2) * site.scale
     const x = site.x + dir.x * r
     const y = site.y + dir.y * r
-    const at = indexOf(x, y)
+    const at = world.at(x, y)
     if (world.matMap[at] < 4 || Math.abs(world.heightMap[at] - site.z) > 4) continue
     const size = 0.7 + (32 - i) * 0.055
     const z = world.heightMap[at] + 0.72
@@ -76,7 +75,7 @@ export function createCrashSites(world, addSmoke, addDebris, blastAt) {
   const falling = []
 
   function mark(x, y, z, time, scale) {
-    const wet = world.matMap[indexOf(x, y)] < 4
+    const wet = world.matMap[world.at(x, y)] < 4
     const seed = hash8(Math.floor(x + y * 83))
     if (sites.length === CAPACITY) sites.shift()
     sites.push({ x, y, z, time, scale, wet, seed, due: 0, life: wet ? 10 : 27 + seed * 0.03 })

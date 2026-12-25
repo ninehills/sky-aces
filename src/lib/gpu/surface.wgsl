@@ -141,7 +141,7 @@ fn groundColor(pixel: vec2i, code: u32, row: vec4f, near: vec4f) -> vec3f {
   }
   var side = paint(128u + offset + kind);
   if (kind >= 30u && kind <= 35u) {
-    if (altitude(uv + vec2i(-1, 0)) < h || altitude(uv + vec2i(1, 0)) < h) {
+    if (altitude((uv + vec2i(-1, 0)) & vec2i(view.mapOffset.zz)) < h || altitude((uv + vec2i(1, 0)) & vec2i(view.mapOffset.zz)) < h) {
       side = paint(192u + kind);
     }
     if (((uv.x + uv.y) & 3) != 0 && row.w < 3.0) {

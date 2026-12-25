@@ -33,6 +33,7 @@ struct View {
   hoop: vec4f,
   beam: vec4f,
   glass: vec4f,
+  mapOffset: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

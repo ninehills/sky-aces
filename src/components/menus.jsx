@@ -5,6 +5,9 @@ import { SortieBreakdown } from './sortie-breakdown.jsx'
 import { Brand } from './brand.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 import { FlightHelp } from './flight-help.jsx'
+import { optionLabels } from '../controls.js'
+import { MapChart } from './map-chart.jsx'
+import { LaunchConditions } from './launch-conditions.jsx'
 import { Showcase } from './showcase.jsx'
 import { AircraftPreview } from './aircraft-counter.jsx'
 
@@ -59,6 +62,7 @@ const types = ['random', ...aircraft.map(a => a.type)]
 
 export function Hangar({ map, settings, controls, launch, update, loading, record }) {
   const [manual, setManual] = useState(false)
+  const [focus, setFocus] = useState(-1)
   const { input } = useInput()
   const current = settings.playerType
   function swap(dir) {
@@ -68,7 +72,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   const begin = () => launch(false)
   const keys = useRef(null)
   keys.current = event => {
-    if (controls.open || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+    if (controls.open || focus >= 0 || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
     if (event.code === 'KeyI' || manual && event.code === 'Escape') {
       event.preventDefault()
       setManual(!manual)
@@ -85,7 +89,10 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   }
   const commands = useRef(null)
   commands.current = frame => {
-    if (controls.open || manual) return
+    if (controls.open || manual || focus >= 0) return
+    if (frame.pressed(4)) return setFocus(0)
+    if (frame.pressed(11)) return setFocus(1)
+    if (frame.pressed(5)) return setFocus(2)
     if (frame.pressed(0) || frame.pressed(9)) return begin()
     if (frame.pressed(2) || frame.pressed(8)) return train()
     if (frame.pressed(3)) return controls.toggle()
@@ -109,7 +116,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
 
   return (
     <section className="hangar" aria-label="主菜单" data-open={controls.open}>
-      {map && <Showcase settings={settings} map={map} />}
+      {map && <Showcase settings={{ ...settings, ...map.settings }} map={map} />}
       <div className="hangar-shade" />
       {!manual && (
         <>
@@ -119,13 +126,16 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
           </div>
           <Brand />
           <div className="launch-area">
-            <div className="pick-plane pixel-box">
-              <button aria-label="上一架飞机" onClick={() => swap(-1)}><Icon name="left" /></button>
-              <span aria-live="polite">
-                <Icon name={current === 'random' ? 'restart' : 'ally-' + current} />
-                {current === 'random' ? '随机重生' : byType[current].label}
-              </span>
-              <button aria-label="下一架飞机" onClick={() => swap(1)}><Icon name="right" /></button>
+            <div className="launch-line">
+              <div className="pick-plane pixel-box">
+                <button aria-label="上一架飞机" onClick={() => swap(-1)}><Icon name="left" /></button>
+                <span aria-live="polite">
+                  <Icon name={current === 'random' ? 'restart' : 'ally-' + current} />
+                  {current === 'random' ? '随机重生' : byType[current].label}
+                </span>
+                <button aria-label="下一架飞机" onClick={() => swap(1)}><Icon name="right" /></button>
+              </div>
+              <LaunchConditions {...{ settings, map, loading, update, focus }} open={setFocus} />
             </div>
             <div className="launch-buttons">
               <MenuButton icon="training" label="飞行训练" padButton={2} action={train} disabled={loading} />
@@ -142,7 +152,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   )
 }
 
-export function PauseMenu({ score, sortie, record, model, resume, home, restart, help, settings, training, controls }) {
+export function PauseMenu({ score, sortie, map, location, region, record, model, resume, home, restart, help, settings, training, controls }) {
   const { pad } = useInput()
   const [selected, select] = useState(0)
   const options = [
@@ -167,6 +177,11 @@ export function PauseMenu({ score, sortie, record, model, resume, home, restart,
     <div className="modal-shade" {...capture}>
       <div className="pause-menu pixel-box" role="dialog" aria-label="游戏暂停">
         <div className="pause-heading"><Icon name="pause" /> 暂停飞行 <DisplayControls controls={controls} /></div>
+        <section className="position-map" aria-label="飞行位置">
+          <div><Icon name="map" />{optionLabels[region]}<span>种子 {map.settings.seed}</span></div>
+          <MapChart map={map} location={location} />
+          <div>起飞地形<span>{optionLabels[map.settings.terrain]}</span></div>
+        </section>
         <div className="sortie">
           <AircraftPreview type={model} />
           <div>

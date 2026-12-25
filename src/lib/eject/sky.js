@@ -48,7 +48,7 @@ export function createSky() {
     crater = color(0xabb6e0, 0xc6c9ed, 0xb5c9ec)
   }
 
-  function draw(frame, p, time, cover) {
+  function draw(frame, fade, time, cover) {
     const { W, fb, colLo, colHi, rowLo, rowHi, frameH, frameW, vQ, vCy, vS, vTan, vCos, vSin, vCx, vYaw } = frame
     if (vQ < 1e-7) return
     const { sunX, sunY, sunCol, sunGlow, visibility, night, warm, moon, haze, tilt } = light
@@ -62,7 +62,6 @@ export function createSky() {
     const sy = visible ? horizon - focal * tilt / front : -1e6
     const radius = Math.min(frameW, frameH * 1.8) * (moon ? 0.029 : 0.024 + warm * 0.014)
     const invRadius = 1 / (radius * radius)
-    const fade = p.terrain === 'alpine' ? 1.17 : p.terrain === 'forest' ? 0.73 : p.terrain === 'ocean' ? 0.16 : 0.51
     const mountainScale = 1 / fade
     const drift = (time * 2.5) | 0
     const span = Math.min(0.78 * frameH, Math.max(frameH * 0.37, 0.52 * focal))

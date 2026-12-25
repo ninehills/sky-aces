@@ -5,7 +5,6 @@ import {
 import { axes, TRAIL_N } from './kinematics.js'
 import { clamp, hash8 } from './math.js'
 import { BAYER, blend } from './pixels.js'
-import { NM, NSHIFT } from './world.js'
 
 export const SMOKE_RADIUS = 60
 export const SMOKE_N = 360 // puffs of smoke kept alive at once
@@ -124,7 +123,8 @@ export function drawTrails({ W, H, fb, zbuf, project, trails }, { jets, wreck, j
   }
 }
 
-export function drawWake({ W, H, fb, zbuf, project, vQ, vTan, trails }, { wake, time, sunlight, heightMap, matMap, sc }) {
+export function drawWake({ W, H, fb, zbuf, project, vQ, vTan, trails }, { wake, time, sunlight, world, sc }) {
+  const { heightMap, matMap } = world
   // (seen from behind, what lies flat on the sea is squashed; from overhead it is not)
   const flat = vQ > 1e-6 ? clamp(vTan / Math.sqrt(1 + vTan * vTan), 0.22, 1) : 1
   for (let i = 0; i < WAKE_N; i++) {
@@ -138,7 +138,7 @@ export function drawWake({ W, H, fb, zbuf, project, vQ, vTan, trails }, { wake, 
       if (side === 0 && u > 0.45) continue // (the churned strip down its middle settles first)
       const x = wake[o] + wake[o + 4] * wide * side
       const y = wake[o + 1] + wake[o + 5] * wide * side
-      const at = (((y | 0) & NM) << NSHIFT) | ((x | 0) & NM)
+      const at = world.at(x, y)
       if (matMap[at] >= 4) continue
       const point = project(x, y, heightMap[at] + 0.6)
       if (!point) continue

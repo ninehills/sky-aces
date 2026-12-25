@@ -1,6 +1,5 @@
 import { pack } from '../palette.js'
 import { blend } from './pixels.js'
-import { indexOf } from './world-grid.js'
 import { SURFACE } from './terrain-materials.js'
 
 const radius = 29
@@ -26,7 +25,8 @@ const light = pack(252, 255, 234)
 function material(m) {
   if (m <= SURFACE.water) return sea
   if (m <= SURFACE.shingle || m === SURFACE.sandbar) return coast
-  if (m >= SURFACE.road) return built
+  if (m >= SURFACE.glacier || m >= SURFACE.clay && m <= SURFACE.rim) return high
+  if (m >= SURFACE.road && m <= SURFACE.cable) return built
   if (m >= SURFACE.stone && m <= SURFACE.ice) return high
   return land
 }
@@ -44,7 +44,7 @@ for (let y = -radius; y <= radius; y++) {
   }
 }
 
-export function drawRadar(pixels, { time, lead, matMap, air, clouds, foes, allies, inbound, lock, locked }) {
+export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies, inbound, lock, locked }) {
   const sn = Math.sin(lead.yaw)
   const cs = Math.cos(lead.yaw)
   const angle = (time * 1.75) % (Math.PI * 2)
@@ -54,8 +54,7 @@ export function drawRadar(pixels, { time, lead, matMap, air, clouds, foes, allie
     const { x, y } = cell
     const wx = lead.x + cs * x - sn * y
     const wy = lead.y + sn * x + cs * y
-    const world = indexOf(wx, wy)
-    let c = cell.ring ? grid : material(matMap[world])
+    let c = cell.ring ? grid : material(world.matMap[world.at(wx, wy)])
     const d = clouds.sample(wx, wy, lead.z, false)
     if (d > 0.25) {
       const dangerous = air.electric > 0.05 && clouds.sample(wx, wy, lead.z, true) > 0.48

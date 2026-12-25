@@ -7,6 +7,11 @@
   color: var(--amber); background: #091931df; white-space: pre; line-height: 16px;
 }
 .target-status:empty { display: none }
+.radar-region {
+  font-size: 12px; position: absolute; left: 3px; bottom: 24px;
+  padding: 2px 3px; background: #0c203ccc; color: #b8e8ee; line-height: 12px;
+}
+.radar[data-map=false] .radar-region { display: none }
 .radar canvas { width: 100%; display: block }
 .radar > div { display: flex; align-items: center; gap: 4px; padding: 0 4px; justify-content: center }
 .radar svg { color: var(--cyan) }
@@ -24,7 +29,7 @@
 .radar[data-map=false] .sky-status { gap: 7px }
 @container (height < 560px) or (width < 800px) {
   .radar .sky-status { justify-content: center; margin-inline: 0; gap: 3px }
-  .radar .wind { display: none }
+  .radar .wind, .radar-region { display: none }
   .radar[data-map=false] { min-width: 0 }
 }
 @container (height < 560px) or (width < 800px) {

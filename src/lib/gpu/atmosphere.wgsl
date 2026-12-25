@@ -16,7 +16,7 @@ fn gradeSurface(color: vec3f, pos: vec3f, distance: f32) -> vec3f {
   var c = color * (vec3f(1) - vec3f(0.32, 0.265, 0.16) * shade - vec3f(0.38, 0.31, 0.19) * dim);
   if (wet > 0.004 && distance < 1100.0) {
     let uv = vec2i(floor(pos.xy));
-    let materialId = material(uv & vec2i(2047));
+    let materialId = material(terrainPoint(pos.xy));
     let wave = i32(view.origin.w * 7.0);
     let ripple = detail((uv.x + wave) >> 1, uv.y + wave);
     let water = materialId < 4u;
@@ -25,7 +25,7 @@ fn gradeSurface(color: vec3f, pos: vec3f, distance: f32) -> vec3f {
       c = mix(c, vec3f(0.61, 0.78, 0.84) * (1.0 - 0.65 * view.light.x), crest * wet * 0.48);
     } else {
       let puddle = step(151.0, detail(uv.x >> 3, uv.y >> 2)) * (0.43 + ripple * 0.0015);
-      let gloss = select(0.18, 0.63, materialId >= 24u);
+      let gloss = select(0.18, 0.63, materialId >= 24u && materialId <= 43u);
       c = mix(c * (1.0 - wet * 0.16), paint(273u), gloss * puddle * wet * 0.7);
     }
   }
