@@ -23,14 +23,15 @@ export function decide(f, contact, context, skill, warning) {
   const { player, time } = context
   const b = f.brain, j = f.j
   const home = Math.hypot(player.j.x - j.x, player.j.y - j.y)
-  f.regroup = f.friendly && home > (f.regroup ? 420 : 890)
+  const bomber = f.type === 'bomber'
+  const radius = bomber ? 620 : 890
+  f.regroup = f.friendly && home > radius * (f.regroup ? 0.45 : 1)
   if (time >= b.until) b.maneuver = ''
   if (f.regroup || !contact) {
     b.mode = f.regroup ? 'regroup' : b.searchUntil > time ? 'search' : 'patrol'
     b.maneuver = ''
     return
   }
-  const bomber = f.type === 'bomber'
   const interceptor = f.type === 'interceptor'
   const danger = b.threat
   const evadeMissile = warning.time < [0.36, 0.92, 1.6][skill.defensive]
@@ -181,7 +182,9 @@ function station(f, player, cruise) {
   const dy = anchor.y - Math.cos(anchor.yaw) * ahead + Math.sin(anchor.yaw) * side - f.j.y
   const far = Math.hypot(dx, dy)
   const heading = far > 75 ? Math.atan2(dx, -dy) : anchor.yaw
-  const speed = far > 260 ? cruise * 1.55 : Math.hypot(anchor.vx, anchor.vy) + (far - 46) * 0.22
+  const leadSpeed = Math.hypot(anchor.vx, anchor.vy)
+  const closing = clamp((far - 46) * 0.19, -0.25 * cruise, 0.68 * cruise)
+  const speed = Math.max(leadSpeed, far > 260 ? cruise : 0) + closing
   return { heading, speed, height: anchor.z + 13 + f.slot * 6 }
 }
 
@@ -196,7 +199,8 @@ export function steer(f, contact, context, skill) {
   if (!home) route = attackRoute(f, contact, cruise, skill, aim, time)
   else if (b.mode === 'search' || !f.friendly) route = sweep(f, time, cruise, skill)
   else route = station(f, player, cruise)
-  const goal = clamp(route.speed, cruise * profile.min, cruise * profile.max) * j.condition.thrust
+  const maximum = f.regroup ? Math.max(cruise * profile.max, route.speed) : cruise * profile.max
+  const goal = clamp(route.speed, cruise * profile.min, maximum) * j.condition.thrust
   const current = Math.hypot(j.vx, j.vy) || cruise
   const velocity = current + (goal - current) * (1 - Math.exp(-dt * 1.2))
   const yaw = wrapAngle(route.heading - j.yaw)

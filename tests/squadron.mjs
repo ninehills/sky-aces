@@ -227,6 +227,17 @@ for (let i = 0; i < 60; i++) {
   assert.deepEqual(squad.radar.allies.map(a => a.hp), [6, 5, 18])
 }
 squad.setFire(false)
+for (const playerType of ['fighter', 'interceptor', 'bomber']) {
+  squad.setParams({ ...calm, weather: 'clear', playerType })
+  for (let s = 0; s < 90; s++) {
+    squad.setKeys(0, 0, s >= 15 && s < 25)
+    advance(squad, 60)
+    const { me, allies } = squad.radar
+    assert.equal(allies.length, 3)
+    for (const a of allies) assert.ok(Math.hypot(a.x - me.x, a.y - me.y) < 1500, playerType + ' 归队 ' + a.type)
+  }
+}
+squad.setParams(calm)
 assert.ok(squad.did.launched > launched)
 assert.ok(squad.did.rounds > 0)
 rescue(squad)
