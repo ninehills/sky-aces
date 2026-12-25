@@ -1,0 +1,199 @@
+import { clamp } from '../eject/math.js'
+import { maxParts, sculpt } from './shapes.js'
+import { COUNT, SIDE, GRID } from './field.js'
+
+const wrap = x => x - SIDE * Math.round(x / SIDE)
+const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)
+export function createCloudLayer(world, air) {
+  const clouds = Array.from({ length: COUNT }, () => ({
+    parts: Array.from({ length: maxParts }, () => ({})),
+  }))
+  const cuts = new Uint8Array(GRID * GRID)
+  const touched = new Uint16Array(GRID * GRID)
+  let count = 0, age = 0, revision = 0, last = -1, layout = -1
+  let shapeRevision = 0
+  let focusX = 0, focusY = 0
+
+  function arrange() {
+    const field = world.volume
+    const cover = clamp((0.927 - air.threshold) * 1.58, 0, 1)
+    const key = world.revision * 1048576 + Math.round(cover * 512) * 1024 + Math.round(air.convection * 512)
+    if (layout === key) return
+    layout = key
+    shapeRevision++
+    for (let i = 0; i < COUNT; i++) {
+      const bank = clouds[i]
+      const off = i * 8
+      const rank = field[off + 5]
+      const growth = smooth((cover - rank) * 6.2)
+      bank.size = growth
+      bank.on = growth > 0.02
+      if (!bank.on) continue
+      const angle = field[off + 6], variety = field[off + 7]
+      const r = field[off + 3] * (0.64 + growth * 0.36)
+      const h = field[off + 4] * (0.5 + growth * 0.5)
+      const storm = i % 3 !== 0 ? smooth((air.convection - 0.24) / 0.7) : 0
+      bank.storm = storm
+      bank.cx = field[off] + focusX
+      bank.cy = field[off + 1] + focusY
+      bank.base = field[off + 2] - 16 * storm
+      bank.radius = r
+      sculpt(bank, i, angle, variety, h)
+    }
+  }
+  function align(spawn, yaw) {
+    const sn = Math.sin(yaw), cs = Math.cos(yaw)
+    let best = -Infinity
+    const field = world.volume
+    for (let a = 0; a < SIDE; a += 32) {
+      for (let b = 0; b < SIDE; b += 32) {
+        let left = 0, right = 0, penalty = 0
+        for (let i = 0; i < COUNT; i++) {
+          const o = i * 8
+          const x = wrap(field[o] - a), y = wrap(field[o + 1] - b)
+          if (x * x + y * y < 238 ** 2) { penalty += 150; break }
+          const d = x * sn - y * cs
+          if (d <= 0 || d > 1150) continue
+          const u = x * cs + y * sn
+          if (d < 770 && Math.abs(u) < field[o + 3] + 83 && field[o + 2] < 145) penalty += 24
+          if (field[o + 5] > 0.83) continue
+          const score = 48 - 0.12 * Math.abs(d - (u < 0 ? 380 : 480)) - 0.19 * Math.abs(Math.abs(u) - 0.45 * d)
+            - Math.max(0, field[o + 5] - 0.39) * 34 - (field[o + 2] > 153 ? 5 : 0)
+          if (u < 0) left = Math.max(left, score)
+          else right = Math.max(right, score)
+        }
+        if (left + right - penalty <= best) continue
+        best = left + right - penalty
+        focusX = spawn.x - a
+        focusY = spawn.y - b
+      }
+    }
+    layout = -1
+    arrange()
+  }
+  function clear() {
+    cuts.fill(0)
+    count = 0
+    revision++
+  }
+  function step(dt, enabled) {
+    if (world.revision !== last || (!enabled && count)) {
+      last = world.revision
+      clear()
+    }
+    arrange()
+    if (!count) return
+    age += dt
+    if (age < 0.09) return
+    const loss = Math.ceil(age * 60)
+    age = 0
+    for (let i = count - 1; i >= 0; i--) {
+      const id = touched[i]
+      cuts[id] = Math.max(0, cuts[id] - loss)
+      if (!cuts[id]) touched[i] = touched[--count]
+    }
+    revision++
+  }
+  function mass(bank, x, y, z) {
+    let high = 0
+    for (let i = 0; i < bank.count; i++) {
+      const part = bank.parts[i]
+      const dz = (z - part.floor) * part.invHeight
+      if (dz < 0 || dz >= 1) continue
+      const dx = x - part.x, dy = y - part.y
+      const val = 1 - (dx * dx + dy * dy) * part.invRadius2 - dz * dz
+      if (val > 0.32) return 1
+      high = Math.max(high, val * 3.125)
+    }
+    return high
+  }
+  function sample(x, y, z, charged) {
+    x -= air.x
+    y -= air.y
+    for (const bank of clouds) {
+      if (!bank.on || z < bank.low || z > bank.top) continue
+      if (charged && bank.storm < 0.25) continue
+      const dx = wrap(x - bank.cx), dy = wrap(y - bank.cy)
+      if (dx * dx + dy * dy > bank.span * bank.span) continue
+      const d = mass(bank, dx, dy, z) * bank.size
+      if (!d) continue
+      return charged ? d * bank.storm : d
+    }
+    return 0
+  }
+  function channel(x, y) {
+    return ((Math.round((y - air.y) / 8) & 255) << 8) | (Math.round((x - air.x) / 8) & 255)
+  }
+  function wake(x, y) {
+    const u = (x - air.x) / 8, v = (y - air.y) / 8
+    const i = Math.floor(u), j = Math.floor(v), l = i & 255, r = (i + 1) & 255
+    const a = (j & 255) << 8, b = ((j + 1) & 255) << 8
+    const top = cuts[a | l] + (cuts[a | r] - cuts[a | l]) * (u - i)
+    const bottom = cuts[b | l] + (cuts[b | r] - cuts[b | l]) * (u - i)
+    return (top + (bottom - top) * (v - j)) / 255
+  }
+  function density(x, y, z) {
+    const amount = sample(x, y, z, false)
+    return count && amount ? amount * (1 - wake(x, y)) : amount
+  }
+  function pierce(j, radius, enabled) {
+    const amount = sample(j.x, j.y, j.z, false)
+    if (!enabled || amount <= 0.04) return amount
+    const span = Math.ceil(radius / 8)
+    for (let y = -span; y <= span; y++) {
+      for (let x = -span; x <= span; x++) {
+        const v = Math.round(176 * (1 - (x * x + y * y) / (span * span)))
+        const id = channel(j.x + x * 8, j.y + y * 8)
+        if (v <= cuts[id]) continue
+        if (!cuts[id]) touched[count++] = id
+        cuts[id] = v
+      }
+    }
+    revision++
+    return amount
+  }
+  function transmission(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
+    const length = Math.hypot(dx, dy, dz)
+    const fog = air.fog * clamp((290 - Math.min(a.z, b.z)) / 180, 0, 1)
+    let depth = length * fog * 0.0027
+    if (depth >= 4) return 0
+    const horizontal = Math.max(0.001, dx * dx + dy * dy)
+    for (const bank of clouds) {
+      if (!bank.on || Math.min(a.z, b.z) > bank.top || Math.max(a.z, b.z) < bank.low) continue
+      const cx = wrap(bank.cx + air.x - a.x - dx * 0.5) + dx * 0.5
+      const cy = wrap(bank.cy + air.y - a.y - dy * 0.5) + dy * 0.5
+      const t = clamp((cx * dx + cy * dy) / horizontal, 0, 1)
+      const range = bank.span
+      if ((cx - t * dx) ** 2 + (cy - t * dy) ** 2 > range * range) continue
+      if (length > 18 && bank.size >= 0.72 && (cx * cx + cy * cy < range * range || (cx - dx) ** 2 + (cy - dy) ** 2 < range * range)) {
+        const atEnd = Math.max(mass(bank, -cx, -cy, a.z), mass(bank, dx - cx, dy - cy, b.z))
+        if (atEnd * bank.size >= 0.72) return 0
+      }
+      const half = range / Math.sqrt(horizontal)
+      const lo = Math.max(0, t - half), hi = Math.min(1, t + half)
+      const n = Math.max(1, Math.ceil((hi - lo) * length / 11))
+      const stride = (hi - lo) / n
+      for (let j = 0; j < n; j++) {
+        const step = lo + stride * (j + 0.5)
+        const d = mass(bank, dx * step - cx, dy * step - cy, a.z + dz * step)
+        if (d <= 0) continue
+        const gap = count ? wake(a.x + dx * step, a.y + dy * step) : 0
+        depth += length * stride * d * bank.size * (1 - gap) * 0.036
+        if (depth > 4) return 0
+      }
+    }
+    return Math.exp(-depth)
+  }
+  function loseTrack(missile, target, dt) {
+    if (transmission(missile, target) < 0.17) missile.blind += dt
+    else missile.blind = 0
+    return missile.blind > 0.32
+  }
+  return {
+    loseTrack, align, arrange, clouds, sample, density, transmission, pierce, step, clear, cuts, wake,
+    get shapeRevision() { return shapeRevision },
+    get revision() { return revision },
+    get disturbed() { return count > 0 },
+  }
+}

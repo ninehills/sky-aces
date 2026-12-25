@@ -82,7 +82,6 @@ fn atmosphere(pixel: vec2i) -> vec3f {
 
 fn shade(pos: vec2f, height: i32) -> bool {
   let sun = view.direction.xy;
-  if (cloudAt(pos + sun * 40.0) > 1u) { return true; }
   for (var j = 0u; j < u32(view.sheet.w); j++) {
     let s = view.shadow[j];
     let d = pos - s.center + sun * f32(height);
@@ -123,12 +122,6 @@ fn sea(color: vec3f, x: f32, row: vec4f, uv: vec2i, kind: u32, shadow: bool) -> 
 }
 
 fn groundColor(pixel: vec2i, code: u32, row: vec4f, near: vec4f) -> vec3f {
-  if (code >= 80u) { return paint(256u + code - 81u); }
-  if (code == 64u) { return paint(272u); }
-  if (code == 48u) {
-    let level = i32(floor((near.z - f32(pixel.y) - 1.0) / near.y)) - 40;
-    return paint(264u + u32(clamp(level, 0, 7)));
-  }
   if (code == 3u) { return paint(27u); }
   if (code == 4u) { return paint(151u); }
   let x = f32(pixel.x);
@@ -173,14 +166,24 @@ fn background(xy: vec2i, key: u32) -> vec3f {
   return mix(color, paint(273u), min(1.0, floor(fog * 10.0 + 0.5) * 0.1));
 }
 
-fn trailColor(xy: vec2i, key: u32, address: f32) -> vec4f {
+fn trailColor(xy: vec2i, key: u32, address: f32, depth: ptr<function, f32>) -> vec4f {
   if (address == 0.0) { return vec4f(0); }
   let row = u32(address) - 1u + 3u * u32(xy.y - i32(view.bounds.y));
   let x = u32(xy.x);
   if (x < rear[row] || x >= rear[row + 1u]) { return vec4f(0); }
   let index = rear[row + 2u] + (x - rear[row]) * 2u;
   if (key != 0u && rows[4097u - (key >> 8u)].x < bitcast<f32>(rear[index + 1u])) { return vec4f(0); }
-  return unpack4x8unorm(rear[index]);
+  let color = unpack4x8unorm(rear[index]);
+  *depth = bitcast<f32>(rear[index + 1u]);
+  return color;
+}
+
+fn layerColor(air: Atmosphere, xy: vec2i, key: u32, address: f32, below: vec3f) -> vec3f {
+  var depth = 0.0;
+  let layer = trailColor(xy, key, address, &depth);
+  if (layer.a < 0.001) { return below; }
+  let tint = throughAir(air, depth, objectLight(air, layer.rgb / layer.a));
+  return mix(below, tint, layer.a);
 }
 
 fn visiblePart(at: vec2i) -> u32 {
@@ -190,7 +193,7 @@ fn visiblePart(at: vec2i) -> u32 {
   return mark;
 }
 
-fn aircraftColor(xy: vec2i, at: u32, key: u32, behind: vec3f) -> vec3f {
+fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, key: u32, behind: vec3f) -> vec3f {
   let mark = aircraftInk[at];
   let a = visiblePart(xy + vec2i(1, 0));
   let b = visiblePart(xy - vec2i(1, 0));
@@ -204,13 +207,13 @@ fn aircraftColor(xy: vec2i, at: u32, key: u32, behind: vec3f) -> vec3f {
   let edge = unpack4x8unorm(paintwork[id].outline).rgb;
   if ((mark >> 27u) != id) {
     if (paintwork[id].layers != 0u && alpha < 1.0) { return behind; }
-    return mix(behind, edge, alpha);
+    return mix(behind, throughAir(air, paintwork[id].depth, objectLight(air, edge)), alpha);
   }
   var color = unpack4x8unorm(paintwork[id].tones[mark & 511u]).rgb;
   if (paintwork[id].layers == 0u && (near >> 9u) > (mark >> 9u) + 1536u) {
     color = mix(color, edge, 0.5);
   }
-  return mix(behind, color, alpha);
+  return mix(behind, throughAir(air, paintwork[id].depth, objectLight(air, color)), alpha);
 }
 
 @compute @workgroup_size(8, 8)
@@ -222,11 +225,18 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
   let fg = textureLoad(foreground, vec2i(gid.xy), 0);
   var col = fg.rgb;
   if (fg.a < 1.0) {
-    let back = trailColor(xy, key, view.fx.z);
-    let front = trailColor(xy, key, view.fx.w);
-    let below = back.rgb + background(xy, key) * (1.0 - back.a);
-    let model = aircraftColor(xy, at, key, below);
-    col += (front.rgb + model * (1.0 - front.a)) * (1.0 - fg.a);
+    var dist = 1e9;
+    if (key != 0u) { dist = rows[4097u - (key >> 8u)].x; }
+    let air = sampleAir(xy);
+    var scene = air.vapor;
+    if (view.layer.y < 1.0) {
+      let base = backgroundLight(air, dist, key == 0u, background(xy, key));
+      scene = mix(throughAir(air, dist, base), air.vapor, view.layer.y * view.layer.y);
+    }
+    let rearLayer = layerColor(air, xy, key, view.fx.z, scene);
+    let model = aircraftColor(air, xy, at, key, rearLayer);
+    let front = layerColor(air, xy, key, view.fx.w, model);
+    col += front * (1.0 - fg.a);
   }
   col = mix(col, vec3f(1.0, 0.957, 0.839), min(1.0, view.fx.x) * (150.0 / 256.0));
   picture[gid.x + gid.y * u32(view.size.x)] = pack4x8unorm(vec4f(col, 1.0));

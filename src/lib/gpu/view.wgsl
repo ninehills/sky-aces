@@ -19,8 +19,14 @@ struct View {
   fx: vec4f,
   camera: vec4f,
   extra: vec4f,
-  spare: vec4f,
+  motion: vec4f,
   shadow: array<Shadow, 3>,
+  layer: vec4f,
+  weather: vec4f,
+  wind: vec4f,
+  flight: vec4f,
+  storm: vec4f,
+  lightning: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

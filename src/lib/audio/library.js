@@ -5,7 +5,7 @@ const urls = Object.entries(files).map(([path, url]) => [path.split('/').pop().s
 
 export const loops = {
   turbine: 'engine', twin: 'engine', radial: 'engine', engine: 'engine', afterburner: 'engine',
-  wind: 'air', wake: 'air', alarm: 'alerts', gun: 'cannon',
+  rain: 'air', wind: 'air', wake: 'air', alarm: 'alerts', gun: 'cannon',
 }
 
 const recordings = {
@@ -25,9 +25,11 @@ const pickups = {
   repair: [0.075, 0.68], shield: [0.75, 2.02], charge: [4.08, 1.08],
   scan: [7.95, 0.78], wingman: [9.145, 0.59], deflect: [10.08, 0.63],
 }
-const collections = { announcer: recordings, medals: awards, combat: weapons, rewards: pickups }
+const storm = { crack: [0, 5.68], rumble: [5.69, 5.31], arc: [11.01, 0.89] }
+const collections = { storm, announcer: recordings, medals: awards, combat: weapons, rewards: pickups }
 
 export const shots = {
+  arc: ['arc', 'world', 0.62], crack: ['crack', 'world', 0.79], rumble: ['rumble', 'world', 0.72],
   roll: ['roll', 'air', 0.23], swish: ['swish', 'air', 0.36], cloud: ['cloud', 'air', 0.29],
   chute: ['chute', 'air', 0.44], seat: ['seat', 'air', 0.69], canopy: ['canopy', 'air', 0.37],
   kick: ['kick', 'engine', 0.22], flyby: ['flyby', 'air', 0.31], pass: ['skim', 'air', 0.64],

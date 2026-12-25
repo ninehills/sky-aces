@@ -65,7 +65,7 @@ export function exhaustSmoke(jets, smoke, smokeHead, { length, bend, boost, afte
     smoke[o + 4] = (1.3 + (hash8(smokeHead * 31 + 7) / 255) * 1.2) * sc
     smoke[o + 5] = -lead.vx * 0.3 + (hash8(smokeHead * 17 + 3) - 128) * 0.05
     smoke[o + 6] = -lead.vy * 0.3 + (hash8(smokeHead * 13 + 5) - 128) * 0.05
-    smoke[o + 7] = (0.46 + 0.36 * boost) * clamp(afterburner * 1.4, 0, 1)
+    smoke[o + 7] = (0.12 + 0.07 * boost) * clamp(afterburner * 1.4, 0, 1)
     smoke[o + 8] = 0.75 + 0.5 * boost + (hash8(smokeHead * 5) / 255) * 0.3
     smoke[o + 9] = 0
     smokeHead = (smokeHead + 1) % SMOKE_N
@@ -202,7 +202,7 @@ export function drawSmoke({ W, H, fb, zbuf, project, trails }, { smoke, time, da
         if (d2 > 1) continue
         const at = y * W + x
         if (_zb[at] < prV - 1) continue
-        const k = (alpha * (1 - d2 * 0.7) * 256) | 0
+        const k = (alpha * (1 - d2) * (1 - 0.45 * d2) * 256) | 0
         const bg = _fb[at]
         const r = ((bg & 255) * (256 - k) + cr * k) >> 8
         const g = (((bg >> 8) & 255) * (256 - k) + cg * k) >> 8

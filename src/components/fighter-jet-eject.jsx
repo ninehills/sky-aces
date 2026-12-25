@@ -656,7 +656,7 @@ export default function FighterJetEject({
       {step && (
         <TutorialCard step={step} flyer={flyerNow()} invertY={params.invertY} skipStep={skipStep} />
       )}
-      {params.tacticalRadar && params.view !== 'cockpit' && <FlightInstruments ref={instruments} touch={buttons} />}
+      <FlightInstruments ref={instruments} touch={buttons} radar={params.tacticalRadar && params.view !== 'cockpit'} combat={!step} />
       <CombatDisplay
         note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}

@@ -1,5 +1,9 @@
 import { aircraft, byType, MAX_RATE } from './lib/aircraft.js'
 
+import { weatherNames } from './lib/weather/climate.js'
+
+export const terrains = ['mixed', 'alpine', 'ocean', 'forest', 'city', 'islands']
+
 export const sections = [
   {
     title: '玩家机型',
@@ -318,7 +322,15 @@ export const sections = [
     controls: [
       {
         prop: 'terrain', control: 'segmented', label: '地形', keywords: '地貌 城市 海洋 群岛 山脉 雪山 森林 航母',
-        options: ['mixed', 'alpine', 'ocean', 'forest', 'city', 'islands'], default: 'mixed',
+        options: ['shuffle', ...terrains], default: 'shuffle',
+      },
+      {
+        prop: 'weather', control: 'segmented', label: '天气', keywords: '风雨 风暴 云层 闪电 雷 雾 能见度',
+        options: ['auto', ...Object.keys(weatherNames)], default: 'auto',
+      },
+      {
+        prop: 'weatherInterval', control: 'slider', label: '天气变化间隔（秒）', min: 15, max: 180, step: 5,
+        visibleWhen: { prop: 'weather', equals: 'auto' }, default: 55,
       },
       {
         prop: 'timeOfDay',
@@ -386,7 +398,7 @@ export const sections = [
       {
         prop: 'flash',
         control: 'slider',
-        label: '爆炸闪光和火花',
+        label: '闪电亮度、爆炸闪光和火花',
         min: 0,
         max: 1,
         step: 0.05,
@@ -409,7 +421,7 @@ export const defaults = Object.fromEntries(sections.flatMap((group) => group.con
 
 export const optionLabels = {
   mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',
-  random: '随机重生',
+  random: '随机重生', shuffle: '随机地形', ...weatherNames,
   easy: '简单', medium: '中等', hard: '困难',
   ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),
   auto: '自动',

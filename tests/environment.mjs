@@ -6,11 +6,11 @@ import { createWorld, generateMap, N } from '../src/lib/eject/world.js'
 import { SURFACE, materials } from '../src/lib/eject/terrain-materials.js'
 
 const settings = {
-  ...defaults, enemies: 0, bombers: 0, interceptors: 0, foeFire: false,
+  ...defaults, terrain: 'mixed', enemies: 0, bombers: 0, interceptors: 0, foeFire: false,
   stunts: false, dayLength: 1, grain: 0,
 }
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-const terrains = sections.flatMap(s => s.controls).find(c => c.prop === 'terrain').options
+const terrains = sections.flatMap(s => s.controls).find(c => c.prop === 'terrain').options.filter(type => type !== 'shuffle')
 const scene = createScene(settings)
 const world = createWorld()
 const images = new Set()

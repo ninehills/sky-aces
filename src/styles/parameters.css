@@ -100,10 +100,12 @@
   .squad-row canvas { width: 64px }
   .stepper button, .stepper input { width: 22px }
 }
-[data-prop=terrain] .segments {
+:is([data-prop=terrain], [data-prop=weather]) .segments {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0; background: none;
 }
-[data-prop=terrain] button { height: 32px; background: var(--tile); box-shadow: var(--bevel) }
+[data-prop=terrain] .segments button:first-child { grid-column: 1 / -1 }
+[data-prop=weather] .segments { grid-template-columns: repeat(4, 1fr); margin-top: 8px }
+:is([data-prop=weather], [data-prop=terrain]) button { height: 32px; background: var(--tile); box-shadow: var(--bevel) }
 .workspace aside {
   border-left: 3px solid var(--ink); padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);

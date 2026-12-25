@@ -1,3 +1,5 @@
+import { cloudJobs } from '../weather/projection.js'
+import { cloudPalette } from '../weather/palette.js'
 import { createTrails } from './trails.js'
 import { createFleet } from './fleet.js'
 import { createMaps, createProjection } from './maps.js'
@@ -37,6 +39,8 @@ function targets(driver, size, fixed) {
   const temp = memory('模糊缓存', half * 16)
   const overlay = surface('前景', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
   const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
+  const bank = memory('云层遮挡', capacity * 4)
+  const clouds = cloudJobs(device, memory, capacity)
   const raw = [fixed.view, fixed.depths, ...fixed.maps.views.slice(0, 3), hits]
   const passes = []
   function compute(key, bindings, x, y) {
@@ -44,16 +48,17 @@ function targets(driver, size, fixed) {
     passes.push({ key, pipeline, group: group(device, pipeline, bindings), x, y })
   }
   const hx = Math.ceil(w / 16), hy = Math.ceil(h / 16)
-  compute('landscape', raw, 0, 0)
+  compute('landscape', [raw[0], raw[1], raw[2], raw[3], null, hits], 0, 0)
   compute('aircraft', [fixed.view, ...fixed.fleet.geometry, ink], 0, 1)
-  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3), overlay.createView(), image, ink, fixed.fleet.colors, rear],
-    Math.ceil(w / 8), Math.ceil(h / 8))
+  compute('pixelClouds', [fixed.view, clouds.parts, clouds.jobs, bank, fixed.maps.views[6]], 0, 1)
+  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), overlay.createView(), image, ink,
+    fixed.fleet.colors, rear, bank], Math.ceil(w / 8), Math.ceil(h / 8))
   compute('highlights', [fixed.view, image, fixed.hot, glow], hx, hy)
   compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
   const output = group(device, pipelines.present, [result.createView()])
-  return { ...size, hits, ink, rear, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
+  return { ...size, bank, clouds, hits, ink, rear, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
 }
 
 export function createRenderer(driver, canvas) {
@@ -77,6 +82,7 @@ export function createRenderer(driver, canvas) {
     hot: upload('发光材质', 32768),
   }
   let target
+  let lastShade
   let lastLight
   let frames = 0
   let count = 0
@@ -93,15 +99,21 @@ export function createRenderer(driver, canvas) {
     }
     fixed.fleet.reset()
     fixed.trails.reset(frame)
-    fixed.maps.sync(state.world)
-    if (state.sunlight !== lastLight) {
+    fixed.maps.sync(state.world, state.clouds)
+    const tiles = target.clouds.prepare(frame, state)
+    target.passes[2].x = Math.min(65535, tiles)
+    target.passes[2].y = Math.ceil(tiles / 65535)
+    if (state.sunlight !== lastLight || Math.abs(lastShade - state.air.shade) > 0.01) {
       state.terrain.writeColors(colors)
+      lastShade = state.air.shade
+      cloudPalette(colors, state.sunlight, lastShade)
       queue.writeBuffer(fixed.palette, 0, colors)
       queue.writeBuffer(fixed.hot, 0, state.post.hot)
       lastLight = state.sunlight
     }
     count = data.prepare(frame, state)
-    target.passes[0].x = Math.ceil((colHi - colLo) / 32)
+    data.view[119] = tiles
+    target.passes[0].x = state.air.whiteout === 1 ? 0 : Math.ceil((colHi - colLo) / 32)
     target.passes[0].y = Math.ceil((count - 1) / 4)
   }
 
@@ -124,6 +136,7 @@ export function createRenderer(driver, canvas) {
     queue.writeTexture({ texture: overlay }, bytes, { bytesPerRow: w * 4 }, [w, h])
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
+    encoder.clearBuffer(target.bank, 0, view[2] * view[3] * 4)
     encoder.clearBuffer(ink, 0, view[2] * view[3] * 4)
     const pass = encoder.beginComputePass()
     for (let i = 0; i < passes.length; i++) {

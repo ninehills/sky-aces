@@ -5,12 +5,17 @@ import { useTerrain } from './components/use-terrain.js'
 import { InputProvider } from './components/input.jsx'
 import { Hangar } from './components/menus.jsx'
 import { Controls } from './components/controls.jsx'
-import { defaults } from './controls.js'
+import { defaults, terrains } from './controls.js'
 import { aircraft, countAvailable } from './lib/aircraft.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
 import { prepareGraphics } from './lib/gpu/device.js'
 import { createSound } from './lib/sound.js'
 import './style.css'
+
+function randomTerrain(previous) {
+  const pool = terrains.filter(type => type !== previous)
+  return pool[Math.floor(Math.random() * pool.length)]
+}
 
 function App() {
   const [settings, setSettings] = useState(loadSettings)
@@ -20,12 +25,15 @@ function App() {
   const [session, setSession] = useState(null)
   const [full, setFull] = useState(!!document.fullscreenElement)
   const serial = useRef(0)
-  const { map, loading } = useTerrain(settings)
+  const [region, setRegion] = useState(() => randomTerrain(null))
+  const terrain = settings.terrain === 'shuffle' ? region : settings.terrain
+  const { map, loading } = useTerrain({ ...settings, terrain })
   const display = { ...settings, ...map?.settings }
   const toggle = () => setOpen(value => !value)
   const home = () => {
     setOpen(false)
     setSession(null)
+    if (settings.terrain === 'shuffle') setRegion(randomTerrain)
   }
   const update = (prop, value) => {
     setSettings(old => {
@@ -44,10 +52,12 @@ function App() {
   }
   const launch = training => {
     if (!map || loading) return
+    const waiting = !!session && settings.terrain === 'shuffle'
+    if (waiting) setRegion(randomTerrain)
     const noise = createSound(settings)
     noise.unlock()
     setOpen(false)
-    setSession({ id: ++serial.current, training, noise })
+    setSession({ id: ++serial.current, training, noise, waiting })
   }
   const toggleSound = () => {
     const next = !settings.sound
@@ -68,6 +78,9 @@ function App() {
     return () => document.removeEventListener('fullscreenchange', change)
   }, [])
   useEffect(() => { prepareGraphics() }, [])
+  useEffect(() => {
+    if (session?.waiting && !loading) setSession(s => ({ ...s, waiting: false }))
+  }, [session, loading])
   useEffect(() => { setSaved(saveSettings(settings)) }, [settings])
   useEffect(() => { saveRecord(record) }, [record])
   useEffect(() => {
@@ -98,20 +111,20 @@ function App() {
     <div className="workspace" data-panel={open}>
       <main>
         <div className="game" aria-label="游戏画面">
-          {session && map ? (
+          {session?.waiting ? null : session && map ? (
             <FighterJetEject key={session.id} {...display} map={map} session={session} controls={controls}
               record={record} track={track} launch={launch} home={home} onViewChange={view => update('view', view)} />
           ) : (
             <Hangar controls={controls} settings={display} map={map} loading={loading}
               launch={launch} update={update} record={record} />
           )}
-          {loading && <div className="terrain-loading pixel-box" role="status">正在生成地形</div>}
+          {(loading || session?.waiting) && <div className="terrain-loading pixel-box" role="status">正在生成地形</div>}
         </div>
       </main>
       {open && (
         <>
           <button className="scrim" aria-label="收起参数设置" onClick={toggle} />
-          <Controls settings={settings} update={update} close={toggle} reset={() => setSettings(defaults)} saved={saved} />
+          <Controls terrain={map?.settings.terrain} settings={settings} update={update} close={toggle} reset={() => setSettings(defaults)} saved={saved} />
         </>
       )}
     </div>

@@ -48,7 +48,7 @@ function Parameter({ control, value, change }) {
   if (control.control === 'segmented')
     return (
       <div className="param segments" role="radiogroup" aria-label={label} title={label}>
-        {prop !== 'playerType' && prop !== 'terrain' && <span>{label}</span>}
+        {prop !== 'playerType' && prop !== 'terrain' && prop !== 'weather' && <span>{label}</span>}
         {options.map((option) => (
           <button key={option} role="radio" aria-checked={option === value} onClick={() => change(option)}>
             {prop === 'playerType' && (
@@ -78,7 +78,7 @@ function Parameter({ control, value, change }) {
   return <Numeric control={control} value={value} change={change} />
 }
 
-export function Controls({ settings, update, reset, close, saved }) {
+export function Controls({ terrain, settings, update, reset, close, saved }) {
   const [confirm, setConfirm] = useState(false)
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState({})
@@ -136,6 +136,12 @@ export function Controls({ settings, update, reset, close, saved }) {
                         />
                       ) : (
                         <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
+                      )}
+                      {c.prop === 'terrain' && terrain && settings.terrain === 'shuffle' && (
+                        <div className="ai-key">本局地形为{optionLabels[terrain]}，重新出击时随机更换。</div>
+                      )}
+                      {c.prop === 'weather' && (
+                        <div className="ai-key">厚云能隐蔽机身、干扰锁定。雷达上紫色表示带电云区，停留越久越容易遭雷击，命中一次扣 3 格生命。</div>
                       )}
                       {c.prop === 'allyDifficulty' && (
                         <div className="ai-key">难度影响观察、预判、规避和协同。双方的机体与武器属性保持不变。</div>

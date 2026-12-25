@@ -15,6 +15,8 @@ const coast = pack(19, 68, 91)
 const land = pack(23, 76, 84)
 const high = pack(34, 97, 98)
 const built = pack(61, 104, 121)
+const cover = pack(162, 205, 227)
+const squall = pack(214, 155, 243)
 const sweep = pack(89, 247, 213)
 const friend = pack(99, 210, 255)
 const foe = pack(255, 107, 95)
@@ -42,7 +44,7 @@ for (let y = -radius; y <= radius; y++) {
   }
 }
 
-export function drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, lock, locked }) {
+export function drawRadar(pixels, { time, lead, matMap, air, clouds, foes, allies, inbound, lock, locked }) {
   const sn = Math.sin(lead.yaw)
   const cs = Math.cos(lead.yaw)
   const angle = (time * 1.75) % (Math.PI * 2)
@@ -50,8 +52,15 @@ export function drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, l
   for (let n = 0; n < field.length; n++) {
     const cell = field[n]
     const { x, y } = cell
-    const world = indexOf(lead.x + cs * x - sn * y, lead.y + sn * x + cs * y)
+    const wx = lead.x + cs * x - sn * y
+    const wy = lead.y + sn * x + cs * y
+    const world = indexOf(wx, wy)
     let c = cell.ring ? grid : material(matMap[world])
+    const d = clouds.sample(wx, wy, lead.z, false)
+    if (d > 0.25) {
+      const dangerous = air.electric > 0.05 && clouds.sample(wx, wy, lead.z, true) > 0.48
+      c = blend(c, dangerous ? squall : cover, d * (cell.ring ? 72 : 144))
+    }
     let age = angle - cell.bearing
     if (age < 0) age += Math.PI * 2
     if (age < 0.82) c = blend(c, sweep, age < 0.055 ? 136 : (0.82 - age) * 76)
@@ -75,6 +84,7 @@ export function drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, l
     }
   }
   for (const ally of allies) {
+    if (ally.visual < 0.35) continue
     const o = project(ally.j)
     blip(o, friend, false)
     pixels[o - DIAMETER * 2] = friend
@@ -82,7 +92,7 @@ export function drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, l
   }
   for (let i = 0; i < foes.length; i++) {
     const enemy = foes[i]
-    if (enemy.state !== 0) continue
+    if (enemy.state !== 0 || enemy.visual < 0.35) continue
     const o = project(enemy.j)
     blip(o, foe, enemy.type === 'bomber')
     if (enemy.atk && time % 0.6 < 0.3) pixels[o] = light
@@ -95,7 +105,7 @@ export function drawRadar(pixels, { time, lead, matMap, foes, allies, inbound, l
     }
   }
   for (const missile of inbound) {
-    if (!missile.on || missile.lost) continue
+    if (!missile.on || missile.lost || air.obscured) continue
     const o = project(missile)
     pixels[o] = light
     for (let i = 1; i < 5; i++) {

@@ -65,6 +65,33 @@ async function run(driver, renderer, scene, count) {
   }
 }
 
+function compareWeather(renderer) {
+  const base = { ...defaults, seed: 2, terrain: 'ocean', weather: 'thunder', playerType: 'fighter', enemies: 0, interceptors: 0, bombers: 0,
+    timeOfDay: 'day', intro: false, stunts: false, followPointer: false, grain: 0 }
+  const map = generateMap(base)
+  const results = []
+  for (const view of ['chase', 'cockpit', 'top']) {
+    const scene = createScene({ ...base, view }, undefined, undefined, map)
+    scene.resize(tile.width, tile.height)
+    scene.setKeys(0.1, 0, false)
+    scene.setKeys(0, 0, false)
+    for (let i = 1; i <= 860; i++) {
+      scene.step(1 / 60)
+      scene.takeSounds()
+      if (i === 738) check(scene.weather.bolt?.local && scene.hull === scene.hullMax - 3, '航线未遭到雷击')
+      if (i === 720) check(scene.weather.whiteout === 1, '航线未进入浓云')
+      if (i === 60 || i === 109 || i === 697 || i === 720 || i === 738 || i === 860) {
+        try {
+          results.push(compare(scene, renderer))
+        } catch (error) {
+          throw new Error(view + ' 雷暴第 ' + i + ' 帧 ' + error.message)
+        }
+      }
+    }
+  }
+  return results
+}
+
 async function verify() {
   const driver = await prepareGraphics()
   check(driver?.healthy, '当前环境无法初始化 WebGPU')
@@ -92,6 +119,9 @@ async function verify() {
         report.textContent = lines.join('\n')
       }
     }
+    const comparison = compareWeather(renderer)
+    lines.push('雷暴穿云、雷击和出云对照 ' + comparison.length + ' 帧　最大平均通道误差 ' + Math.max(...comparison))
+    report.textContent = lines.join('\n')
     report.dataset.results = JSON.stringify(results)
     check(results.every(row => row.fps >= 120), '部分组合的逐帧处理速度低于 120 FPS')
     report.dataset.status = 'passed'

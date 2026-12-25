@@ -1,4 +1,12 @@
 const controls = {
+  'sky-clear': '18 81 3c 7e 7e 3c 81 18',
+  'sky-moon': '1c 38 70 70 71 7e 3c 00',
+  'sky-cloudy': '40 a2 5c 3e 7f ff 7e 00',
+  'sky-overcast': '00 38 7c fe ff 7e 00 3c',
+  'sky-fog': '00 7e 00 f3 00 cf 00 7e',
+  'sky-rain': '18 3c 7e ff 00 24 48 90',
+  'sky-cells': '0c 3c 7e ff 3c 04 38 10',
+  'sky-thunder': '18 3c 7e ff 30 3c 18 10',
   heading: '18 18 3c 3c 7e 66 c3 00',
   clock: '3c 52 91 91 8d 81 42 3c',
   pause: '00 66 66 66 66 66 66 00',

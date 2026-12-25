@@ -40,7 +40,7 @@ function compactSamples(xs, ys, count, limit) {
   return out
 }
 
-export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard }) {
+function fighterGeometry() {
   // ── the jet's slices as lists of voxels
   const slices = decodeJet()
   const sliceA = []
@@ -86,6 +86,13 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
   const SEAT_B = (lidB0 + lidB1) / 2
   const SEAT_H = lidY0 - PIV_Y
   const model = { sliceA, sliceB, sliceC }
+  return { model, firstSlice, lidB0, lidB1, lidY0, SEAT_B, SEAT_H }
+}
+
+const { model, firstSlice, lidB0, lidB1, lidY0, SEAT_B, SEAT_H } = fighterGeometry()
+const { sliceA, sliceB, sliceC } = model
+
+export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal, painter, pilotAboard }) {
   const seats = {
     fighter: { forward: SEAT_B, height: SEAT_H + 0.5 },
     interceptor: { forward: 17, height: 4 },
@@ -138,7 +145,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
     const brush = frame.fleet?.airframe(distance, opacity, outlineCol, palette) ?? planePainter
     composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame)
-    if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity)
+    if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)
   }
 
   function drawJet(frame, state, j, index) {
@@ -509,6 +516,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     for (let yy = y0; yy <= y1; yy++) {
       let o = yy * W + x0
       for (let x = x0; x <= x1; x++, o++) {
+        if (_mk[o] && frame.atmosphere) _fb[o] = frame.atmosphere.aircraft(o, _fb[o], cV)
         if (fading) {
           // let what was behind show through
           if (_mk[o] !== 0) {
@@ -518,7 +526,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
             _fb[o] = blend(bg, fg, k)
           }
         } else if (_mk[o] === 0 && ((_mk[o - 1] | _mk[o + 1] | _mk[o - W] | _mk[o + W]) & 1) === 1 && _zb[o] >= cV - 2) {
-          _fb[o] = outlineCol
+          _fb[o] = frame.atmosphere ? frame.atmosphere.aircraft(o, outlineCol, cV) : outlineCol
         }
       }
     }
@@ -527,6 +535,10 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
 
   function draw(frame, state, { jets, wreck, foes, allies }) {
     const { cam, vSin, vCos } = frame
+    if (state.air.obscured) {
+      drawJet(frame, state, jets[0], 0)
+      return
+    }
     if (wreck) drawJet(frame, state, wreck, -1)
     const order = jets.map((j, i) => ({ j, i, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos }))
     for (const unit of [...foes, ...allies]) {

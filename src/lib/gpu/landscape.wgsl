@@ -18,23 +18,6 @@ fn landscape(@builtin(global_invocation_id) gid: vec3u) {
   let pos = worldPoint(f32(x), far);
   let uv = terrainPoint(pos);
   let key = (4097u - i) << 8u;
-  let cloud = cloudAt(pos);
-  if (cloud != 0u) {
-    let z = 39 + i32(cloud);
-    let a = lineAt(far, z);
-    let b = lineAt(near, z);
-    if (cloud > 1u) {
-      stripe(x, a, b, key | (80u + cloud));
-    } else {
-      for (var y = a + 1 - ((x + a) & 1); y < b; y += 2) {
-        stripe(x, y, y + 1, key | 81u);
-      }
-    }
-    let c = lineAt(near, 40);
-    let d = lineAt(far, 40);
-    if (c < d) { stripe(x, c, d, key | 64u); }
-    if (b < c) { stripe(x, b, c, key | 48u); }
-  }
   let prev = terrainPoint(worldPoint(f32(x), near));
   var h0 = altitude(prev);
   var h1 = altitude(uv);

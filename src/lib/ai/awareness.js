@@ -14,12 +14,15 @@ export function newPilot(slot, friendly) {
     focus: null, acquired: 0, seen: 0, contacts: [], pool: [], guard: false,
     maneuver: '', until: 0, recover: 0, breakYaw: 0, breakAltitude: 0,
     threat: null, avoid: 0, climb: 0,
+    searchUntil: 0, memory: { time: -Infinity, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
   }
 }
 
 export function resetOrders(pilot) {
   pilot.mode = 'patrol'
   pilot.focus = null
+  pilot.memory.time = -Infinity
+  pilot.searchUntil = 0
   for (const c of pilot.contacts) c.source = null
   pilot.contacts.length = 0
   pilot.maneuver = ''
@@ -102,7 +105,7 @@ function separation(f, peers, skill) {
 }
 
 export function scan(f, wing, targets, context, skill) {
-  const { time, groundAt, player, guided } = context
+  const { time, groundAt, player, guided, clouds } = context
   const b = f.brain
   const { j } = f
   b.decisions++
@@ -117,6 +120,7 @@ export function scan(f, wing, targets, context, skill) {
     const dx = lead.x - j.x, dy = lead.y - j.y
     const range = Math.hypot(dx, dy, lead.z - j.z)
     if (range > 1620 || !clearView(j, lead, range, groundAt)) continue
+    if (clouds.transmission(j, lead) < 0.35) continue
     const k = b.contacts.length
     const contact = b.pool[k] ??= { j: {}, state: 0 }
     contact.source = target
@@ -144,6 +148,13 @@ export function scan(f, wing, targets, context, skill) {
     b.contacts.push(contact)
   }
   const chosen = selected?.source ?? null
+  if (selected) {
+    const { x, y, z, j, vz } = selected
+    Object.assign(b.memory, { time, x, y, z, vx: j.vx, vy: j.vy, vz })
+    b.searchUntil = 0
+  } else if (b.focus?.state === 0 && targets.includes(b.focus)) {
+    b.searchUntil = time + 1.5 + skill.defensive * 1.6
+  }
   if (b.focus !== chosen) {
     b.focus = chosen
     b.changes++

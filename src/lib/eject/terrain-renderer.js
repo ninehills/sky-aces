@@ -1,6 +1,6 @@
 import { aircraftPlan } from '../airframes.js'
 import { pack, grade } from '../palette.js'
-import { N, NM, NSHIFT, NC, NCM, NCSHIFT, CK, CLOUD_ALT } from './world.js'
+import { N, NM, NSHIFT } from './world.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
 import { blend } from './pixels.js'
@@ -18,18 +18,15 @@ const MAT_SIDE = materials.map(pair => rgb(pair[1]))
 const NMAT = MAT_TOP.length
 
 export function createTerrainRenderer(world) {
-  const { heightMap, matMap, cloudN, nz } = world
+  const { heightMap, matMap, nz } = world
   const topLit = new Uint32Array(NMAT)
   const topShade = new Uint32Array(NMAT)
   const sideLit = new Uint32Array(NMAT)
   const sideShade = new Uint32Array(NMAT)
-  const cloudTop = new Uint32Array(CK)
-  const cloudSide = new Uint32Array(CK)
   const sky = createSky()
   const depths = new Float64Array(MAX_ROWS * 4)
   let light
   let hazeCol = 0
-  let cloudUnder = 0
   let sparkA = 0
   let sparkB = 0
   let foamCol = 0
@@ -57,28 +54,15 @@ export function createTerrainRenderer(world) {
       topShade[m] = pack(t[0] * 0.62, t[1] * 0.67, t[2] * 0.8)
       sideShade[m] = pack(s[0] * 0.62, s[1] * 0.67, s[2] * 0.8)
     }
-    for (let k = 0; k < CK; k++) {
-      const f = k / (CK - 1)
-      const ft = Math.min(1, k / 2)
-      const ca = 1 - 0.26 * tod.night
-      const t = grade([218 + 37 * ft, 230 + 25 * ft, 247 + 8 * ft], tod, ca)
-      const s = grade([158 + 44 * f, 182 + 36 * f, 222 + 18 * f], tod, ca)
-      cloudTop[k] = pack(t[0], t[1], t[2])
-      cloudSide[k] = pack(s[0], s[1], s[2])
-    }
     sparkA = tod.sparkA
     sparkB = tod.sparkB
     foamCol = tod.foamCol
     hazeCol = tod.haze
-    cloudUnder = pack(...grade([139, 161, 207], tod, 1 - 0.22 * tod.night))
     sunX = tod.sunX
     sunY = tod.sunY
     return tod
   }
 
-  // The islands and clouds, drawn from the nearest ground to the farthest. Every ground pixel
-  // is a column of stacked layers: its top is drawn where the column ends and its wall where it
-  // starts, and a pixel that is already taken stays taken (nearer things win).
   function drawWorld(frame, { p, time, introT, jets, wreck, scale }) {
     const { W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, cam, vCos, vSin, vQ, vS, vTan, vCx } = frame
     const _fb = fb
@@ -102,12 +86,6 @@ export function createTerrainRenderer(world) {
     const A = cam.alt
     const bx = cam.x - Math.floor(cam.x / N) * N + N * 2
     const by = cam.y - Math.floor(cam.y / N) * N + N * 2
-    const rankMax = Math.round(clamp(p.clouds, 0, 1) * 16)
-    const cloudsOn = rankMax > 0
-    const cdx = (time * 7) % NC
-    const cdy = (time * 3) % NC
-    const csx = sunX * CLOUD_ALT - cdx + NC
-    const csy = sunY * CLOUD_ALT - cdy + NC
     const tW1 = ((time * 6) | 0) & 1023
     const tW2 = ((time * 4) | 0) & 1023
     const tF = (time * 36) | 0
@@ -141,7 +119,6 @@ export function createTerrainRenderer(world) {
     const peak = world.top
     const _h = heightMap
     const _m = matMap
-    const _cn = cloudN
     const _nz = nz
     const _cy = colY
     const windows = light.night + light.warm * 0.65
@@ -189,53 +166,6 @@ export function createTerrainRenderer(world) {
       wx += ax * colLo
       wy += ay * colLo
       for (let px = colLo; px < colHi; px++, wx += ax, wy += ay) {
-        // clouds: a stack of up to CK layers floating at CLOUD_ALT
-        if (cloudsOn) {
-          const cv = _cn[((((wy - cdy + NC) | 0) & NCM) << NCSHIFT) | (((wx - cdx + NC) | 0) & NCM)]
-          if (cv !== 0 && cv >> 4 < rankMax) {
-            const tk = cv & 15
-            const zt = CLOUD_ALT + tk - 1
-            let y0 = rowNow[zt]
-            let y1 = rowPrev[zt]
-            if (y0 < rowLo) y0 = rowLo
-            if (y1 > rowHi) y1 = rowHi
-            if (y0 < y1) {
-              let col = cloudTop[tk - 1]
-              if (fog > 0) col = mixHaze(col, keep, fog)
-              for (let y = y0, o = y0 * W + px; y < y1; y++, o += W) {
-                // the thinnest rim is a checker, so the cloud edge is soft
-                if (_fb[o] !== 0 || (tk === 1 && ((px + y) & 1) === 0)) continue
-                _fb[o] = col
-                _zb[o] = v
-              }
-            }
-            // its underside, when the camera is below the clouds
-            let u0 = rowPrev[CLOUD_ALT]
-            let u1 = rowNow[CLOUD_ALT]
-            if (u0 < u1) {
-              if (u0 < rowLo) u0 = rowLo
-              if (u1 > rowHi) u1 = rowHi
-              const col = fog > 0 ? mixHaze(cloudUnder, keep, fog) : cloudUnder
-              for (let y = u0, o = u0 * W + px; y < u1; y++, o += W) {
-                if (_fb[o] !== 0 || (tk === 1 && ((px + y) & 1) === 0)) continue
-                _fb[o] = col
-                _zb[o] = v
-              }
-            }
-            for (let k = tk - 2; k >= 0; k--) {
-              let ya = rowPrev[CLOUD_ALT + k + 1]
-              let yb = rowPrev[CLOUD_ALT + k]
-              if (ya < rowLo) ya = rowLo
-              if (yb > rowHi) yb = rowHi
-              if (ya >= yb) continue
-              let col = cloudSide[k]
-              if (fog > 0) col = mixHaze(col, keep, fog)
-              for (let y = ya, o = ya * W + px; y < yb; y++, o += W) {
-                if (_fb[o] === 0) { _fb[o] = col; _zb[o] = v }
-              }
-            }
-          }
-        }
         // terrain
         const gx = wx | 0
         const gy = wy | 0
@@ -246,12 +176,7 @@ export function createTerrainRenderer(world) {
         let yR = rowPrev[h]
         if (yT >= cY && yR >= cY) continue
         const mat = _m[idx]
-        // shadows: clouds, then the jets
         let shade = 0
-        if (cloudsOn) {
-          const sv = _cn[((((gy + csy) | 0) & NCM) << NCSHIFT) | (((gx + csx) | 0) & NCM)]
-          if ((sv & 15) > 1 && sv >> 4 < rankMax) shade = 1
-        }
         if (shade === 0 && nShadow > 0) {
           for (let j = 0; j < nShadow; j++) {
             const dx = gx - sjx[j] + sx * h
@@ -349,9 +274,7 @@ export function createTerrainRenderer(world) {
     out.set(topShade, 64)
     out.set(sideLit, 128)
     out.set(sideShade, 192)
-    out.set(cloudTop, 256)
-    out.set(cloudSide, 264)
-    out.set([cloudUnder, hazeCol, sparkA, sparkB, foamCol, light.windowLit, light.windowDim], 272)
+    out.set([0, hazeCol, sparkA, sparkB, foamCol, light.windowLit, light.windowDim], 272)
     sky.writeColors(out)
   }
 

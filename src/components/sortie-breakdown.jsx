@@ -1,6 +1,6 @@
 import { PixelIcon } from './pixel-icon.jsx'
 
-export const causes = { ground: '触地坠毁', collision: '空中相撞', cannon: '遭机炮击落', missile: '遭导弹击落' }
+export const causes = { lightning: '遭雷击坠毁', ground: '触地坠毁', collision: '空中相撞', cannon: '遭机炮击落', missile: '遭导弹击落' }
 
 const two = n => String(n).padStart(2, '0')
 

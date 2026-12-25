@@ -5,8 +5,23 @@
 .radar canvas { width: 100%; display: block }
 .radar > div { display: flex; align-items: center; gap: 4px; padding: 0 4px; justify-content: center }
 .radar svg { color: var(--cyan) }
-.radar svg:last-of-type { margin-left: auto; color: var(--amber) }
+.radar > div svg:last-of-type { margin-left: auto; color: var(--amber) }
 .radar[data-touch=true] { right: calc(var(--right) + 152px) }
+.radar .sky-status {
+  display: flex; align-items: center; gap: 5px; margin: 1px 3px 3px; line-height: 17px; white-space: nowrap;
+}
+.sky-status .wind { margin-left: auto; color: #a6c6e0 }
+.sky-status[data-weather=warning], .sky-status[data-weather=warning] svg { color: var(--amber) }
+.sky-status[data-weather=strike], .sky-status[data-weather=strike] svg { color: #ff9887 }
+.sky-status[data-weather=cover] { color: var(--cyan) }
+.radar[data-map=false] { width: auto; min-width: 108px }
+.radar[data-map=false]:not(:has(.sky-status)), .radar[data-map=false] > :is(canvas, div) { display: none }
+.radar[data-map=false] .sky-status { gap: 7px }
+@container (height < 560px) or (width < 800px) {
+  .radar .sky-status { justify-content: center; margin-inline: 0; gap: 3px }
+  .radar .wind { display: none }
+  .radar[data-map=false] { min-width: 0 }
+}
 @container (height < 560px) or (width < 800px) {
   .radar { width: 98px }
   .radar > div { padding: 0 }

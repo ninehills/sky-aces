@@ -1,21 +1,49 @@
-import { useImperativeHandle, useRef } from 'react'
+import { useImperativeHandle, useRef, useState } from 'react'
 import { DIAMETER } from '../lib/eject/radar.js'
+import { weatherNames } from '../lib/weather/climate.js'
 import { PixelIcon } from './pixel-icon.jsx'
 
 const two = n => String(n).padStart(2, '0')
 
-export function FlightInstruments({ ref, touch }) {
+function conditions(scene) {
+  const air = scene.weather
+  if (air.tick - air.struck < 1.25) {
+    if (air.strikeLoss) return ['thunder', '雷击 −' + air.strikeLoss, 'strike']
+    return ['thunder', air.strikeGuard === 'immune' ? '雷击免伤' : '装甲抵扣', 'cover']
+  }
+  if (air.charge > 0.06) return ['thunder', '雷击风险', 'warning']
+  if (air.obscured) return ['fog', '云中隐蔽', 'cover']
+  if (air.mist >= 0.15) return ['cloudy', '云层边缘', 'mist']
+  if (air.blend > 0.23 && air.name !== air.next) return [air.next, '转' + weatherNames[air.next], 'change']
+  if (air.name === 'clear' && (scene.hour < 5 || scene.hour > 19)) return ['moon', '晴夜', 'calm']
+  return [air.name, weatherNames[air.name], 'calm']
+}
+
+export function FlightInstruments({ ref, touch, radar, combat }) {
   const canvas = useRef(null)
   const heading = useRef(null)
   const clock = useRef(null)
+  const wind = useRef(null)
+  const [weather, setWeather] = useState(['cloudy', weatherNames.cloudy, 'calm'])
   useImperativeHandle(ref, () => {
     const ctx = canvas.current.getContext('2d')
     const image = ctx.createImageData(DIAMETER, DIAMETER)
     const pixels = new Uint32Array(image.data.buffer)
-    let last = -Infinity
+    let last = -Infinity, condition = '', speed = -1
     return (scene, now, force) => {
       if (!force && now - last < 75) return
       last = now
+      const current = conditions(scene)
+      if (current[1] !== condition) {
+        condition = current[1]
+        setWeather(current)
+      }
+      const mps = Math.round(scene.weather.wind)
+      if (wind.current && mps !== speed) {
+        speed = mps
+        wind.current.textContent = mps + ' m/s'
+      }
+      if (!radar) return
       const yaw = scene.paintRadar(pixels)
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
       const minutes = Math.floor(scene.hour * 60) % 1440
@@ -23,9 +51,15 @@ export function FlightInstruments({ ref, touch }) {
       clock.current.textContent = two(Math.floor(minutes / 60)) + ':' + two(minutes % 60)
       ctx.putImageData(image, 0, 0)
     }
-  }, [])
+  }, [radar, combat])
+  const [icon, label, state] = weather
   return (
-    <div className="radar pixel-box" data-touch={touch}>
+    <div className="radar pixel-box" data-touch={touch} data-map={radar}>
+      {combat && <section className="sky-status" data-weather={state} aria-label="当前天气">
+        <PixelIcon name={'sky-' + icon} scale={1} />
+        <span>{label}</span>
+        <span className="wind" aria-label="风速" ref={wind} />
+      </section>}
       <canvas ref={canvas} width={DIAMETER} height={DIAMETER} aria-label="战术雷达" role="img" />
       <div>
         <PixelIcon name="heading" scale={1} /><span ref={heading} aria-label="航向" />

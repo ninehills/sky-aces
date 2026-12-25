@@ -15,6 +15,7 @@ export function equipPilot(f) {
   f.due = 0
   f.pass = 0
   f.turrets = f.type === 'bomber' ? newTurrets() : []
+  f.visual = 1
   f.state = 0
   f.hp = byType[f.type].hp
   f.missiles = byType[f.type].missiles
@@ -70,6 +71,10 @@ export function flyCombatJet(f, index, wing, targets, context) {
     return canEngage && player.state === 0 && launch ? player : null
   }
   const skill = skills[level]
+  if (b.focus && b.next > time && time - b.seen > 0.085 && time >= (b.sightDue ?? 0)) {
+    b.sightDue = time + 0.08
+    if (context.clouds.transmission(f.j, b.focus.j) < 0.35) b.next = time
+  }
   if (time >= b.next || (b.focus && (b.focus.state !== 0 || !targets.includes(b.focus)))) {
     const selected = scan(f, wing, targets, context, skill)
     decide(f, selected, context, skill, missileWarning(f, index, context))

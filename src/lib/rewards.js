@@ -12,7 +12,7 @@ export const rewards = [
   { id: 'salvo', name: '导弹齐射', detail: '免费发射导弹追击最多 3 架敌机', seconds: 0, group: 'attack' },
   { id: 'shock', name: '破甲冲击', detail: '其余敌机的剩余生命减半', seconds: 0, group: 'attack' },
   { id: 'shield', name: '临时装甲', detail: `获得 ${EXTRA_HULL} 点优先消耗的额外生命`, seconds: 40, group: 'support' },
-  { id: 'immune', name: '短暂无敌', detail: '免疫敌方火力、碰撞和坠毁', seconds: 30, group: 'support' },
+  { id: 'immune', name: '短暂无敌', detail: '免疫敌方火力、雷击、碰撞和触地伤害', seconds: 30, group: 'support' },
   { id: 'regen', name: '持续维修', detail: `每 ${REPAIR_INTERVAL} 秒恢复 1 点生命`, seconds: 24, group: 'support' },
   { id: 'armor', name: '强化装甲', detail: '敌方机炮和导弹伤害减半', seconds: 30, group: 'support' },
   { id: 'rapid', name: '超高射速', detail: `机炮每秒 ${RAPID_RATE} 发，不消耗弹药`, seconds: 30, group: 'attack' },
@@ -59,8 +59,9 @@ function available(id, state) {
     case 'reload':
       return state.canReload
     case 'regen':
-      return state.damaged || state.foeFire
+      return state.damaged || state.foeFire || state.electric
     case 'shield':
+      return state.foeFire || state.electric
     case 'armor':
     case 'jam':
       return state.foeFire
@@ -152,8 +153,8 @@ export function createRewards(choose) {
     return healing
   }
 
-  function absorb(damage) {
-    const hit = has('armor') ? damage / 2 : damage
+  function absorb(damage, cause) {
+    const hit = cause !== 'lightning' && has('armor') ? damage / 2 : damage
     if (!extra) return hit
     const blocked = Math.min(hit, extra)
     extra -= blocked

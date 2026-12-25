@@ -26,7 +26,7 @@ export function decide(f, contact, context, skill, warning) {
   f.regroup = f.friendly && home > (f.regroup ? 420 : 890)
   if (time >= b.until) b.maneuver = ''
   if (f.regroup || !contact) {
-    b.mode = f.regroup ? 'regroup' : 'patrol'
+    b.mode = f.regroup ? 'regroup' : b.searchUntil > time ? 'search' : 'patrol'
     b.maneuver = ''
     return
   }
@@ -158,6 +158,21 @@ function attackRoute(f, target, cruise, skill, aim, time) {
   return { heading, speed, height, pitch }
 }
 
+function sweep(f, time, cruise, skill) {
+  const { j, brain: b } = f
+  const mark = b.memory
+  if (b.mode !== 'search') {
+    return { speed: cruise, heading: j.yaw + b.side * 0.24, height: j.z }
+  }
+  const age = time - mark.time
+  const look = Math.min(age + 0.28, 0.8 + skill.horizon * 1.3)
+  const dx = mark.x + mark.vx * look - j.x
+  const dy = mark.y + mark.vy * look - j.y
+  const turn = Math.hypot(dx, dy) < 80 ? b.side * 0.95 : 0
+  const heading = Math.atan2(dx, -dy) + turn + Math.sin(age * 1.3) * 0.21 * b.side
+  return { heading, height: mark.z + mark.vz * look + 14 * age, speed: cruise * 1.08 }
+}
+
 function station(f, player, cruise) {
   const anchor = player.j
   const side = f.brain.side * (65 + 31 * (f.slot % 3))
@@ -177,7 +192,10 @@ export function steer(f, contact, context, skill) {
   const cruise = speed * byType[f.type].speed / byType.fighter.speed
   const home = f.regroup || !contact
   const aim = home ? null : aimPoint(f, contact, skill)
-  const route = home ? station(f, player, cruise) : attackRoute(f, contact, cruise, skill, aim, time)
+  let route
+  if (!home) route = attackRoute(f, contact, cruise, skill, aim, time)
+  else if (b.mode === 'search' || !f.friendly) route = sweep(f, time, cruise, skill)
+  else route = station(f, player, cruise)
   const goal = clamp(route.speed, cruise * profile.min, cruise * profile.max)
   const current = Math.hypot(j.vx, j.vy) || cruise
   const velocity = current + (goal - current) * (1 - Math.exp(-dt * 1.2))

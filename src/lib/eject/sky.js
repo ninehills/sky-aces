@@ -48,7 +48,7 @@ export function createSky() {
     crater = color(0xabb6e0, 0xc6c9ed, 0xb5c9ec)
   }
 
-  function draw(frame, p, time) {
+  function draw(frame, p, time, cover) {
     const { W, fb, colLo, colHi, rowLo, rowHi, frameH, frameW, vQ, vCy, vS, vTan, vCos, vSin, vCx, vYaw } = frame
     if (vQ < 1e-7) return
     const { sunX, sunY, sunCol, sunGlow, visibility, night, warm, moon, haze, tilt } = light
@@ -65,7 +65,6 @@ export function createSky() {
     const fade = p.terrain === 'alpine' ? 1.17 : p.terrain === 'forest' ? 0.73 : p.terrain === 'ocean' ? 0.16 : 0.51
     const mountainScale = 1 / fade
     const drift = (time * 2.5) | 0
-    const cover = Math.round(p.clouds * 16)
     const span = Math.min(0.78 * frameH, Math.max(frameH * 0.37, 0.52 * focal))
     const hazeDepth = clamp(focal * frame.cam.alt / (1500 + 3 * frame.cam.alt), 0, frameH * 0.143)
     const stop = Math.min(rowHi, Math.ceil(horizon + hazeDepth))

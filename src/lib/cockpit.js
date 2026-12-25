@@ -27,6 +27,16 @@ const NEAR = { canopy: 0.3, glass: 0.5, panel: 0.72, deck: 1, lever: 1.12, stick
 function sunBand(fb, row, left, right, xa, xb, sh0, sh1, light, dither) {
   const begin = Math.max(left, Math.ceil(xa))
   const end = Math.min(right, Math.ceil(xb))
+  if (light.discharge) {
+    const center = (xa + xb) * 0.5
+    const falloff = light.k / (light.half * light.half)
+    for (let x = begin; x < end; x++) {
+      const strength = light.k - (x - center) ** 2 * falloff
+      const k = Math.floor((strength + BAYER[dither | (x & 3)]) / 16) * 16
+      if (k > 0) fb[row + x] = mix(fb[row + x], light.col, k)
+    }
+    return
+  }
   const rim0 = Math.ceil(xa + 4)
   const rim1 = Math.ceil(xb - 4)
   for (let x = begin; x < end; x++) {
@@ -88,7 +98,10 @@ function slideLayer(fb, art, src, dx, dy, w1, top, bottom, light) {
         else if (c === 0) { c = up; cover = w1 }
         else c = mix(c, up, w1)
       }
-      if (light && (x < mid - light.half * 0.22 || x >= mid + light.half * 0.02)) {
+      if (light?.discharge) {
+        const fade = 1 - ((x - mid) / light.half) ** 2
+        if (fade > 0) c = mix(c, light.col, Math.round(light.k * fade))
+      } else if (light && (x < mid - light.half * 0.22 || x >= mid + light.half * 0.02)) {
         const edge = light.half - Math.abs(x - mid)
         if (edge > 0 && (edge >= 4 || BAYER[((ty & 3) << 2) | (x & 3)] <= edge * 4)) c = mix(c, light.col, light.k)
       }
@@ -282,7 +295,17 @@ export function drawCockpit(fb, art, live) {
 
   // sunlight: a slanted band that crosses the cockpit as the jet turns to and from the sun
   let light = null
-  if (live.sunPower > 0.02 && live.sunReach > 0.02) {
+  if (live.discharge > 0.05) {
+    light = {
+      x: cx - live.dischargeSide * R(158),
+      slope: live.dischargeSide * -0.65,
+      half: R(209),
+      discharge: true,
+      k: Math.round(153 * live.discharge),
+      col: rgb(159, 198, 255),
+      y0: art.panelTop,
+    }
+  } else if (live.sunPower > 0.02 && live.sunReach > 0.02) {
     // light from the right lands on the left, and leans the way it is travelling
     light = {
       x: cx - live.sunSide * R(176),
@@ -295,7 +318,7 @@ export function drawCockpit(fb, art, live) {
   }
 
   // (the hoop is further from the light's path, so it catches less of it)
-  const canopyLight = light ? { ...light, k: light.k >> 1 } : null
+  const canopyLight = light && live.discharge <= 0.05 ? { ...light, k: light.k >> 1 } : light
   lay(fb, art, art.canopy, oCanopy.x, oCanopy.y, oCanopy.f, -art.pad, H + art.pad, canopyLight)
   drawHud(fb, art, live, oGlass.x, oGlass.y)
   lay(fb, art, art.panel, oPanel.x, oPanel.y, oPanel.f, art.panelTop, H + art.pad, light)

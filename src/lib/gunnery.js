@@ -28,7 +28,7 @@ export function playerCannonSight(origin, player, climb, foes, lock, range, assi
   let aim = null
   for (let i = 0; i < foes.length; i++) {
     const { j, vz, state } = foes[i]
-    if (state !== 0) continue
+    if (state !== 0 || foes[i].visual < 0.35) continue
     const dx = j.x - origin.x,
       dy = j.y - origin.y,
       dz = j.z - origin.z
@@ -111,7 +111,7 @@ function aimTurret(turret, ax, origin, targets, dt) {
   const { mount } = turret
   let best
   for (const target of targets) {
-    if (target.state !== 0) continue
+    if (target.state !== 0 || target.visual < 0.35) continue
     const next = solutionFor(mount, ax, origin, target)
     if (!best || (next.reachable && !best.reachable) ||
         (next.reachable === best.reachable && next.time < best.time)) best = next
