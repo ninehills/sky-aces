@@ -475,7 +475,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       // (flying, the jet sits low in the frame, to see ahead; a rescue is framed in the middle of it,
       // with the pilot low only by as much as his parachute stands above him)
       const room = Math.min(H * 0.16, rig * 0.36 * (hemAbove() + 9.5 * CHUTE * sc) * vS)
-      const cyChase = (H >> 1) + H * ((0.14 + 0.07 * cine) * (1 - centred) + 0.02 * centred - 0.03 * boost) + room
+      const cyChase = (H >> 1) + H * (((p.showcase ? 0.012 : 0.14) + 0.07 * cine) * (1 - centred) + 0.02 * centred - 0.03 * boost) + room
       const cyIn = pivotY + focal * Math.tan(clamp(nose, -limit, limit))
       vCy = top * (H >> 1) + vC * cyChase + vK * cyIn
       vSteerY = top * (H >> 1) + vC * cyChase + vK * H * 0.34

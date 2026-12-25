@@ -18,16 +18,18 @@ function lessonsFor(input, params, ammo) {
     ['切换视角', first('空格键', '视角', '△', 'Y')],
   ]
   const tricks = [
-    ['横滚', first('单击左键', '轻触画面', '×', 'A')],
+    ['横滚', first('单击左键或按 R', '轻触画面', '×', 'A')],
     ['后空翻', '加力并持续最大角度爬升'],
     ['前空翻', '升到高处后加力，持续最大角度俯冲'],
     ['自动筋斗', first('F 后翻，G 前翻', '筋斗', 'L1 后翻，R1 前翻', 'LB 后翻，RB 前翻')],
   ]
   if (params.crash) tricks.push(['弹射', '松开加力，持续俯冲至触地'])
+  fly.push(['暂停 / 继续', first('Esc 或 P', '右上角暂停键', 'Options', 'Menu')])
+  if (!pad && !touch) fly.push(['声音 / 全屏', 'U 切换静音，V 切换全屏'])
   const sections = [['飞行', fly], ['特技', tricks]]
   if (!params.weapons) return sections
   const fight = [
-    [ammo.hasRails ? '机炮' : '机头炮塔', '按住' + first('鼠标右键', '机炮', ' □', ' X')],
+    [ammo.hasRails ? '机炮' : '机头炮塔', '按住' + first('鼠标右键或 J', '机炮', ' □', ' X')],
   ]
   if (params.gunFocus) fight.push(['开火精瞄', '按住开火可放大视野，转向和俯仰灵敏度降至 40%'])
   if (params.gunSight) fight.push(['提前量', '将十字准星对准青色圆环，绿色表示已对准'])
@@ -50,32 +52,18 @@ function lessonsFor(input, params, ammo) {
   return sections
 }
 
-export function FlightHelp({ intel, openIntel, step, runTutorial, lessonFor, setLessonFor, wake, params, ammo }) {
+export function FlightHelp({ close, lessonFor, setLessonFor, params, ammo }) {
   const pad = lessonFor === 'pad' ? 'pad' : 'ps'
   return (
-    <>
-      <div className="help-actions" {...capture}>
-        <button
-          className="pixel-box"
-          aria-expanded={intel}
-          aria-controls="fj-intel"
-          onClick={() => { wake(); openIntel(!intel) }}
-        >
-          <PixelIcon name={intel ? 'close' : 'help'} scale={1} />{intel ? '关闭' : '操作'}
-        </button>
-        <button className="pixel-box" aria-pressed={!!step} onClick={() => { wake(); runTutorial(!step) }}>
-          <PixelIcon name={step ? 'close' : 'play'} scale={1} />{step ? '结束训练' : '教程'}
-        </button>
-      </div>
-      {intel && (
-        <div id="fj-intel" role="dialog" aria-label="操作说明" className="pixel-box" {...capture}>
+    <div className="modal-shade" {...capture}>
+      <div id="fj-intel" role="dialog" aria-label="操作说明" className="pixel-box">
           <div className="input-tabs" role="tablist" aria-label="操作方式">
             {[['pointer', '键鼠'], [pad, '手柄'], ['touch', '触屏']].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={id === lessonFor} onClick={() => setLessonFor(id)}>
                 {label}
               </button>
             ))}
-            <span>已暂停</span>
+            <button className="close-help" onClick={close} aria-label="关闭操作说明"><PixelIcon name="close" /></button>
           </div>
           {lessonsFor(lessonFor, params, ammo).map(([title, rows]) => (
             <section key={title}>
@@ -90,12 +78,11 @@ export function FlightHelp({ intel, openIntel, step, runTutorial, lessonFor, set
               </dl>
             </section>
           ))}
-          <p>{lessonFor === 'pointer' ? 'I 键开关操作说明，T 键开始或结束训练。'
-            : lessonFor === 'touch' ? '点击画面返回游戏，点击教程开始训练。'
-            : `Options 开关操作说明，${pad === 'ps' ? 'Create' : 'View'} 开始或结束训练。`}</p>
-        </div>
-      )}
-    </>
+          {lessonFor === 'pointer' && <p>I 键查看操作说明，T 键开始或结束训练。</p>}
+          {lessonFor === 'touch' && <p>左侧拖动控制方向，右侧按住机炮或加力。</p>}
+          {(lessonFor === 'pad' || lessonFor === 'ps') && <p>按 {pad === 'ps' ? 'Create' : 'View'} 开始或结束训练。</p>}
+      </div>
+    </div>
   )
 }
 

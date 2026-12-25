@@ -93,7 +93,7 @@
 .aircraft-stats tbody th { color: var(--cyan) }
 .aircraft-stats tr[data-selected=true] { background: #164453; color: var(--cyan) }
 @media (max-width: 759px) {
-  .workspace aside { position: absolute; max-width: calc(100% - 4px); inset: 48px 0 0 auto; z-index: 31 }
+  .workspace aside { position: absolute; max-width: calc(100% - 4px); inset: 0 0 0 auto; z-index: 31 }
 }
 @media (max-width: 328px) {
   .squad-row { grid-template-columns: 66px 1fr auto }
@@ -104,3 +104,17 @@
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0; background: none;
 }
 [data-prop=terrain] button { height: 32px; background: var(--tile); box-shadow: var(--bevel) }
+.workspace aside {
+  border-left: 3px solid var(--ink); padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.panel-title { gap: 8px; height: 54px }
+.panel-title span { color: var(--muted) }
+.groups { flex: 1; min-height: 0 }
+.credits { display: flex; justify-content: space-between; margin-top: 12px; padding: 10px; color: var(--muted); border-top: 2px solid var(--tile) }
+.credits a:hover { color: var(--cyan) }
+.panel-footer { padding: 8px 6px 8px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
+.panel-footer button { background: var(--tile); height: 36px; box-shadow: var(--bevel) }
+.panel-footer .panel-done { color: var(--ink); background: var(--cyan); box-shadow: inset 0 -3px #288d9a }
+.panel-footer button:hover { color: var(--ink); background: var(--amber) }
+[data-prop=timeOfDay] .segments button { padding-inline: 7px }

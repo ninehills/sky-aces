@@ -1,0 +1,145 @@
+.hangar, .modal-shade {
+  position: absolute; inset: 0; user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.hangar {
+  background: #314766; --margin: clamp(10px, 2.6cqmin, 26px);
+  --top: max(var(--margin), env(safe-area-inset-top));
+  --right: max(var(--margin), env(safe-area-inset-right));
+  --left: max(var(--margin), env(safe-area-inset-left));
+  --bottom: max(var(--margin), env(safe-area-inset-bottom));
+}
+.showcase { position: absolute; inset: 0; width: 100%; height: 100% }
+.hangar-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(#0811283b, transparent 42%, transparent 57%, #08112b99 94%, #08112bc9);
+}
+.hangar-tools, .record, .command, .launch-area, .launch-buttons, .pick-plane,
+.pick-plane button, .pick-plane span, .pause-heading, .sortie, .arcade-button {
+  display: flex; align-items: center; justify-content: center;
+}
+.hangar-tools { position: absolute; right: var(--right); top: var(--top); gap: 6px; z-index: 3 }
+.command, .help-actions .command { min-width: 34px; min-height: 34px; gap: 6px; color: var(--light); padding: 6px }
+.command:focus-visible, .arcade-button:focus-visible, .pick-plane button:focus-visible { outline: 3px solid white; outline-offset: 3px }
+.command:hover, .help-actions .command:hover { color: var(--cyan) }
+.sky-logo {
+  position: absolute; left: 50%; top: clamp(40px, 8cqh, 122px); translate: -50% 0;
+  display: grid; width: min(86cqw, 103cqh, 900px); justify-items: center;
+  margin: 0; font: inherit; pointer-events: none; filter: drop-shadow(0 5px 0 #10152c59);
+}
+.sky-logo svg { width: 100%; height: auto; display: block; overflow: visible }
+.sky-logo span, .sky-logo i { display: flex; align-items: center }
+.sky-logo span {
+  margin-top: -1.7%; padding: 0.28em 0.64em; gap: 0.5em;
+  background: var(--ink); color: #fff6d5; font-size: clamp(12px, 3.8cqmin, 36px);
+  line-height: 1; letter-spacing: 0.28em; text-shadow: 0 2px #a54430;
+}
+.sky-logo i { gap: 0.16em }
+.sky-logo i:last-child { transform: scaleX(-1); margin-left: -0.25em }
+.sky-logo i::before, .sky-logo i::after {
+  content: ''; width: 0.33em; height: 0.57em; background: #e95f34;
+  clip-path: polygon(0 0, 70% 0, 70% 33%, 100% 33%, 100% 100%, 30% 100%, 30% 66%, 0 66%);
+}
+.sky-logo i::after { background: #ffcf56 }
+.launch-area {
+  z-index: 1; position: absolute; left: 50%; translate: -50% 0; bottom: max(9.5cqh, var(--bottom));
+  flex-direction: column; gap: clamp(8px, 2.5cqh, 22px); width: min(94cqw, 660px);
+}
+.pick-plane { min-height: 36px; background: #0d1b34f5 }
+.pick-plane button { min-width: 38px; height: 36px; color: var(--amber) }
+.pick-plane button:hover { background: #25486f; color: white }
+.pick-plane button:active { color: var(--cyan) }
+.pick-plane span { min-width: 126px; color: var(--light); gap: 10px; letter-spacing: 1px }
+.pick-plane span svg { color: var(--cyan); max-height: 20px }
+.launch-buttons { gap: 12px; width: 100%; align-items: stretch }
+.arcade-button {
+  color: #f2faff; border: 3px solid var(--ink); text-shadow: 0 2px var(--ink);
+  background: #233f61; min-height: 44px; padding: 0 14px 3px; gap: 9px; cursor: pointer;
+  box-shadow: inset 0 3px #507393, inset 0 -4px #172844, 0 4px #08132999;
+}
+.launch-buttons .arcade-button { padding: 0 clamp(9px, 2.4cqw, 24px) 3px; letter-spacing: 1px }
+.arcade-button svg { color: var(--cyan) }
+.arcade-button span { white-space: nowrap }
+.arcade-button kbd { font: 12px/16px 'Fusion Pixel', monospace; padding: 0 4px; border: 2px solid currentColor; letter-spacing: 1px }
+.arcade-button.primary {
+  min-height: 54px; background: #ffd363; color: var(--ink); text-shadow: 0 2px #ffed9c; gap: 12px;
+  box-shadow: inset 0 4px #fff79c, inset 0 -5px #ee9334, 0 4px #08132999;
+}
+.arcade-button.primary span { font-size: 24px; line-height: 1.2; letter-spacing: 2px }
+.arcade-button.primary svg { color: currentColor }
+.arcade-button:hover { background: #315884; color: #fff }
+.arcade-button.primary:hover { color: var(--ink); background: #ffde86 }
+.arcade-button:active { translate: 0 3px; box-shadow: inset 0 3px #07112340 }
+.arcade-button:disabled { opacity: 0.68; cursor: progress }
+.record { color: var(--muted); gap: 16px; line-height: 18px; white-space: nowrap }
+.record svg { color: var(--amber) }
+.record b { color: var(--light); margin-left: 3px }
+.hangar > .record {
+  position: absolute; left: 50%; bottom: var(--bottom); translate: -50% 0;
+  color: #bcd9ef; text-shadow: 1px 1px var(--ink); padding: 3px 10px; background: #071123ab;
+}
+.modal-shade {
+  z-index: 15; cursor: default; display: grid; justify-items: center; align-content: safe center; overflow-y: auto;
+  background: #080f24a6; padding: var(--top) var(--right) var(--bottom) var(--left); touch-action: pan-y;
+}
+.pause-menu, .modal-shade #fj-intel {
+  position: relative; top: auto; right: auto; border: 3px solid var(--ink);
+  background: #101e32; padding: 16px; max-height: none; width: min(372px,100%);
+  box-shadow: inset 0 3px #415e81, inset 0 -3px #0a1426, 0 6px #070e2085;
+}
+.pause-heading { font-size: 24px; line-height: 1.3; gap: 8px; color: #ffdb71; padding-bottom: 12px }
+.pause-heading button:first-of-type { margin-left: auto }
+.sortie { background: #07172d; padding: 6px; border-left: 3px solid var(--cyan); gap: 24px; color: var(--muted) }
+.sortie h2 { color: var(--cyan); margin-bottom: 6px }
+.sortie b { color: var(--light) }
+.pause-menu .record { padding: 12px 0 16px; gap: 10px }
+.pause-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px }
+.pause-options .primary { grid-column: 1 / -1 }
+.modal-shade #fj-intel { width: min(460px,100%); max-height: 100%; overflow-y: auto; overscroll-behavior: contain }
+#fj-intel .input-tabs { position: sticky; top: -16px; background: var(--navy); padding-block: 4px; border-bottom: 2px solid var(--line) }
+#fj-intel .close-help { padding: 6px; margin-left: auto }
+#fj-intel dl > div { margin-block: 6px }
+.flight-screen[data-paused=true] { cursor: default }
+.flight-screen[data-paused=true] .combo::after,
+.flight-screen[data-paused=true] :is(.battle-messages *, .flight-note, .reward-chip) { animation-play-state: paused }
+@container (width < 720px) {
+  .sky-logo { top: max(14cqh, 48px); width: min(93cqw, 96cqh) }
+  .arcade-button kbd { display: none }
+  .launch-buttons { gap: 7px }
+  .launch-buttons .arcade-button { padding-inline: 10px }
+}
+@container (width < 490px) {
+  .sky-logo { top: max(17cqh, 56px) }
+  .sky-logo span { font-size: 14px }
+  .launch-buttons { display: grid; grid-template-columns: repeat(2, 1fr); width: min(298px, 92cqw) }
+  .launch-buttons .primary { grid-column: 1/-1; grid-row: 1; min-height: 48px }
+  .launch-area { bottom: max(8cqh, var(--bottom)) }
+  .record { gap: 8px }
+  .pause-menu { padding: 10px }
+  .pause-menu .record { gap: 6px }
+  .help-actions .command { padding: 4px; min-width: 30px; min-height: 30px }
+  .help-actions .command svg { width: 13px; height: 13px }
+  .help-actions .command span { display: none }
+}
+@container (height < 510px) {
+  .sky-logo { top: 5cqh; width: min(70cqw, 93cqh) }
+  .sky-logo span { font-size: 12px }
+  .launch-area { flex-direction: row; gap: 6px; bottom: max(12cqh, var(--bottom)); width: auto }
+  .launch-buttons { gap: 6px; width: auto; display: flex }
+  .launch-buttons .arcade-button { padding: 0 10px 3px; min-height: 40px }
+  .launch-buttons .arcade-button:first-child, .launch-buttons .arcade-button:last-child { font-size: 0; gap: 0 }
+  .arcade-button.primary span { font-size: 18px }
+  .arcade-button kbd, .pick-plane span svg { display: none }
+  .pick-plane span { min-width: 90px }
+  .pick-plane button { min-width: 29px }
+  .hangar > .record { height: 20px }
+  .pause-heading { padding-bottom: 6px; font-size: 18px }
+  .pause-menu { padding: 8px 12px 12px }
+  .pause-menu .record { padding: 5px 0 }
+  .pause-options .arcade-button { min-height: 38px }
+}
+@container (width < 390px) and (height < 510px) {
+  .launch-area { flex-direction: column }
+  .hangar-tools .command { min-width: 26px; min-height: 26px }
+  .sky-logo { top: 12cqh; width: 89cqw }
+  .hangar > .record { display: none }
+}

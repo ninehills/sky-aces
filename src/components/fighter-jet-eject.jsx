@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createScene } from '../lib/eject/scene.js'
 import { createFlameLayer } from '../lib/flame-layer.js'
-import { createSound } from '../lib/sound.js'
+import { capture, Command, PauseMenu } from './menus.jsx'
 import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
 import { CombatDisplay } from './combat-display.jsx'
@@ -30,11 +30,19 @@ export default function FighterJetEject({
   sound,
   volume,
   radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume,
-  map, onViewChange,
+  map, onViewChange, controls, session, launch, home, track, record,
   ...params
 }) {
   // the sound waits for a click, a touch or a key before it may start
-  const soundRef = useRef(null)
+  const soundRef = useRef(session.noise)
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  const blockedRef = useRef(false)
+  const panelRef = useRef(false)
+  const needsFrame = useRef(true)
+  const trackRef = useRef(track)
+  trackRef.current = track
+  panelRef.current = controls.open
   const wake = () => {
     const s = soundRef.current
     if (!s) return
@@ -110,6 +118,7 @@ export default function FighterJetEject({
     pad: false,
     mouse: false,
     touch: false,
+    keyboard: false,
   })
   const mixRef = useRef(null)
   mixRef.current = { sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume }
@@ -123,7 +132,7 @@ export default function FighterJetEject({
     if (open === intelRef.current) return
     intelRef.current = open
     setIntel(open)
-    soundRef.current?.pause(open || document.hidden)
+    blockedRef.current = open || pausedRef.current || panelRef.current
     if (open) {
       setLessonFor(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
       // (nothing is left held down behind it)
@@ -137,6 +146,18 @@ export default function FighterJetEject({
       preventScroll: true,
     })
   }
+  function pauseFlight(value) {
+    pausedRef.current = value
+    blockedRef.current = value || intelRef.current || panelRef.current
+    setPaused(value)
+    if (!value) {
+      soundRef.current?.pause(false)
+      wake()
+      wrapRef.current?.focus({ preventScroll: true })
+    }
+  }
+  const blocked = intel || paused || controls.open
+  blockedRef.current = blocked
   const openIntelRef = useRef(openIntel)
   openIntelRef.current = openIntel
   // The tutorial: a training flight through everything the jet does, a step at a time (see tutorial.js).
@@ -172,18 +193,23 @@ export default function FighterJetEject({
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas.getContext('2d', { alpha: false })
     if (!ctx) return
     const scene = createScene(paramsRef.current, undefined, undefined, map)
     sceneRef.current = scene
-    const noise = createSound(mixRef.current)
+    const noise = session.noise
     soundRef.current = noise
     const tutor = createTutorial(scene, {
       change: setStep,
       chime: (n) => noise.chime(n),
     })
     tutorialRef.current = tutor
-    const onHide = () => noise.pause(document.hidden || intelRef.current)
+    if (session.training) runTutorialRef.current(true)
+    wrap.focus({ preventScroll: true })
+    const onHide = () => {
+      if (document.hidden && !blockedRef.current) pauseFlight(true)
+      noise.pause(document.hidden || blockedRef.current)
+    }
     document.addEventListener('visibilitychange', onHide)
     let image = null
     // the smooth flames have a canvas of their own over the picture, at the screen's full sharpness
@@ -198,6 +224,7 @@ export default function FighterJetEject({
     }
     fire?.addEventListener('webglcontextlost', onFireLost)
     const layout = () => {
+      needsFrame.current = true
       const cw = wrap.clientWidth
       const ch = wrap.clientHeight
       if (!cw || !ch) return
@@ -217,8 +244,10 @@ export default function FighterJetEject({
       canvas.style.top = Math.round((ch - lh * px) / 2) + 'px'
       if (fire) {
         const dpr = Math.min(2, window.devicePixelRatio || 1)
-        const fw = Math.round(lw * px * dpr)
-        const fh = Math.round(lh * px * dpr)
+        const smooth = paramsRef.current.flameStyle === 'realistic'
+        const fw = smooth ? Math.round(lw * px * dpr) : 1
+        const fh = smooth ? Math.round(lh * px * dpr) : 1
+        fire.hidden = !smooth
         if (fire.width !== fw || fire.height !== fh) {
           fire.width = fw
           fire.height = fh
@@ -240,6 +269,7 @@ export default function FighterJetEject({
     triggers.pad = false
     triggers.mouse = false
     triggers.touch = false
+    triggers.keyboard = false
     // A game controller (a PS5 pad, say): the left stick or the D-pad flies, Cross rolls, R2 fires
     // the thrusters as hard as it is squeezed, Triangle changes the view. A controller sends no
     // events when it moves: it is read every frame.
@@ -312,13 +342,17 @@ export default function FighterJetEject({
           padTakes(padKind(g.id))
         if (roll || gun || missile || view || back || fwd || menu || train || skip) wakeRef.current()
       }
-      if (menu && !pad.menu) openIntelRef.current(!intelRef.current)
-      if (train && !pad.train && !intelRef.current) runTutorialRef.current(!tutor.on)
-      if (skip && !pad.skip && !intelRef.current) tutor.skip()
+      if (menu && !pad.menu && !panelRef.current) {
+        if (intelRef.current) openIntelRef.current(false)
+        else pauseFlight(!pausedRef.current)
+      }
+      if (train && !pad.train && !blockedRef.current) runTutorialRef.current(!tutor.on)
+      if (skip && !pad.skip && !blockedRef.current) tutor.skip()
       pad.menu = menu
       pad.train = train
       pad.skip = skip
-      if (intelRef.current) {
+      if (blockedRef.current) {
+        pad.gun = gun
         // (the game is standing still: the buttons do nothing until it is shut again)
         pad.roll = roll
         pad.missile = missile
@@ -333,7 +367,7 @@ export default function FighterJetEject({
       if (fwd && !pad.fwd) scene.loop(-1)
       if (gun !== pad.gun) {
         triggers.pad = gun
-        scene.setFire(triggers.pad || triggers.mouse || triggers.touch)
+        scene.setFire(triggers.pad || triggers.mouse || triggers.touch || triggers.keyboard)
       }
       if (view && !pad.view) cycleView(scene)
       const changed = turn !== pad.turn || climb !== pad.climb || thrust !== pad.thrust
@@ -366,7 +400,9 @@ export default function FighterJetEject({
       last = now
       if (!scene.width) return
       readPad()
-      if (!intelRef.current) {
+      if (blockedRef.current && !needsFrame.current) return
+      needsFrame.current = false
+      if (!blockedRef.current) {
         scene.step(dt)
         if (tutor.on) {
           tutor.setFlyer(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
@@ -377,7 +413,7 @@ export default function FighterJetEject({
       const happened = scene.takeSounds()
       for (let i = 0; i < happened.length; i++) noise.play(happened[i])
       const audio = scene.audio
-      if (intelRef.current) audio.gun = 0
+      if (blockedRef.current) audio.gun = 0
       noise.update(audio)
       if (scene.rewards !== lastRewards) {
         if (scene.rewards?.notice && scene.rewards.notice !== lastRewards?.notice) noise.reward(scene.rewards.notice.effect)
@@ -386,6 +422,8 @@ export default function FighterJetEject({
       }
       if (scene.score !== lastScore) {
         if (scene.score.banner && scene.score.banner !== lastScore?.banner) noise.announce(scene.score.banner)
+        const delta = scene.score.total - (lastScore?.total ?? 0)
+        if (delta > 0 && !tutor.on) trackRef.current(scene.score, delta)
         lastScore = scene.score
         setScore(lastScore)
       }
@@ -455,7 +493,7 @@ export default function FighterJetEject({
           setNoFire(true)
         }
       }
-      if (fire && layer) layer.draw(flames.count, flames.data, fire.width / scene.width, now / 1000)
+      if (fire && !fire.hidden && layer) layer.draw(flames.count, flames.data, fire.width / scene.width, now / 1000)
     }
     raf = requestAnimationFrame(frame)
 
@@ -483,24 +521,36 @@ export default function FighterJetEject({
       return !!el && el !== wrap && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName) || el.isContentEditable)
     }
     const onKey = (e) => {
-      if (e.target?.closest?.('aside, header')) return
+      if (panelRef.current || e.target?.closest?.('aside')) return
+      const plain = !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey
       // I opens intel; I or Escape shuts it (wherever the focus is); while it is open the keys that
       // fly the jet do nothing
       if (intelRef.current) {
-        if (e.code === 'Escape' || e.code === 'KeyI') openIntelRef.current(false)
-        else if (e.code.startsWith('Arrow')) e.preventDefault()
+        if (plain && (e.code === 'Escape' || e.code === 'KeyI')) openIntelRef.current(false)
         return
       }
-      if (typing(e)) return
+      if (plain && (e.code === 'KeyP' || e.code === 'Escape' || pausedRef.current && e.code === 'Enter' && !typing(e))) {
+        e.preventDefault()
+        pauseFlight(!pausedRef.current)
+        return
+      }
+      if (pausedRef.current || typing(e)) return
       wakeRef.current()
       padLetGoRef.current()
-      const plain = !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey
       if (e.code === 'KeyI' && plain) {
         openIntelRef.current(true)
         return
       }
-      // T begins the tutorial, or ends it (so does Escape); Enter skips the step it is on
-      if ((e.code === 'KeyT' && plain) || (e.code === 'Escape' && tutor.on)) {
+      if (e.code === 'KeyJ' && plain) {
+        triggers.keyboard = true
+        scene.setFire(true)
+        return
+      }
+      if (e.code === 'KeyR' && plain) {
+        scene.roll()
+        return
+      }
+      if (e.code === 'KeyT' && plain) {
         runTutorialRef.current(!tutor.on)
         return
       }
@@ -530,16 +580,14 @@ export default function FighterJetEject({
       }
     }
     const onKeyUp = (e) => {
+      if (e.code === 'KeyJ') {
+        triggers.keyboard = false
+        scene.setFire(triggers.pad || triggers.mouse || triggers.touch)
+      }
       if (held.delete(e.code)) sendKeys()
     }
     const onBlur = () => {
-      triggers.mouse = false
-      triggers.touch = false
-      scene.setFire(triggers.pad)
-      held.clear()
-      sendKeys()
-      setBoosting(false)
-      setShooting(false)
+      if (!blockedRef.current) pauseFlight(true)
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKeyUp)
@@ -562,14 +610,32 @@ export default function FighterJetEject({
     }
   }, [])
   useEffect(() => {
+    needsFrame.current = true
     sceneRef.current?.setParams(paramsRef.current, map)
   }, [signature, map])
   useEffect(() => {
     layoutRef.current()
-  }, [pixelSize])
+  }, [pixelSize, params.flameStyle])
   useEffect(() => {
     soundRef.current?.configure(mixRef.current)
   }, [sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume])
+  useEffect(() => {
+    const scene = sceneRef.current
+    soundRef.current?.pause(blocked || document.hidden)
+    if (!blocked) {
+      wrapRef.current?.focus({ preventScroll: true })
+      return
+    }
+    heldRef.current.clear()
+    for (const key in triggersRef.current) triggersRef.current[key] = false
+    steerRef.current = null
+    scene?.setKeys(0, 0, false)
+    scene?.setFire(false)
+    scene?.pointerLeave()
+    setBoosting(false)
+    setShooting(false)
+    needsFrame.current = true
+  }, [blocked])
   const toScene = (e) => {
     const r = canvasRef.current.getBoundingClientRect()
     return [(e.clientX - r.left) / scaleRef.current, (e.clientY - r.top) / scaleRef.current]
@@ -589,14 +655,14 @@ export default function FighterJetEject({
       scene.release() // a press and release at once is a click: it rolls
     }
     scene.pointerLeave()
-    const { pad, mouse, touch } = triggersRef.current
-    scene.setFire(pad || mouse || touch)
+    const { pad, mouse, touch, keyboard } = triggersRef.current
+    scene.setFire(pad || mouse || touch || keyboard)
   }
   // the mouse's right button holds the cannon's trigger
   const fire = (on) => {
     const t = triggersRef.current
     t.mouse = on
-    sceneRef.current?.setFire(on || t.pad || t.touch)
+    sceneRef.current?.setFire(on || t.pad || t.touch || t.keyboard)
   }
   // … and on a touch screen, the Gun button does (held, like Boost); Missile sends one a tap
   const gunOn = (e) => {
@@ -615,7 +681,7 @@ export default function FighterJetEject({
     e.stopPropagation()
     const t = triggersRef.current
     t.touch = false
-    sceneRef.current?.setFire(t.pad || t.mouse)
+    sceneRef.current?.setFire(t.pad || t.mouse || t.keyboard)
     setShooting(false)
   }
   const missileTap = (e) => {
@@ -663,15 +729,15 @@ export default function FighterJetEject({
     <div
       ref={wrapRef}
       tabIndex={0}
-      className="flight-screen"
+      className="flight-screen" data-paused={blocked}
       onContextMenu={(e) => e.preventDefault()}
-      onPointerEnter={() =>
+      onPointerEnter={() => !blocked &&
         wrapRef.current?.focus({
           preventScroll: true,
         })
       }
       onPointerMove={(e) => {
-        if (intel) return
+        if (blocked) return
         if (e.pointerType === 'mouse' && e.button === 2) {
           fire(!!(e.buttons & 2))
           return
@@ -691,11 +757,8 @@ export default function FighterJetEject({
         sceneRef.current?.pointerMove(x, y)
       }}
       onPointerDown={(e) => {
+        if (blocked) return
         wake()
-        if (intel) {
-          openIntel(false)
-          return
-        }
         padLetGo()
         const [x, y] = toScene(e)
         if (byFinger(e)) {
@@ -716,6 +779,7 @@ export default function FighterJetEject({
         })
       }}
       onPointerUp={(e) => {
+        if (blocked) return
         if (byFinger(e)) endFinger(e, true)
         else if (e.button === 0) sceneRef.current?.release()
         else if (e.button === 2) fire(false)
@@ -723,38 +787,49 @@ export default function FighterJetEject({
       onPointerLeave={(e) => {
         if (byFinger(e)) endFinger(e, false)
         else {
-          fire(false)
           sceneRef.current?.pointerLeave()
+          fire(false)
         }
       }}
       onPointerCancel={(e) => {
         if (byFinger(e)) endFinger(e, false)
         else {
-          fire(false)
           sceneRef.current?.pointerLeave()
+          fire(false)
         }
       }}
     >
       <canvas
         ref={canvasRef}
-        aria-label="像素空战。方向键或 WASD 驾驶，Shift 加力，空格切换视角，右键开火，M 发射导弹，I 查看操作说明。"
+        aria-label="像素空战。方向键或 WASD 驾驶，Shift 加力，空格切换视角，右键或 J 开火，M 发射导弹，I 查看操作说明，Esc 暂停。"
         role="img"
       />
       <canvas ref={fireRef} aria-hidden="true" />
-      {showHint && (
-        <FlightHelp
-          intel={intel} openIntel={openIntel} step={step} runTutorial={runTutorial}
-          lessonFor={lessonFor} setLessonFor={setLessonFor} wake={wake} params={params} ammo={ammo}
-        />
+      {!blocked && (
+        <div className="help-actions" {...capture}>
+          {showHint && <Command label="操作说明" shortcut="I" icon="help" onClick={() => openIntel(true)} />}
+          {(showHint || step) && <Command label={step ? '结束训练' : '教程'} icon={step ? 'close' : 'training'} shortcut="T" show
+            onClick={() => { wake(); runTutorial(!step) }} />}
+          <Command label="参数设置" icon="panel" shortcut="," onClick={controls.toggle} />
+          <Command label="暂停" icon="pause" shortcut="ESC" onClick={() => pauseFlight(true)} />
+        </div>
+      )}
+      {intel && !controls.open && (
+        <FlightHelp close={() => openIntel(false)} lessonFor={lessonFor} setLessonFor={setLessonFor} params={params} ammo={ammo} />
+      )}
+      {paused && !intel && !controls.open && (
+        <PauseMenu model={ammo.type} score={score} record={record} resume={() => pauseFlight(false)} home={home}
+          training={!!step} restart={() => launch(!!step)} help={() => openIntel(true)}
+          settings={controls.toggle} controls={controls} />
       )}
       {step && (
         <TutorialCard step={step} flyer={padInput || (buttons ? 'touch' : 'pointer')} invertY={params.invertY} skipStep={skipStep} />
       )}
       <CombatDisplay
-        note={note} step={step} rewards={rewards} weapons={params.weapons} intel={intel}
+        note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}
       />
-      {buttons && (
+      {buttons && !blocked && (
         <TouchControls
           nextView={nextView} loop={loop} boosting={boosting} boostOn={boostOn} boostOff={boostOff}
           shooting={shooting} gunOn={gunOn} gunOff={gunOff} missileTap={missileTap}

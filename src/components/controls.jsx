@@ -1,0 +1,181 @@
+import { useState } from 'react'
+import { sections, optionLabels } from '../controls.js'
+import { aircraft, countAvailable, MAX_ENEMIES } from '../lib/aircraft.js'
+import { NumberEntry } from './number-entry.jsx'
+import { AircraftCounter } from './aircraft-counter.jsx'
+import { AircraftStats } from './aircraft-stats.jsx'
+import { RewardCatalog } from './reward-display.jsx'
+import { PixelIcon as Icon } from './pixel-icon.jsx'
+
+function Numeric({ control, value, change }) {
+  const { label, prop, min, max, step, default: initial } = control
+  const slider = control.control === 'slider'
+  const fill = slider ? ((value - min) / (max - min)) * 100 : 0
+  return (
+    <div className="param num" title={label}>
+      {slider && (
+        <>
+          <span className="fill" style={{ width: fill + '%' }} />
+          <input
+            type="range"
+            aria-label={label}
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            onChange={(e) => change(e.target.valueAsNumber)}
+            onDoubleClick={() => change(initial)}
+          />
+        </>
+      )}
+      <label htmlFor={prop}>{label}</label>
+      <NumberEntry id={prop} label={label} min={min} max={max} step={step ?? 1} value={value} change={change} />
+    </div>
+  )
+}
+
+function Parameter({ control, value, change }) {
+  const { label, prop, options } = control
+  if (control.control === 'switch')
+    return (
+      <button className="param" title={label} role="checkbox" aria-checked={value} onClick={() => change(!value)}>
+        <span>{label}</span>
+        <i className="switch" />
+      </button>
+    )
+  if (control.control === 'segmented')
+    return (
+      <div className="param segments" role="radiogroup" aria-label={label} title={label}>
+        {prop !== 'playerType' && prop !== 'terrain' && <span>{label}</span>}
+        {options.map((option) => (
+          <button key={option} role="radio" aria-checked={option === value} onClick={() => change(option)}>
+            {prop === 'playerType' && (
+              option === 'random' ? <Icon name="help" scale={3} /> : <Icon name={`ally-${option}`} />
+            )}
+            {optionLabels[option]}
+          </button>
+        ))}
+      </div>
+    )
+  if (control.control === 'color')
+    return (
+      <label className="param color" htmlFor={prop}>
+        <span>{label}</span>
+        <i style={{ background: value }} />
+        <span>
+          {value
+            .slice(1)
+            .match(/../g)
+            .map((c) => parseInt(c, 16))
+            .join(' ')}{' '}
+          · {value.slice(1).toUpperCase()}
+        </span>
+        <input id={prop} type="color" aria-label={label} value={value} onChange={(e) => change(e.target.value)} />
+      </label>
+    )
+  return <Numeric control={control} value={value} change={change} />
+}
+
+export function Controls({ settings, update, reset, close, saved }) {
+  const [confirm, setConfirm] = useState(false)
+  const [query, setQuery] = useState('')
+  const [collapsed, setCollapsed] = useState({})
+  const filter = query.trim().toLowerCase()
+  const total = aircraft.reduce((sum, m) => sum + settings[m.prop], 0)
+  return (
+    <aside aria-label="游戏参数">
+      <div className="panel-title">
+        <Icon name="panel" /> 参数设置
+        <span>{saved ? '已保存' : '仅本次有效'}</span>
+        <button className="command pixel-box" aria-label="关闭参数设置" onClick={close}><Icon name="close" /></button>
+      </div>
+      <div className="filter">
+        <Icon name="search" />
+        <input type="search" placeholder="搜索参数" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </div>
+      <div className="groups" key={filter}>
+        {sections.map(({ title, controls }) => {
+          const visible = controls.filter(
+              ({ label, prop, detail, options, visibleWhen, keywords }) =>
+              (!visibleWhen || settings[visibleWhen.prop] === visibleWhen.equals) &&
+              [title, label, prop, detail || '', keywords || '', ...(options || []).map((option) => optionLabels[option])].some(
+                (text) => text.toLowerCase().includes(filter),
+              ),
+          )
+          if (!visible.length) return null
+          const expanded = !collapsed[title] || !!filter
+          return (
+            <section key={title}>
+              <button
+                className="section-title"
+                aria-expanded={expanded}
+                onClick={() => setCollapsed({ ...collapsed, [title]: expanded })}
+              >
+                <Icon name="down" scale={1} />
+                {title}
+                {controls[0].control === 'aircraft' && (
+                  <span className="total" aria-live="polite" data-full={total === MAX_ENEMIES}>
+                    {total} / {MAX_ENEMIES} 架
+                  </span>
+                )}
+              </button>
+              {expanded && (
+                <ul data-kind={controls[0].control}>
+                  {visible.map((c) => (
+                    <li key={c.prop} data-prop={c.prop}>
+                      {c.control === 'aircraft' ? (
+                        <AircraftCounter
+                          control={c}
+                          value={settings[c.prop]}
+                          max={countAvailable(settings, c.prop)}
+                          change={(value) => update(c.prop, value)}
+                        />
+                      ) : (
+                        <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
+                      )}
+                      {c.prop === 'playerType' && <AircraftStats settings={settings} />}
+                      {c.prop === 'gunSight' && settings.gunSight && (
+                        <div className="sight-key">
+                          <span>
+                            <b>+</b>机炮准星
+                          </span>
+                          <span>
+                            <i />
+                            提前量
+                          </span>
+                          <span>
+                            <i />
+                            已对准
+                          </span>
+                        </div>
+                      )}
+                      {c.prop === 'killRewards' && <RewardCatalog />}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+        <p className="empty">未找到匹配的参数</p>
+        {!filter && <div className="credits">
+          <a href="https://ui8.ai/forge" target="_blank" rel="noreferrer">UI8 Forge</a>
+          <a href="https://forge.ui8.ai/share/frag_1eb8944c-57b1-42ca-a909-5c2d7e517c24" target="_blank" rel="noreferrer">在线原版 ↗</a>
+        </div>}
+      </div>
+      <div className="panel-footer">
+        {confirm ? (
+          <>
+            <button onClick={() => { reset(); setConfirm(false) }}>确认恢复默认参数</button>
+            <button onClick={() => setConfirm(false)}>取消</button>
+          </>
+        ) : (
+          <>
+            <button onClick={() => setConfirm(true)}>恢复默认</button>
+            <button className="panel-done" onClick={close}>完成</button>
+          </>
+        )}
+      </div>
+    </aside>
+  )
+}

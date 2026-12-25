@@ -99,14 +99,20 @@
   .reward-chip b { position: static }
   .reward-rack[data-dense=true] :is(span,b) { display: none }
   .reward-rack[data-dense=true] .reward-chip { padding: 3px }
-  .reward-rack + .battle-messages { top: calc(var(--top) + 78px) }
-  .reward-rack[data-dense=true] + .battle-messages { top: calc(var(--top) + 102px) }
   .victory-wing { width: 36px; height: 22px }
   .combo { position: absolute; left: 0; top: calc(100% + 6px); background: var(--ink); padding: 0 4px }
-  .flight-screen:has(.combo) .reward-rack { left: calc(var(--left) + 62px); max-width: calc(100% - 80px) }
+  .flight-screen:has(.combo) .reward-rack { left: calc(var(--left) + 62px); max-width: min(24%, 100% - 80px) }
+}
+@container (width < 720px) and (height >= 525px) {
+  .reward-hud { padding: calc(var(--top) + 40px) var(--right) 0 var(--left) }
+  .reward-hud .reward-rack { position: static; max-width: 100% }
+  .reward-hud .battle-messages { position: static; translate: none; margin: 10px auto 0; max-width: 100% }
+  .flight-screen:has(.combo) .reward-rack { margin-left: 62px; max-width: calc(100% - 62px) }
+  .reward-rack[data-dense=true] .reward-chip { padding: 2px }
+  .reward-rack[data-dense=true] svg { width: 14px; height: 14px }
 }
 @container (height < 525px) {
-  .battle-messages, .reward-rack + .battle-messages, .reward-rack[data-dense=true] + .battle-messages {
+  .battle-messages {
     top: calc(var(--top) + 42px); left: auto; right: var(--right); translate: none; align-items: flex-end; gap: 6px;
   }
   .reward-rack, .reward-rack[data-dense=true] { max-width: 24%; gap: 2px }

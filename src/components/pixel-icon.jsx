@@ -1,4 +1,13 @@
 const controls = {
+  pause: '00 66 66 66 66 66 66 00',
+  full: 'e7 e7 c3 00 00 c3 e7 e7',
+  window: '00 24 e7 e7 00 e7 e7 24',
+  sound: '08 19 3a fb fb 3a 19 08',
+  mute: '08 18 3a fd fd 3a 18 08',
+  home: '18 3c 7e ff c3 db db db',
+  left: '02 06 0e 1e 1e 0e 06 02',
+  right: '40 60 70 78 78 70 60 40',
+  medal: '42 66 3c 18 3c 66 66 3c',
   restart: '0e 31 40 dc f8 60 01 3e',
   panel: '00 24 ff 24 00 48 ff 48',
   down: '00 00 c3 66 3c 18 00 00',
