@@ -1,0 +1,169 @@
+{
+  "name": "fighter",
+  "share": "https://forge.ui8.ai/share/frag_1eb8944c-57b1-42ca-a909-5c2d7e517c24",
+  "rev": 44,
+  "component": "fighterv2",
+  "linkAccess": "remix",
+  "assets": [
+    {
+      "logicalPath": "assets/jet-four-views.png",
+      "sha256": "038f5cb2e905170a6b781b31040b647f2f47e8ea2bf2c62a7cb960e11e628766",
+      "byteSize": 689268
+    },
+    {
+      "logicalPath": "assets/pilot-four-views.png",
+      "sha256": "55dad4a02aeb4b433a9f876fa0b5716842fee181bb9bcc02bde17ddaf238cd5c",
+      "byteSize": 862083
+    },
+    {
+      "logicalPath": "assets/sounds/afterburner.mp3",
+      "sha256": "235076efb38f366ee38dc6ff36b78d9f98f87dfd453ac3b19df2465e0d94052b",
+      "byteSize": 84889
+    },
+    {
+      "logicalPath": "assets/sounds/alarm.mp3",
+      "sha256": "062bb317dbb4c1466d9ed425054671438577e311310edb064712f25d63c9cdbf",
+      "byteSize": 32592
+    },
+    {
+      "logicalPath": "assets/sounds/blast.mp3",
+      "sha256": "b893cc2323b11ba918881ee80db653958fccf2c5b1c1045f5d0ef66ccf31994d",
+      "byteSize": 42832
+    },
+    {
+      "logicalPath": "assets/sounds/canopy.mp3",
+      "sha256": "ea7fb48360f4069bd8c08ced717d068c530143ddde7018f08efcbce53fdcfaf6",
+      "byteSize": 28934
+    },
+    {
+      "logicalPath": "assets/sounds/chute.mp3",
+      "sha256": "f3e0fbe7347bb4694b20e28d9622ca06590e283bf8ded76c6e1be1d120519148",
+      "byteSize": 27472
+    },
+    {
+      "logicalPath": "assets/sounds/cloud.mp3",
+      "sha256": "0b7755d4fd9ef52378da4ebda462ca9989a6ca5d079e09fbbd1927e840d35a12",
+      "byteSize": 17232
+    },
+    {
+      "logicalPath": "assets/sounds/eject.mp3",
+      "sha256": "f84d442c5c0411aa3101a39357ef9b427271a1d01fda1e41604996d730f28f18",
+      "byteSize": 35517
+    },
+    {
+      "logicalPath": "assets/sounds/empty.mp3",
+      "sha256": "9c5a07e6e18c4ac7662588a8fe26004457f7e0644e04ef8cdb70b937ab281182",
+      "byteSize": 17179
+    },
+    {
+      "logicalPath": "assets/sounds/engine.mp3",
+      "sha256": "c2ca7bbefc6740cc1a567869747fd1bf9b896d8e4119279f3d86052b3d8638e4",
+      "byteSize": 84889
+    },
+    {
+      "logicalPath": "assets/sounds/explosion.mp3",
+      "sha256": "ef4700e8e87bcd8fbdb36e6888469619ad2ad47b3518f5c4eef5b4a6c90ea85a",
+      "byteSize": 63677
+    },
+    {
+      "logicalPath": "assets/sounds/flyby.mp3",
+      "sha256": "46db8a6288bdad0da903a48c243ae519833cfd7a9ea681a233d963bc9808c0ee",
+      "byteSize": 46489
+    },
+    {
+      "logicalPath": "assets/sounds/gun.mp3",
+      "sha256": "e582c5252bdce028e4561e0d827b9dc48bb3fd13a53e324da927b453bb854ff2",
+      "byteSize": 36405
+    },
+    {
+      "logicalPath": "assets/sounds/guntail.mp3",
+      "sha256": "5353f38abb88373868774e93ac4027c63a7e96c5ab7a58a9db0559028d3d8137",
+      "byteSize": 23449
+    },
+    {
+      "logicalPath": "assets/sounds/hit.mp3",
+      "sha256": "57cbc9609beb7397726e20ad73de1d841cd0e90dbfdb0c5a32f221caa2542482",
+      "byteSize": 15037
+    },
+    {
+      "logicalPath": "assets/sounds/kick.mp3",
+      "sha256": "67bd9d775adc1631d120dbb7f53ebcbc72aee1e795e4fbbdf7f6075486b78833",
+      "byteSize": 42832
+    },
+    {
+      "logicalPath": "assets/sounds/missile.mp3",
+      "sha256": "5e1147751ba13c598d3b02dfbf9c99a754532ba8cc54272dd0c284cc3cfe7f9f",
+      "byteSize": 35517
+    },
+    {
+      "logicalPath": "assets/sounds/radio-in1.mp3",
+      "sha256": "dedc07ac38981ee0a968de8e3b2b56c51b7ac906c308b78d9933417bbfe2abad",
+      "byteSize": 26950
+    },
+    {
+      "logicalPath": "assets/sounds/radio-in2.mp3",
+      "sha256": "832888a41bd9b536cb594dc76b3c4c522e6b94d5b01f55fce9b7b7d324462bbc",
+      "byteSize": 27734
+    },
+    {
+      "logicalPath": "assets/sounds/radio-in3.mp3",
+      "sha256": "9a13bf81a0d5dbc3c17c61296fd5a546d00ec7eeccae68841fff41f1abb7207d",
+      "byteSize": 25122
+    },
+    {
+      "logicalPath": "assets/sounds/radio-out1.mp3",
+      "sha256": "3abe814479dcfb8e940b0a1c578d1bed58f511edd558cd330f0903fff26a64bd",
+      "byteSize": 24599
+    },
+    {
+      "logicalPath": "assets/sounds/radio-out2.mp3",
+      "sha256": "b8e2fa3ec8f88a8be39cdc47805c62573353814890ff2fb32ee2daa8caafef1c",
+      "byteSize": 25905
+    },
+    {
+      "logicalPath": "assets/sounds/radio-out3.mp3",
+      "sha256": "31fb910a2de964c65f5a3574d40dbe86e47bd3ccbf1c8b6f23bd54722d9021ef",
+      "byteSize": 24077
+    },
+    {
+      "logicalPath": "assets/sounds/reload.mp3",
+      "sha256": "b07a5276b7a569180ad6536452d54583929315e45800866e2d8c07f72cc8127c",
+      "byteSize": 24702
+    },
+    {
+      "logicalPath": "assets/sounds/roll.mp3",
+      "sha256": "5107901d435566f2c133fe8cf05e006e54314ceeaa97092ef9a3c338ae1e9d79",
+      "byteSize": 23449
+    },
+    {
+      "logicalPath": "assets/sounds/seat.mp3",
+      "sha256": "7e5ede3d8072afc589778efa117c843b41443d77350323eb7ee930f00228b8ef",
+      "byteSize": 16134
+    },
+    {
+      "logicalPath": "assets/sounds/slowmo.mp3",
+      "sha256": "3bcb5dfbd66676c327909043bf494e01566709679124ca18110218268eab1a97",
+      "byteSize": 25643
+    },
+    {
+      "logicalPath": "assets/sounds/splash.mp3",
+      "sha256": "4dc53cee0d461a83fb9eab604eabe249f0eea24754ff59d9efe2e3f8ea48d469",
+      "byteSize": 63677
+    },
+    {
+      "logicalPath": "assets/sounds/swish.mp3",
+      "sha256": "8889df96457a810c6f7e105a1f98abe50a31730041bdc53c4e77acbff1b6191b",
+      "byteSize": 9186
+    },
+    {
+      "logicalPath": "assets/sounds/wake.mp3",
+      "sha256": "0b3e7ff0e98b31fc124f39175297fb4c50c26578ba40cfe642f946be90aa6e62",
+      "byteSize": 70992
+    },
+    {
+      "logicalPath": "assets/sounds/wind.mp3",
+      "sha256": "d5ffa55afa02117246c7b2e4dbd727ffd92ca0c1dbd3c9367fe4d930c236c27c",
+      "byteSize": 84889
+    }
+  ]
+}

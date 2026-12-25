@@ -1,0 +1,114 @@
+@import "tailwindcss" source("./components");
+
+:root {
+  color-scheme: dark;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  color: #f4f4f4;
+  background: #1e1e1e;
+  font-size: 16px;
+}
+body { margin: 0; overflow: hidden }
+button, input[type=range], input[type=color] { cursor: pointer }
+button:focus-visible, input:focus-visible { outline: 1px solid #e87c47; outline-offset: -1px }
+.workspace { display: flex; gap: 3px; padding: 4px; height: 100dvh }
+.workspace main { flex: 1; min-width: 0; display: flex; flex-direction: column }
+.workspace header {
+  display: grid;
+  grid-template-columns: 1fr minmax(130px,212px) 1fr;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 8px 4px 12px;
+  color: #a7a7a7;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.brand, .actions, .variant, .icon-btn, .remix, .choose, .filter, .param, .panel-title, .section-title {
+  display: flex;
+  align-items: center;
+}
+.brand { gap: 10px; font-weight: 500; letter-spacing: -.02em }
+.brand a { font-size: 15px; font-weight: 780; letter-spacing: -.06em }
+.brand span { display: flex; align-items: center; gap: 10px }
+.brand span::before { content: ''; height: 12px; width: 1px; background: #3f3f3f }
+.actions { justify-content: end; gap: 10px }
+.variant { border-radius: 16px; background: #303030; position: relative; margin-inline: -2px 2px }
+.icon-btn { justify-content: center; width: 28px; height: 28px; border-radius: 6px; flex: none }
+.icon-btn[aria-pressed=true], .icon-btn:hover { background: #303030; color: #f4f4f4 }
+.variant .icon-btn:hover { background: #414141; border-radius: 50% }
+.choose { flex: 1; justify-content: center; padding-right: 28px; height: 28px; color: #f4f4f4; font-weight: 500 }
+.choose svg { position: absolute; right: 8px; color: #7e7e7e }
+.variants {
+  position: absolute; top: 34px; left: 0; min-width: 100%; padding: 6px; border-radius: 9px; background: #2b2b2b;
+  color: #ddd; box-shadow: 0 8px 24px #0006, inset 0 0 0 1px #fff1; z-index: 20;
+}
+.variants > * { display: flex; width: 100%; padding: 7px 9px; justify-content: space-between; border-radius: 5px }
+.variants input { background: #1e1e1e; margin-bottom: 4px }
+.variants button:hover { background: #3e3e3e }
+.remix {
+  padding: 0 10px; height: 28px; color: #c2c2c2; gap: 6px; background: linear-gradient(#2e2e2e,#242424);
+  box-shadow: 0 1px 4px #0003,inset 0 1px #fff1,inset -1px -1px #e39b712e; border-radius: 6px; font-weight: 500;
+}
+.remix:hover, .brand a:hover { color: white }
+.game { flex: 1; min-height: 0; position: relative; border-radius: 10px 10px 6px 16px; overflow: hidden }
+.workspace[data-panel=false] .game { border-bottom-right-radius: 16px }
+.scrim { display: none }
+.workspace aside {
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  padding: 0 8px 4px;
+  font-size: 12px;
+  border-radius: 10px 10px 16px 6px;
+  background: #2b2b2b;
+  box-shadow: inset 0 0 0 1px #ffffff0d;
+  overflow: hidden;
+}
+.panel-title { height: 47px; flex: none; padding: 0 4px; gap: 6px; font-weight: 500 }
+.panel-title span { color: #9b9b9b }
+.filter { position: relative; gap: 6px; border-radius: 5px; background: #1e1e1e; margin-bottom: 10px }
+.filter svg { position: absolute; left: 10px; color: #959595; pointer-events: none }
+.filter input { flex: 1; padding: 0 10px 0 28px; height: 32px; font-weight: 500; border-radius: 5px }
+.filter input::placeholder { color: #757575 }
+.groups { overflow-y: auto; scrollbar-width: none; padding-bottom: 36px; overscroll-behavior: contain; mask-image: linear-gradient(#000 calc(100% - 28px),transparent) }
+.groups section + section { margin-top: 20px }
+.section-title { color: #a7a7a7; padding: 2px 4px; gap: 4px; font-size: 11px; font-weight: 500; margin-bottom: 4px }
+.section-title[aria-expanded=false] svg { transform: rotate(-90deg) }
+.groups ul { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px }
+.groups section ~ .empty { display: none }
+.empty { text-align: center; color: #aaa; padding: 12px }
+.param {
+  width: 100%; height: 32px; padding: 0 10px; position: relative; justify-content: space-between; gap: 8px;
+  border: 1px solid #ffffff12; border-radius: 5px; background: #323232; font-size: 12px; color: #aaa;
+}
+.param:hover { border-color: #ffffff29; color: #ddd }
+.param > span:first-child, .num label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left }
+.switch { margin-right: -3px; flex: none; width: 24px; height: 14px; border-radius: 3px; padding: 2px; background: #575757 }
+.switch::after { content: ''; display: block; height: 10px; width: 10px; border-radius: 2px; background: white; box-shadow: 0 1px 3px #0006 }
+[aria-checked=true] .switch { background: #eb500c }
+[aria-checked=true] .switch::after { transform: translateX(10px) }
+.segments { padding-right: 2px; gap: 0 }
+.segments span { flex: 1; margin-right: 8px }
+.segments button { padding: 0 8px; color: #868686; height: 26px; border-radius: 3px; font-weight: 500 }
+.segments button:hover, .section-title:hover { color: white }
+.segments button[aria-checked=true] { color: #f4f4f4; background: #484848; box-shadow: 0 1px 3px #0006 }
+.num { isolation: isolate; cursor: ew-resize; padding-right: 2px }
+.fill { position: absolute; z-index: -1; left: 2px; top: 2px; bottom: 2px; max-width: calc(100% - 4px); background: #414141; border-radius: 3px }
+.num input[type=range], .color input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100% }
+.num input[type=range] { cursor: ew-resize }
+.num input[type=number] { flex: none; position: relative; appearance: textfield; width: 54px; padding: 0 8px 0 2px; height: 26px; color: #f4f4f4; text-align: right; border-radius: 3px }
+.num input[type=number]:focus { background: #1e1e1e }
+.num input::-webkit-inner-spin-button, .num input::-webkit-outer-spin-button { appearance: none }
+.param:has(input:focus-visible) { border-color: #e87c47 }
+.color i { width: 17px; height: 17px; border-radius: 3px; margin-left: auto; border: 1px solid #ffffff21 }
+.color span:last-of-type { font-variant-numeric: tabular-nums; color: #eee }
+@media (max-width: 759px) {
+  .workspace aside { position: absolute; inset: 52px 4px 4px auto; max-width: calc(100% - 8px); z-index: 31; border-radius: 10px 10px 16px 16px }
+  .scrim { display: block; position: absolute; inset: 52px 0 0; z-index: 30; background: #0005 }
+  .workspace header { padding-inline: 4px; grid-template-columns: 1fr minmax(128px, 42%) 1fr }
+  .actions { gap: 4px }
+}
+@media (max-width: 520px) {
+  .brand span, .remix { display: none }
+  .variants { left: 50%; transform: translateX(-50%) }
+}
