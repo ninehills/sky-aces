@@ -146,6 +146,22 @@ async function run() {
   await press(1, 1)
   key('ArrowLeft')
   await until(() => text('.primary kbd') === 'ENTER', '键盘接管机库')
+  key('Comma')
+  await until(() => $('#clouds'), '从机库进入环境参数')
+  const disable = async () => {
+    const input = $('[data-prop=clouds] input[type=range]')
+    input.valueAsNumber = 0
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await until(() => JSON.parse(store.get('sky-aces.settings.v1')).clouds === 0, '关闭云层并保存')
+  }
+  await disable()
+  $('[data-prop=weather] button:last-child').click()
+  await until(() => text('[data-prop=weather] [aria-checked=true]') === '雷暴' && $('#clouds').valueAsNumber > 0, '固定雷暴后恢复云量')
+  $('[data-prop=weather] button:first-of-type').click()
+  await until(() => $('[data-prop=initialWeather]'), '恢复自动天气')
+  await disable()
+  $('[data-prop=initialWeather] button:last-child').click()
+  await until(() => text('[data-prop=initialWeather] [aria-checked=true]') === '雷暴' && $('#clouds').valueAsNumber > 0, '选择初始雷暴后恢复云量')
 }
 run().then(() => {
   document.body.dataset.checks = String(checked.length)

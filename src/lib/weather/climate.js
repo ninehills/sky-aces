@@ -20,11 +20,16 @@ const embedded = { ...climates.cells, sheet: 0.39, showers: 0.49, fog: 0.34, dec
 const profile = (name, previous) => name === 'cells' && previous === 'rain' ? embedded : climates[name]
 const properties = Object.keys(climates.clear)
 const ease = t => t * t * (3 - 2 * t)
+const hold = 0.32
 const stageLength = (seed, stage) => 0.84 + 0.32 * hash8(seed + stage * 47) / 255
+
+function fogAt(hour) {
+  return ease(clamp(Math.max((9.5 - hour) / 3, (hour - 20) / 2), 0, 1))
+}
 
 export function createClimate(p, hour, region) {
   let seed, previous, current, next, stage, phase, last, initial, tempo
-  let elapsed = 0
+  let elapsed = 0, started = 0
   let bearing = 0.47
   const air = {
     ...climates.cloudy,
@@ -34,28 +39,39 @@ export function createClimate(p, hour, region) {
     wet: 0, flash: 0, bolt: null, rain: 0, rainHere: 0, local: 0, direct: 1, mist: 0, core: 0, charge: 0, tick: 0,
   }
   function choose(options, hour, region) {
-    tempo = stageLength(seed, stage)
     const cycle = options.timeOfDay === 'auto' && !options.showcase
-    const arrival = cycle ? (hour + options.weatherInterval * tempo * 0.4 / options.dayLength) % 24 : hour
-    next = options.weather === 'auto' ? nextWeather(current, previous, region, arrival, seed, stage) : current
+    const arrival = cycle ? (hour + options.weatherInterval * tempo * ((1 + hold) * 0.5 - phase) * 0.4 / options.dayLength) % 24 : hour
+    next = nextWeather(current, previous, region, arrival, seed, stage)
   }
   function forecast(options, hour, region) {
     if (seed !== options.seed || last !== options.weather || initial !== options.initialWeather) {
       seed = options.seed
       stage = phase = 0
+      started = elapsed
       initial = options.initialWeather
       last = options.weather
       previous = null
       current = last === 'auto' ? initial : last
-      choose(options, hour, region)
+      tempo = stageLength(seed, stage)
+      next = current
     }
+    if (last === 'auto' && phase < hold) choose(options, hour, region)
     const cloud = options.clouds
-    const t = ease(clamp((phase - 0.32) / 0.68, 0, 1))
+    const t = ease(clamp((phase - hold) / (1 - hold), 0, 1))
     const a = cloud > 0 ? profile(current, previous) : climates.clear
     const b = cloud > 0 ? profile(next, current) : climates.clear
     for (const key of properties) air[key] = a[key] + (b[key] - a[key]) * t
     air.name = cloud <= 0 ? 'clear' : t < 0.5 ? current : next
     air.next = cloud <= 0 ? 'clear' : next
+    if (last === 'auto' && cloud > 0 && (current === 'fog' || next === 'fog')) {
+      const hourSeconds = options.timeOfDay === 'auto' ? options.dayLength * 2.5 : 12
+      const start = stage === 0 && current === 'fog' ? 1 - ease(Math.min(1, (elapsed - started) / Math.min(12, hourSeconds))) : 0
+      const strength = Math.max(start, fogAt(hour))
+      const lift = (1 - strength) * (current === 'fog' ? 1 - t : t)
+      for (const key of properties) air[key] += (climates.cloudy[key] - climates.fog[key]) * lift
+      if (strength < 0.5 && air.name === 'fog') air.name = 'cloudy'
+      if (strength < 0.5 && air.next === 'fog') air.next = 'cloudy'
+    }
     air.blend = t
     const density = cloud < 0.45 ? 0.46 + 1.2 * cloud : 1 + 0.52 * (cloud - 0.45)
     air.threshold = cloud <= 0 ? 1.1 : clamp(0.927 - (0.927 - air.threshold) * density, 0.316, 0.99)
@@ -82,7 +98,7 @@ export function createClimate(p, hour, region) {
         previous = current
         current = next
         phase = (phase - 1) * tempo
-        choose(options, hour, region)
+        tempo = stageLength(seed, stage)
         phase /= tempo
       }
     }

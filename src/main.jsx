@@ -37,6 +37,9 @@ function App() {
   }
   const update = (prop, value) => {
     setSettings(old => {
+      if (!old.clouds && (prop === 'initialWeather' || (prop === 'weather' && value !== 'clear'))) {
+        return { ...old, [prop]: value, clouds: defaults.clouds }
+      }
       const count = aircraft.some(m => m.prop === prop)
       const next = count ? Math.max(0, Math.min(countAvailable(old, prop), Math.round(value))) : value
       return old[prop] === next ? old : { ...old, [prop]: next }

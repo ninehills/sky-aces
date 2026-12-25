@@ -37,6 +37,7 @@ export function createStorm(air, clouds, groundAt, sound, hit) {
     next = 1.8
     air.bolt = null
     air.flash = 0
+    air.light.intensity = 0
     air.struck = -Infinity
     air.strikeLoss = 0
     air.strikeGuard = ''

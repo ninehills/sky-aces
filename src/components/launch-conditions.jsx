@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { defaults, optionLabels, terrains } from '../controls.js'
+import { optionLabels, terrains } from '../controls.js'
 import { fixedHours } from '../lib/eject/daylight.js'
 import { MapChart } from './map-chart.jsx'
 import { weatherNames } from '../lib/weather/climate.js'
@@ -40,7 +40,6 @@ function Conditions({ map, settings, loading, update, hour, weather, focus, clos
   const chooseWeather = initial => {
     update('initialWeather', initial)
     update('weather', 'auto')
-    if (!settings.clouds) update('clouds', defaults.clouds)
   }
   const reseed = () => update('seed', Math.floor(Math.random() * 1000000))
   const shift = (index, dir) => {

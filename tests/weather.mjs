@@ -72,6 +72,38 @@ function forecast() {
   assert.equal(air.name, 'thunder')
 }
 
+function daylightAndRain() {
+  const cycle = { timeOfDay: 'auto', startHour: 5, dayLength: 1, weatherInterval: 180 }
+  const morning = sortie({ ...cycle, weather: 'auto', initialWeather: 'fog' }, null)
+  const fixed = sortie({ ...cycle, weather: 'fog' }, null)
+  const haze = fixed.weather.fog
+  assert.equal(morning.weather.fog, haze)
+  for (let i = 0; i < 120 * 30; i++) {
+    const prior = morning.weather.fog
+    cruise(morning, 1 / 30, 30)
+    cruise(fixed, 1 / 30, 30)
+    assert.ok(Math.abs(prior - morning.weather.fog) < 0.02)
+    assert.equal(fixed.weather.fog, haze)
+    if (morning.hour >= 10 && morning.hour < 19) {
+      assert.notEqual(morning.weather.name, 'fog')
+      assert.ok(morning.weather.fog < 0.02)
+    }
+  }
+  const fronts = [30, 120].map(hz => {
+    const scene = sortie({ weather: 'auto', initialWeather: 'rain', weatherInterval: 15 }, null)
+    const path = []
+    for (let i = 0; i < 60; i++) {
+      cruise(scene, 1, hz)
+      const { name, sheet, showers, rainHere } = scene.weather
+      if (path.at(-1) !== name) path.push(name)
+      if (name === 'cells') assert.ok(sheet >= 0.32 && showers > 0.2 && rainHere > 0.3)
+    }
+    return path
+  })
+  assert.deepEqual(fronts[0], ['rain', 'cells', 'thunder', 'rain', 'overcast'])
+  assert.deepEqual(fronts[1], fronts[0])
+}
+
 function sectors() {
   const clear = sortie({ weather: 'auto', weatherInterval: 15 }, null)
   const regions = new Set()
@@ -222,6 +254,7 @@ function lightning(hz, reward) {
 }
 
 forecast()
+daylightAndRain()
 sectors()
 stormCoverage()
 cover()
