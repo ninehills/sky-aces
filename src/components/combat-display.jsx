@@ -27,8 +27,8 @@ export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull
   const model = byType[ammo.type]
   return (
     <>
-      {note && !score.banner && (
-        <div key={note.n} className="flight-note" data-training={!!step} aria-live="polite">
+      {note && (
+        <div key={note.n} style={{ visibility: score.banner ? 'hidden' : undefined }} className="flight-note" data-training={!!step} aria-live="polite">
           <strong>{note.text}</strong>
           {note.sub && <p>{note.sub}</p>}
         </div>

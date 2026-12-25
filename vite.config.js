@@ -18,5 +18,5 @@ const fontLicense = {
 
 export default defineConfig({
   plugins: [fontLicense, viteSingleFile()],
-  build: { chunkSizeWarningLimit: 3000 },
+  build: { chunkSizeWarningLimit: 5500 },
 })

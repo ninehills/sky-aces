@@ -29,7 +29,7 @@ export default function FighterJetEject({
   touchControls,
   sound,
   volume,
-  radio,
+  radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume,
   onViewChange,
   ...params
 }) {
@@ -111,12 +111,8 @@ export default function FighterJetEject({
     mouse: false,
     touch: false,
   })
-  const soundPropRef = useRef(sound)
-  const volumeRef = useRef(volume)
-  soundPropRef.current = sound
-  volumeRef.current = volume
-  const radioRef = useRef(radio)
-  radioRef.current = radio
+  const mixRef = useRef(null)
+  mixRef.current = { sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume }
   const scaleRef = useRef(4)
   const layoutRef = useRef(() => {})
   // Intel: a list of the controls, opened from its button. The game stands still while it is open.
@@ -127,6 +123,7 @@ export default function FighterJetEject({
     if (open === intelRef.current) return
     intelRef.current = open
     setIntel(open)
+    soundRef.current?.pause(open || document.hidden)
     if (open) {
       setLessonFor(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
       // (nothing is left held down behind it)
@@ -179,17 +176,14 @@ export default function FighterJetEject({
     if (!ctx) return
     const scene = createScene(paramsRef.current)
     sceneRef.current = scene
-    const noise = createSound()
-    noise.setOn(soundPropRef.current)
-    noise.setVolume(volumeRef.current)
-    noise.setRadio(radioRef.current)
+    const noise = createSound(mixRef.current)
     soundRef.current = noise
     const tutor = createTutorial(scene, {
       change: setStep,
       chime: (n) => noise.chime(n),
     })
     tutorialRef.current = tutor
-    const onHide = () => noise.pause(document.hidden)
+    const onHide = () => noise.pause(document.hidden || intelRef.current)
     document.addEventListener('visibilitychange', onHide)
     let image = null
     // the smooth flames have a canvas of their own over the picture, at the screen's full sharpness
@@ -386,11 +380,12 @@ export default function FighterJetEject({
       if (intelRef.current) audio.gun = 0
       noise.update(audio)
       if (scene.rewards !== lastRewards) {
-        if (scene.rewards?.notice && scene.rewards.notice !== lastRewards?.notice) noise.chime(2)
+        if (scene.rewards?.notice && scene.rewards.notice !== lastRewards?.notice) noise.reward(scene.rewards.notice.effect)
         lastRewards = scene.rewards
         setRewards(lastRewards)
       }
       if (scene.score !== lastScore) {
+        if (scene.score.banner && scene.score.banner !== lastScore?.banner) noise.announce(scene.score.banner)
         lastScore = scene.score
         setScore(lastScore)
       }
@@ -573,10 +568,8 @@ export default function FighterJetEject({
     layoutRef.current()
   }, [pixelSize])
   useEffect(() => {
-    soundRef.current?.setOn(sound)
-    soundRef.current?.setVolume(volume)
-    soundRef.current?.setRadio(radio)
-  }, [sound, volume, radio])
+    soundRef.current?.configure(mixRef.current)
+  }, [sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume])
   const toScene = (e) => {
     const r = canvasRef.current.getBoundingClientRect()
     return [(e.clientX - r.left) / scaleRef.current, (e.clientY - r.top) / scaleRef.current]

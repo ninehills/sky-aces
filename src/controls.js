@@ -147,13 +147,22 @@ export const sections = [
       {
         prop: 'volume',
         control: 'slider',
-        label: '音量',
+        label: '总音量',
         min: 0,
         max: 1,
         step: 0.05,
         visibleWhen: { prop: 'sound', equals: true },
         default: 0.6,
       },
+      ...[
+        ['engineVolume', '引擎和气流'],
+        ['combatVolume', '武器和爆炸'],
+        ['alertVolume', '告警和奖励'],
+        ['voiceVolume', '人声播报'],
+      ].map(([prop, label]) => ({
+        prop, control: 'slider', label, min: 0, max: 1, step: 0.05, default: 0.85,
+        visibleWhen: { prop: 'sound', equals: true },
+      })),
       {
         prop: 'announcer',
         control: 'switch',

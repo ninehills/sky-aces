@@ -369,6 +369,18 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // what there is to hear: the things that have just happened, and how things stand
   const heard = []
   const sound = (name) => { if (heard.length < 16) heard.push(name) }
+  function soundAt(name, x, y, z) {
+    if (heard.length >= 16) return
+    const me = jets[0]
+    const dx = x - me.x
+    const dy = y - me.y
+    const distance = Math.hypot(dx, dy, z - me.z)
+    const reach = name === 'automatic' ? 200 : 370
+    const level = 1 / (1 + (distance / reach) ** 2)
+    if (level < 0.038) return
+    const side = dx * Math.cos(me.yaw) + dy * Math.sin(me.yaw)
+    heard.push({ name, level, pan: 0.82 * side / Math.max(18, distance) })
+  }
   const audio = { boost: 0, speed: 1, cockpit: 0, jet: 1, air: 0, alarm: 0, spray: 0, gun: 0, lock: 0, cloud: 0, threat: 0, slow: 0 }
 
   /** where the pilot is: his jet, or the stand-in for him while he is out of one */
@@ -874,7 +886,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         addSmoke(x, y, z + 1 + (hash8(i * 11) / 255) * 5 * size, (2 + (hash8(i * 5 + 1) / 255) * 2.5) * sc * size, Math.sin(a) * out, -Math.cos(a) * out, 0.7, 0.8 + (hash8(i * 3) / 255) * 0.8, 1)
       }
     }
-    sound(noise)
+    soundAt(noise, x, y, z)
   }
 
   function stepClouds(dt) {
@@ -930,6 +942,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   /** puts an enemy jet in the sky: somewhere ahead of the player to begin with, further off and anywhere round after */
   function positionFoe(f, first) {
     const me = pilotAt()
+    f.passing = false
     const n = f.slot * 37 + ((time * 10) | 0) * 3
     const a = me.yaw + (hash8(n + 5) / 255 - 0.5) * (first ? 2 : 5.4)
     const d = (first ? 360 : 640) + (hash8(n + 11) / 255) * 260
@@ -1033,6 +1046,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     shots[o + 8] = 1
     shotHead = (shotHead + 1) % SHOT_N
     const d = Math.hypot(x - jets[0].x, y - jets[0].y, z - jets[0].z)
+    soundAt('automatic', x, y, z)
     foeGun = Math.max(foeGun, 1 / (1 + (d / 300) ** 2))
   }
 
@@ -1228,6 +1242,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (f.state !== 0) return
     const j = f.j
     f.hp -= damage
+    if (source === 'player' && f.hp > 0 && damage) soundAt('confirm', j.x, j.y, j.z)
     for (let k = 0; k < 3; k++) addDebris(j.x, j.y, j.z, j.vx * 0.5 + (hash8(k * 31 + i) - 128) * 0.5, j.vy * 0.5 + (hash8(k * 17 + 3) - 128) * 0.5, 20 + hash8(k * 7 + 1) * 0.2, 4)
     if (f.hp > 0) return
     // shot down: it goes off, and what is left of it falls burning out of the sky
@@ -1303,6 +1318,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const target = closestTarget(j, targets)
       const fight = !!target
       const dist = Math.hypot(me.x - j.x, me.y - j.y)
+      if (dist > 122) f.passing = false
+      if (!f.passing && dist < 72 && Math.abs(me.z - j.z) < 42 && Math.hypot(me.vx - j.vx, me.vy - j.vy) > 85) {
+        f.passing = true
+        soundAt('pass', j.x, j.y, j.z)
+      }
       if (f.type === 'bomber' && dist > 1450 && !missiles.some((m) => m.on && m.target === i)) positionFoe(f, true)
       // (one that is after the player does not give up while it is still on its way to him)
       if (!f.atk || dist < 460) f.atkT -= dt
@@ -1336,7 +1356,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         m.fz = 0
         m.s = fwd
         foeMissileWait = drill ? 5 : 11 + (hash8(i * 23 + ((time * 10) | 0)) / 255) * 8
-        sound('foeMissile')
+        soundAt('foeMissile', j.x, j.y, j.z)
       }
 
     }
@@ -1546,7 +1566,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         if (!m.lit) {
           // its motor lights: a flash and a burst of smoke, and it begins to pull away
           m.lit = true
-          sound('missile')
+          if (m.source === 'ally') soundAt('foeMissile', m.x, m.y, m.z)
+          else sound('missile')
           for (let k = 0; k < 4; k++) addSmoke(m.x - m.fx * 3 * sc, m.y - m.fy * 3 * sc, m.z - m.fz * 3 * sc, (2 + k * 0.7) * sc, (hash8(k * 13 + smokeHead) - 128) * 0.1, (hash8(k * 29 + smokeHead) - 128) * 0.1, 0.7, 1 + k * 0.2, 1)
         }
         // the thrust builds over a moment, then it is gathering speed all the time the motor burns;
@@ -3113,6 +3134,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get audio() {
       const lead = jets[0]
       const out = ej === EJ_ROCKET || ej === EJ_CHUTE || ej === EJ_DROP
+      audio.type = stats.type
+      audio.rounds = did.rounds
+      audio.rate = gunRate
+      audio.bank = Math.min(1, Math.abs(lead.roll))
+      audio.threatPan = Math.sin(threatFrom) * 0.58
       audio.boost = boost
       audio.speed = (ej === EJ_FLY ? speedNow : lead.away ? 0 : Math.hypot(lead.vx, lead.vy)) / Math.max(1, stats.speed)
       audio.cockpit = vK
