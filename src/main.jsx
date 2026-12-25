@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import FighterJetEject from './components/fighter-jet-eject.jsx'
 import { useTerrain } from './components/use-terrain.js'
+import { InputProvider } from './components/input.jsx'
 import { Hangar } from './components/menus.jsx'
 import { Controls } from './components/controls.jsx'
 import { defaults } from './controls.js'
@@ -117,4 +118,4 @@ function App() {
   )
 }
 
-createRoot(document.querySelector('#root')).render(<App />)
+createRoot(document.querySelector('#root')).render(<InputProvider><App /></InputProvider>)

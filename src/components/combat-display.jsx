@@ -1,3 +1,4 @@
+import { buttonName, PadKey, useInput } from './input.jsx'
 import { byType } from '../lib/aircraft.js'
 import { RewardDisplay } from './reward-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -25,11 +26,14 @@ export function AmmoReadout({ ammo, missile }) {
 
 export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull, buttons, ammo }) {
   const model = byType[ammo.type]
+  const { device, pad } = useInput()
+  const counter = pad ? '按 ' + buttonName(device, 1) + ' 发射导弹，触发三连反击' : '立即发射导弹，触发三连反击'
   return (
     <>
       {note && (
         <div key={note.n} style={{ visibility: score.banner ? 'hidden' : undefined }} className="flight-note" data-training={!!step} aria-live="polite">
           <strong>{note.text}</strong>
+          {note.counter && <p>{counter}</p>}
           {note.sub && <p>{note.sub}</p>}
         </div>
       )}
@@ -56,9 +60,9 @@ export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull
       {(rewards || score.banner) && weapons && !intel && !step && <RewardDisplay hud={rewards} score={score} />}
       {weapons && !buttons && (
         <div className="ordnance pixel-box">
-          <span><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>
+          <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>
           {ammo.hasRails
-            ? <span><PixelIcon name="missiles" scale={1} />导弹 <AmmoReadout ammo={ammo} missile /></span>
+            ? <span><PadKey index={1} /><PixelIcon name="missiles" scale={1} />导弹 <AmmoReadout ammo={ammo} missile /></span>
             : <span className="auto-guns">自动炮塔 ×4</span>}
           {ammo.focused && <span className="aiming">精瞄</span>}
         </div>

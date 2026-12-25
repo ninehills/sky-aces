@@ -4,6 +4,8 @@ import { aircraft, countAvailable, MAX_ENEMIES } from '../lib/aircraft.js'
 import { NumberEntry } from './number-entry.jsx'
 import { AircraftCounter } from './aircraft-counter.jsx'
 import { AircraftStats } from './aircraft-stats.jsx'
+import { PanelPadHelp, usePanelPad, StickPreview } from './panel-input.jsx'
+import { useInput } from './input.jsx'
 import { RewardCatalog } from './reward-display.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 
@@ -80,10 +82,12 @@ export function Controls({ settings, update, reset, close, saved }) {
   const [confirm, setConfirm] = useState(false)
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState({})
+  const { pad } = useInput()
+  const panel = usePanelPad(settings, update, close, query)
   const filter = query.trim().toLowerCase()
   const total = aircraft.reduce((sum, m) => sum + settings[m.prop], 0)
   return (
-    <aside aria-label="游戏参数">
+    <aside aria-label="游戏参数" ref={panel}>
       <div className="panel-title">
         <Icon name="panel" /> 参数设置
         <span>{saved ? '已保存' : '仅本次有效'}</span>
@@ -136,6 +140,7 @@ export function Controls({ settings, update, reset, close, saved }) {
                       {c.prop === 'allyDifficulty' && (
                         <div className="ai-key">难度影响观察、预判、规避和协同。双方的机体与武器属性保持不变。</div>
                       )}
+                      {c.prop === 'padCurve' && pad && <StickPreview settings={settings} />}
                       {c.prop === 'playerType' && <AircraftStats settings={settings} />}
                       {c.prop === 'gunSight' && settings.gunSight && (
                         <div className="sight-key">
@@ -166,6 +171,7 @@ export function Controls({ settings, update, reset, close, saved }) {
           <a href="https://forge.ui8.ai/share/frag_1eb8944c-57b1-42ca-a909-5c2d7e517c24" target="_blank" rel="noreferrer">在线原版 ↗</a>
         </div>}
       </div>
+      <PanelPadHelp />
       <div className="panel-footer">
         {confirm ? (
           <>

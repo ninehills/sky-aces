@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
 import { aircraft, byType, loadout } from '../lib/aircraft.js'
 import { SortieBreakdown } from './sortie-breakdown.jsx'
 import { Brand } from './brand.jsx'
@@ -10,11 +11,14 @@ import { AircraftPreview } from './aircraft-counter.jsx'
 const suppress = event => event.stopPropagation()
 export const capture = { onPointerDown: suppress, onPointerUp: suppress, onPointerMove: suppress, onPointerCancel: suppress }
 
-export function Command({ label, icon, onClick, shortcut, show = false, pressed }) {
+export function Command({ label, icon, onClick, shortcut, padButton, show = false, pressed }) {
+  const { device, pad } = useInput()
+  const key = pad ? buttonName(device, padButton) : shortcut
   return (
     <button type="button" className="command pixel-box" aria-label={label} aria-pressed={pressed}
-      title={shortcut ? label + '  ' + shortcut : label} onClick={onClick}>
+      title={key ? label + '  ' + key : label} onClick={onClick}>
       <Icon name={icon} />{show && <span>{label}</span>}
+      {padButton != null && <PadKey index={padButton} />}
     </button>
   )
 }
@@ -29,12 +33,13 @@ export function DisplayControls({ controls }) {
   )
 }
 
-export function MenuButton({ icon, label, action, shortcut, primary = false, disabled = false }) {
+export function MenuButton({ icon, label, action, shortcut, padButton, selected, primary = false, disabled = false }) {
+  const { pad } = useInput()
   return (
-    <button aria-label={label} className={'arcade-button' + (primary ? ' primary' : '')} onClick={action} disabled={disabled}>
+    <button aria-label={label} data-selected={selected || undefined} className={'arcade-button' + (primary ? ' primary' : '')} onClick={action} disabled={disabled}>
       <Icon name={icon} />
       <span>{label}</span>
-      {shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
+      {pad ? padButton != null && <PadKey index={padButton} /> : shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
     </button>
   )
 }
@@ -54,7 +59,7 @@ const types = ['random', ...aircraft.map(a => a.type)]
 
 export function Hangar({ map, settings, controls, launch, update, loading, record }) {
   const [manual, setManual] = useState(false)
-  const [input, setInput] = useState(() => matchMedia('(pointer: coarse)').matches ? 'touch' : 'pointer')
+  const { input } = useInput()
   const current = settings.playerType
   function swap(dir) {
     update('playerType', types[(types.indexOf(current) + dir + types.length) % types.length])
@@ -78,42 +83,29 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
       begin()
     }
   }
-  const pad = useRef(null)
-  pad.current = b => {
-    if (controls.open) return
-    if (manual) {
-      if (b === 1 || b === 9) setManual(false)
-      return
-    }
-    if (b === 0 || b === 9) begin()
-    if (b === 8) train()
-    if (b === 14 || b === 15) swap(b === 14 ? -1 : 1)
+  const commands = useRef(null)
+  commands.current = frame => {
+    if (controls.open || manual) return
+    if (frame.pressed(0) || frame.pressed(9)) return begin()
+    if (frame.pressed(2) || frame.pressed(8)) return train()
+    if (frame.pressed(3)) return controls.toggle()
+    if (frame.pressed(10)) return setManual(true)
+    if (frame.direction === 'left' || frame.direction === 'right') swap(frame.direction === 'left' ? -1 : 1)
   }
   useEffect(() => {
     const handler = event => keys.current(event)
     window.addEventListener('keydown', handler)
-    let prev
-    let raf = 0
-    function readPad() {
-      let gp
-      try {
-        gp = Array.from(navigator.getGamepads?.() ?? []).find(g => g?.connected)
-      } catch {
-        return
-      }
-      const buttons = gp?.buttons.map(b => b.pressed) ?? []
-      if (prev) buttons.forEach((value, i) => {
-        if (value && !prev[i]) pad.current(i)
-      })
-      prev = buttons
+    function readPad(now) {
+      const frame = input.read(now)
+      if (frame) commands.current(frame)
       raf = requestAnimationFrame(readPad)
     }
-    readPad()
+    let raf = requestAnimationFrame(readPad)
     return () => {
       window.removeEventListener('keydown', handler)
       cancelAnimationFrame(raf)
     }
-  }, [])
+  }, [input])
 
   return (
     <section className="hangar" aria-label="主菜单" data-open={controls.open}>
@@ -123,7 +115,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
         <>
           <div className="hangar-tools">
             <DisplayControls controls={controls} />
-            <Command label="操作说明" icon="help" shortcut="I" onClick={() => setManual(true)} />
+            <Command label="操作说明" icon="help" shortcut="I" padButton={10} onClick={() => setManual(true)} />
           </div>
           <Brand />
           <div className="launch-area">
@@ -136,21 +128,41 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
               <button aria-label="下一架飞机" onClick={() => swap(1)}><Icon name="right" /></button>
             </div>
             <div className="launch-buttons">
-              <MenuButton icon="training" label="飞行训练" action={train} disabled={loading} />
-              <MenuButton icon="play" label="开始飞行" action={begin} primary shortcut="ENTER" disabled={loading} />
-              <MenuButton icon="panel" label="参数设置" action={controls.toggle} />
+              <MenuButton icon="training" label="飞行训练" padButton={2} action={train} disabled={loading} />
+              <MenuButton icon="play" label="开始飞行" action={begin} primary shortcut="ENTER" padButton={0} disabled={loading} />
+              <MenuButton icon="panel" label="参数设置" padButton={3} action={controls.toggle} />
             </div>
           </div>
           {!!record.lifetime && <Record record={record} />}
         </>
       )}
-      {manual && <FlightHelp lessonFor={input} setLessonFor={setInput} params={settings}
+      {manual && <FlightHelp params={settings}
         ammo={loadout(current === 'random' ? 'fighter' : current, settings)} close={() => setManual(false)} />}
     </section>
   )
 }
 
 export function PauseMenu({ score, sortie, record, model, resume, home, restart, help, settings, training, controls }) {
+  const { pad } = useInput()
+  const [selected, select] = useState(0)
+  const options = [
+    ['play', '继续飞行', resume],
+    ['panel', '参数设置', settings],
+    ['help', '操作说明', help],
+    ['restart', training ? '重新训练' : '重新开始', restart],
+    ['home', '返回主菜单', home],
+  ]
+  useControllerLayer(frame => {
+    if (frame.pressed(1) || frame.pressed(9)) return resume()
+    if (frame.pressed(2) || frame.pressed(10)) return help()
+    if (frame.pressed(3)) return settings()
+    if (frame.pressed(0)) return options[selected][2]()
+    const moves = {
+      up: [3, 0, 0, 1, 2], down: [1, 3, 4, 0, 0],
+      left: [0, 2, 1, 4, 3], right: [0, 2, 1, 4, 3],
+    }
+    if (frame.direction) select(moves[frame.direction][selected])
+  })
   return (
     <div className="modal-shade" {...capture}>
       <div className="pause-menu pixel-box" role="dialog" aria-label="游戏暂停">
@@ -165,11 +177,11 @@ export function PauseMenu({ score, sortie, record, model, resume, home, restart,
         {!training && sortie && <SortieBreakdown report={sortie} />}
         <Record record={record} />
         <div className="pause-options">
-          <MenuButton icon="play" label="继续飞行" shortcut="ESC" action={resume} primary />
-          <MenuButton icon="panel" label="参数设置" action={settings} />
-          <MenuButton icon="help" label="操作说明" action={help} />
-          <MenuButton icon="restart" label={training ? '重新训练' : '重新开始'} action={restart} />
-          <MenuButton icon="home" label="返回主菜单" action={home} />
+          {options.map(([icon, label, action], i) => (
+            <MenuButton key={icon} icon={icon} label={label} action={action} primary={i === 0}
+              selected={pad && selected === i} shortcut={i === 0 ? 'ESC' : null}
+              padButton={selected === i ? 0 : [9, 3, 2][i]} />
+          ))}
         </div>
       </div>
     </div>

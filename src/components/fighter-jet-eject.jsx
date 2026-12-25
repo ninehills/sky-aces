@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { buttonName, useInput } from './input.jsx'
+import { gamepadFlight } from '../lib/gamepad-flight.js'
 import { createScene } from '../lib/eject/scene.js'
 import { createFrameClock, simulate } from '../lib/frame-clock.js'
 import { createFlightOutput } from './flight-output.js'
@@ -8,8 +10,6 @@ import { FlightHelp, TutorialCard } from './flight-help.jsx'
 import { FlightInstruments } from './flight-instruments.jsx'
 import { CombatDisplay } from './combat-display.jsx'
 import { TouchControls } from './touch-controls.jsx'
-
-const padKind = (id) => (/054c|dualsense|dualshock|playstation/i.test(id) ? 'ps' : 'pad')
 
 // keys that fly the jet: turn, climb / dive and the thrusters
 const FLY = {
@@ -25,6 +25,17 @@ const FLY = {
   ShiftRight: 'boost',
   TouchBoost: 'boost', // the on-screen Boost button counts as a key held down
 }
+function flightDescription(device, buttons, missiles, weapons) {
+  if (buttons) return '像素空战。左侧拖动控制方向，右侧按住加力或机炮。'
+  const pad = device === 'ps' || device === 'pad'
+  const key = (index, text) => pad ? buttonName(device, index) : text
+  const pilot = pad ? '左摇杆驾驶' : '方向键或 WASD 驾驶'
+  const gun = weapons ? key(2, '右键或 J') + ' 开火，' : ''
+  const launch = weapons && missiles ? key(1, 'M') + ' 发射导弹，' : ''
+  return '像素空战。' + pilot + '，' + key(7, 'Shift') + ' 加力，' + key(3, '空格') + ' 切换视角，' +
+    gun + launch + key(10, 'I') + ' 查看操作说明，' + key(9, 'Esc') + ' 暂停。'
+}
+
 export default function FighterJetEject({
   pixelSize,
   showHint,
@@ -54,12 +65,8 @@ export default function FighterJetEject({
   wakeRef.current = wake
   // true where the graphics card cannot draw the smooth flames: they are drawn in pixels instead
   const [noFire, setNoFire] = useState(false)
-  // true on a phone or tablet: its main pointer is a finger, or a finger has touched the scene
-  const [fingerScreen, setFingerScreen] = useState(false)
-  useEffect(() => {
-    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) setFingerScreen(true)
-  }, [])
-  const buttons = touchControls === 'on' || (touchControls === 'auto' && fingerScreen)
+  const { input, device, pad: usingPad } = useInput()
+  const buttons = !usingPad && (touchControls === 'on' || (touchControls === 'auto' && device === 'touch'))
   const buttonsRef = useRef(buttons)
   buttonsRef.current = buttons
   const [boosting, setBoosting] = useState(false)
@@ -86,18 +93,6 @@ export default function FighterJetEject({
   const evadesRef = useRef(0)
   const countersRef = useRef(0)
   const noteN = useRef(0)
-  // which kind of game controller is flying the jet right now ('' while it is the pointer, keys or fingers)
-  const padInputRef = useRef('')
-  const [padInput, setPadInput] = useState('')
-  const padBusyRef = useRef(false) // true while its stick or trigger is being held
-  // the pointer, a finger or a key takes over from the controller: the tutorial's words go back to theirs
-  const padLetGo = () => {
-    if (!padInputRef.current || padBusyRef.current) return
-    padInputRef.current = ''
-    setPadInput('')
-  }
-  const padLetGoRef = useRef(padLetGo)
-  padLetGoRef.current = padLetGo
   const heldRef = useRef(new Set()) // the flying keys held down (and the Boost button)
   const sendKeysRef = useRef(() => {})
   // the finger that is steering: which one, when and where it came down, and whether it has moved since
@@ -131,14 +126,12 @@ export default function FighterJetEject({
   // Intel: a list of the controls, opened from its button. The game stands still while it is open.
   const [intel, setIntel] = useState(false)
   const intelRef = useRef(false)
-  const [lessonFor, setLessonFor] = useState('pointer') // whose controls it is showing
   const openIntel = (open) => {
     if (open === intelRef.current) return
     intelRef.current = open
     setIntel(open)
     blockedRef.current = open || pausedRef.current || panelRef.current
     if (open) {
-      setLessonFor(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
       // (nothing is left held down behind it)
       triggersRef.current.mouse = false
       triggersRef.current.touch = false
@@ -167,7 +160,7 @@ export default function FighterJetEject({
   // The tutorial: a training flight through everything the jet does, a step at a time (see tutorial.js).
   const tutorialRef = useRef(null)
   const [step, setStep] = useState(null) // the step it is on (null: not running)
-  const flyerNow = () => padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer')
+  const flyerNow = () => buttonsRef.current ? 'touch' : input.device
   const runTutorial = (run) => {
     const t = tutorialRef.current
     if (!t || run === t.on) return
@@ -227,134 +220,22 @@ export default function FighterJetEject({
     triggers.mouse = false
     triggers.touch = false
     triggers.keyboard = false
-    // A game controller (a PS5 pad, say): the left stick or the D-pad flies, Cross rolls, R2 fires
-    // the thrusters as hard as it is squeezed, Triangle changes the view. A controller sends no
-    // events when it moves: it is read every frame.
-    const pad = {
-      turn: 0,
-      climb: 0,
-      thrust: 0,
-      roll: false,
-      gun: false,
-      missile: false,
-      view: false,
-      back: false,
-      fwd: false,
-      menu: false,
-      train: false,
-      skip: false,
-      off: false,
-    }
-    const padTakes = (kind) => {
-      if (padInputRef.current === kind) return
-      padInputRef.current = kind
-      setPadInput(kind)
-    }
-    const readPad = () => {
-      if (pad.off || !navigator.getGamepads) return
-      let gp = null
-      try {
-        const all = navigator.getGamepads()
-        for (let i = 0; i < all.length; i++) {
-          const g = all[i]
-          if (g && g.connected && (!gp || (g.mapping === 'standard' && gp.mapping !== 'standard'))) gp = g
-        }
-      } catch {
-        pad.off = true // controllers are not allowed here (a page embedded without leave to use them)
-        return
-      }
-      let turn = 0
-      let climb = 0
-      let thrust = 0
-      let roll = false
-      let gun = false
-      let missile = false
-      let view = false
-      let back = false
-      let fwd = false
-      let menu = false
-      let train = false
-      let skip = false
-      if (gp) {
-        const g = gp
-        const dead = (v) => (Math.abs(v) < 0.16 ? 0 : (Math.sign(v) * (Math.abs(v) - 0.16)) / 0.84)
-        const button = (i) => {
-          const b = g.buttons[i]
-          return b ? b.value || (b.pressed ? 1 : 0) : 0
-        }
-        // left stick, plus the D-pad; stick up counts as the Up key (the scene decides what Up does)
-        turn = dead(g.axes[0] || 0) + (button(15) > 0.5 ? 1 : 0) - (button(14) > 0.5 ? 1 : 0)
-        climb = -dead(g.axes[1] || 0) + (button(12) > 0.5 ? 1 : 0) - (button(13) > 0.5 ? 1 : 0)
-        thrust = button(7) < 0.06 ? 0 : button(7) // R2
-        roll = button(0) > 0.5 // Cross
-        missile = button(1) > 0.5 // Circle: a missile
-        gun = button(2) > 0.5 // Square: the cannon, for as long as it is held
-        view = button(3) > 0.5 // Triangle
-        back = button(4) > 0.5 // L1: a loop back over the top
-        fwd = button(5) > 0.5 // R1: a loop forward and under
-        menu = button(9) > 0.5 // Options: intel
-        train = button(8) > 0.5 // Create: the tutorial, begun or ended
-        skip = button(11) > 0.5 // the right stick, pressed in: on to its next step
-        if (turn || climb || thrust || roll || gun || missile || view || back || fwd || menu || train || skip)
-          padTakes(padKind(g.id))
-        if (roll || gun || missile || view || back || fwd || menu || train || skip) wakeRef.current()
-      }
-      if (menu && !pad.menu && !panelRef.current) {
-        if (intelRef.current) openIntelRef.current(false)
-        else pauseFlight(!pausedRef.current)
-      }
-      if (train && !pad.train && !blockedRef.current) runTutorialRef.current(!tutor.on)
-      if (skip && !pad.skip && !blockedRef.current) tutor.skip()
-      pad.menu = menu
-      pad.train = train
-      pad.skip = skip
-      if (blockedRef.current) {
-        pad.gun = gun
-        // (the game is standing still: the buttons do nothing until it is shut again)
-        pad.roll = roll
-        pad.missile = missile
-        pad.view = view
-        pad.back = back
-        pad.fwd = fwd
-        return
-      }
-      if (roll && !pad.roll) scene.roll()
-      if (missile && !pad.missile) scene.missile()
-      if (back && !pad.back) scene.loop(1)
-      if (fwd && !pad.fwd) scene.loop(-1)
-      if (gun !== pad.gun) {
-        triggers.pad = gun
-        scene.setFire(triggers.pad || triggers.mouse || triggers.touch || triggers.keyboard)
-      }
-      if (view && !pad.view) cycleView(scene)
-      const changed = turn !== pad.turn || climb !== pad.climb || thrust !== pad.thrust
-      pad.turn = turn
-      pad.climb = climb
-      pad.thrust = thrust
-      pad.roll = roll
-      pad.gun = gun
-      pad.missile = missile
-      pad.back = back
-      pad.fwd = fwd
-      pad.view = view
-      padBusyRef.current = turn !== 0 || climb !== 0 || thrust !== 0
-      // (sent every frame while the stick is held, so a nudge of the mouse cannot take the jet away)
-      if (changed || turn !== 0 || climb !== 0) sendKeys()
-    }
-    const onPadOn = (e) => padTakes(padKind(e.gamepad.id))
-    const onPadOff = () => {
-      padBusyRef.current = false
-      padLetGoRef.current()
-    }
-    window.addEventListener('gamepadconnected', onPadOn)
-    window.addEventListener('gamepaddisconnected', onPadOff)
+    const pad = gamepadFlight(scene, triggers, () => sendKeys(), {
+      wake: () => wakeRef.current(),
+      pause: () => pauseFlight(true),
+      help: () => openIntelRef.current(true),
+      train: () => runTutorialRef.current(!tutor.on),
+      skip: () => { if (tutor.on) tutor.skip() },
+      view: () => cycleView(scene),
+    })
     let lastRewards = null
     let lastScore = null
     let rescuing = false
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
       if (!scene.width) return
-      readPad()
+      const controller = input.read(now)
+      pad.update(blockedRef.current ? null : controller, paramsRef.current)
       if (blockedRef.current && !needsFrame.current) {
         clock.reset()
         return
@@ -368,7 +249,7 @@ export default function FighterJetEject({
       if (!blockedRef.current) {
         simulate(scene, dt)
         if (tutor.on) {
-          tutor.setFlyer(padInputRef.current || (buttonsRef.current ? 'touch' : 'pointer'))
+          tutor.setFlyer(flyerNow())
           tutor.tick(dt)
         }
       }
@@ -434,7 +315,7 @@ export default function FighterJetEject({
         setNote({
           n: ++noteN.current,
           text: '闪避成功',
-          sub: scene.counterOpen ? '立即发射导弹，触发三连反击' : '',
+          counter: scene.counterOpen,
         })
       }
       if (scene.counters !== countersRef.current) {
@@ -466,7 +347,7 @@ export default function FighterJetEject({
         else if (k === 'down') climb -= 1
         else if (k === 'boost') boost = true
       })
-      scene.setKeys(turn + pad.turn, climb + pad.climb, boost, pad.thrust)
+      scene.setKeys(turn + pad.axes.turn, climb + pad.axes.climb, boost, pad.axes.thrust)
     }
     sendKeysRef.current = sendKeys
     const typing = (e) => {
@@ -489,7 +370,7 @@ export default function FighterJetEject({
       }
       if (pausedRef.current || typing(e)) return
       wakeRef.current()
-      padLetGoRef.current()
+      pad.release()
       if (e.code === 'KeyI' && plain) {
         openIntelRef.current(true)
         return
@@ -551,8 +432,6 @@ export default function FighterJetEject({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
-      window.removeEventListener('gamepadconnected', onPadOn)
-      window.removeEventListener('gamepaddisconnected', onPadOff)
       document.removeEventListener('visibilitychange', onHide)
       noise.dispose()
       soundRef.current = null
@@ -681,7 +560,7 @@ export default function FighterJetEject({
     <div
       ref={wrapRef}
       tabIndex={0}
-      className="flight-screen" data-paused={blocked}
+      className="flight-screen" data-paused={blocked} data-input={device}
       onContextMenu={(e) => e.preventDefault()}
       onPointerEnter={() => !blocked &&
         wrapRef.current?.focus({
@@ -704,17 +583,15 @@ export default function FighterJetEject({
           if (!s || s.id !== e.pointerId) return
           if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12) s.moved = true
         }
-        padLetGo()
+        if (input.device === 'pad' || input.device === 'ps') return
         const [x, y] = toScene(e)
         sceneRef.current?.pointerMove(x, y)
       }}
       onPointerDown={(e) => {
         if (blocked) return
         wake()
-        padLetGo()
         const [x, y] = toScene(e)
         if (byFinger(e)) {
-          if (!fingerScreen) setFingerScreen(true)
           if (steerRef.current) return // one finger steers; a second one is for the buttons
           steerRef.current = {
             id: e.pointerId,
@@ -753,7 +630,7 @@ export default function FighterJetEject({
     >
       <canvas
         ref={canvasRef}
-        aria-label="像素空战。方向键或 WASD 驾驶，Shift 加力，空格切换视角，右键或 J 开火，M 发射导弹，I 查看操作说明，Esc 暂停。"
+        aria-label={flightDescription(device, buttons, ammo.hasRails, params.weapons)}
         role="img"
       />
       <canvas ref={screenRef} className="gpu-output" aria-hidden="true" hidden />
@@ -761,15 +638,15 @@ export default function FighterJetEject({
       <output ref={statsRef} hidden={!params.showPerformance} className="performance pixel-box" aria-live="off" />
       {!blocked && (
         <div className="help-actions" {...capture}>
-          {showHint && <Command label="操作说明" shortcut="I" icon="help" onClick={() => openIntel(true)} />}
-          {(showHint || step) && <Command label={step ? '结束训练' : '教程'} icon={step ? 'close' : 'training'} shortcut="T" show
+          {showHint && <Command label="操作说明" shortcut="I" padButton={10} icon="help" onClick={() => openIntel(true)} />}
+          {(showHint || step) && <Command label={step ? '结束训练' : '教程'} icon={step ? 'close' : 'training'} shortcut="T" padButton={8} show
             onClick={() => { wake(); runTutorial(!step) }} />}
           <Command label="参数设置" icon="panel" shortcut="," onClick={controls.toggle} />
-          <Command label="暂停" icon="pause" shortcut="ESC" onClick={() => pauseFlight(true)} />
+          <Command label="暂停" icon="pause" shortcut="ESC" padButton={9} onClick={() => pauseFlight(true)} />
         </div>
       )}
       {intel && !controls.open && (
-        <FlightHelp close={() => openIntel(false)} lessonFor={lessonFor} setLessonFor={setLessonFor} params={params} ammo={ammo} />
+        <FlightHelp close={() => openIntel(false)} params={params} ammo={ammo} />
       )}
       {paused && !intel && !controls.open && (
         <PauseMenu model={ammo.type} score={score} sortie={sceneRef.current?.sortie} record={record} resume={() => pauseFlight(false)} home={home}
@@ -777,7 +654,7 @@ export default function FighterJetEject({
           settings={controls.toggle} controls={controls} />
       )}
       {step && (
-        <TutorialCard step={step} flyer={padInput || (buttons ? 'touch' : 'pointer')} invertY={params.invertY} skipStep={skipStep} />
+        <TutorialCard step={step} flyer={flyerNow()} invertY={params.invertY} skipStep={skipStep} />
       )}
       {params.tacticalRadar && params.view !== 'cockpit' && <FlightInstruments ref={instruments} touch={buttons} />}
       <CombatDisplay

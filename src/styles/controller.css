@@ -1,0 +1,41 @@
+kbd[data-button], .arcade-button kbd[data-button] {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px;
+  font: 12px/14px 'Fusion Pixel', monospace; letter-spacing: 0; text-shadow: none;
+  color: var(--light); background: #0a1630; border: 2px solid #526f98;
+  box-shadow: 0 2px #071123; white-space: nowrap;
+}
+kbd[data-button="0"] { --face: #89f294 }
+kbd[data-button="1"] { --face: #ff8d85 }
+kbd[data-button="2"] { --face: #80c9ff }
+kbd[data-button="3"] { --face: #ffd16e }
+kbd[data-device=ps][data-button="0"] { --face: #80c9ff }
+kbd[data-device=ps][data-button="2"] { --face: #ff9ed5 }
+kbd[data-device=ps][data-button="3"] { --face: #87f4cf }
+kbd[data-button]:is([data-button="0"],[data-button="1"],[data-button="2"],[data-button="3"]) {
+  color: #08162a; background: var(--face); border: 0; padding: 0 2px;
+  box-shadow: inset 0 -2px #0711233d;
+  clip-path: polygon(0 4px,2px 4px,2px 2px,4px 2px,4px 0,calc(100% - 4px) 0,calc(100% - 4px) 2px,calc(100% - 2px) 2px,calc(100% - 2px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 2px) calc(100% - 4px),calc(100% - 2px) calc(100% - 2px),calc(100% - 4px) calc(100% - 2px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 2px),2px calc(100% - 2px),2px calc(100% - 4px),0 calc(100% - 4px));
+}
+.arcade-button[data-selected=true], [data-pad-focus=true] > :first-child:not(svg), .section-title[data-pad-focus=true] {
+  outline: 2px solid var(--amber); outline-offset: -1px;
+}
+.arcade-button[data-selected=true] { outline-offset: 1px }
+#fj-intel .close-help { display: flex; gap: 5px; align-items: center }
+.panel-pad, .stick-preview { color: var(--muted); display: flex; align-items: center; gap: 5px; padding: 6px; line-height: 18px }
+.panel-pad { white-space: nowrap; justify-content: center; border-top: 2px solid var(--tile) }
+.stick-preview { gap: 12px; margin: 4px 2px }
+.stick-preview b { color: var(--cyan) }
+.stick-grid { display: grid; place-items: center; width: 54px; height: 54px; flex: none; box-shadow: inset 0 0 0 2px var(--line); background: var(--ink) }
+.stick-grid > *, .stick-grid::before, .stick-grid::after { grid-area: 1/1 }
+.stick-grid::before, .stick-grid::after { content: ''; width: 2px; height: 52px; background: var(--tile) }
+.stick-grid::after { rotate: 90deg }
+.stick-grid i { z-index: 1; width: 6px; height: 6px; background: var(--cyan) }
+@container (width < 700px) {
+  .help-actions .command kbd { display: none }
+  .hangar .launch-buttons .arcade-button:has(kbd[data-button]) { gap: 6px; padding-inline: 7px }
+  .flight-screen:is([data-input=pad],[data-input=ps]) .ordnance { gap: 5px; padding-inline: 5px }
+}
+@container (width < 405px) {
+  .pause-options .arcade-button { gap: 6px; padding-inline: 5px }
+  .ordnance:has(kbd[data-button]) svg { display: none }
+}

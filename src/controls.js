@@ -144,6 +144,8 @@ export const sections = [
     title: '操作辅助',
     controls: [
       { prop: 'tacticalRadar', control: 'switch', label: '战术雷达（追尾和俯视）', keywords: '小地图 敌机 方位 航向 时间', default: true },
+      { prop: 'padDeadZone', control: 'slider', label: '手柄摇杆死区', min: 0, max: 0.4, step: 0.01, default: 0.16 },
+      { prop: 'padCurve', control: 'slider', label: '手柄响应曲线', keywords: '灵敏度 摇杆', min: 0.6, max: 2.4, step: 0.1, default: 1 },
       { prop: 'showHint', control: 'switch', label: '显示操作说明和教程按钮', default: true },
       {
         prop: 'touchControls',

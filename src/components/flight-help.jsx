@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
 
@@ -53,18 +55,26 @@ function lessonsFor(input, params, ammo) {
   return sections
 }
 
-export function FlightHelp({ close, lessonFor, setLessonFor, params, ammo }) {
-  const pad = lessonFor === 'pad' ? 'pad' : 'ps'
+export function FlightHelp({ close, params, ammo }) {
+  const { input, device } = useInput()
+  const ref = useRef(null)
+  const [lessonFor, setLessonFor] = useState(device)
+  const pad = input.lastPad
+  useEffect(() => setLessonFor(device), [device])
+  useControllerLayer(frame => {
+    if (frame.pressed(1) || frame.pressed(9) || frame.pressed(10)) return close()
+    if (frame.direction === 'up' || frame.direction === 'down') ref.current.scrollTop += frame.direction === 'up' ? -74 : 74
+  })
   return (
     <div className="modal-shade" {...capture}>
-      <div id="fj-intel" role="dialog" aria-label="操作说明" className="pixel-box">
+      <div id="fj-intel" ref={ref} role="dialog" aria-label="操作说明" className="pixel-box">
           <div className="input-tabs" role="tablist" aria-label="操作方式">
             {[['pointer', '键鼠'], [pad, '手柄'], ['touch', '触屏']].map(([id, label]) => (
               <button key={id} role="tab" aria-selected={id === lessonFor} onClick={() => setLessonFor(id)}>
                 {label}
               </button>
             ))}
-            <button className="close-help" onClick={close} aria-label="关闭操作说明"><PixelIcon name="close" /></button>
+            <button className="close-help" onClick={close} aria-label="关闭操作说明"><PadKey index={1} /><PixelIcon name="close" /></button>
           </div>
           {lessonsFor(lessonFor, params, ammo).map(([title, rows]) => (
             <section key={title}>
@@ -81,7 +91,7 @@ export function FlightHelp({ close, lessonFor, setLessonFor, params, ammo }) {
           ))}
           {lessonFor === 'pointer' && <p>I 键查看操作说明，T 键开始或结束训练。</p>}
           {lessonFor === 'touch' && <p>左侧拖动控制方向，右侧按住机炮或加力。</p>}
-          {(lessonFor === 'pad' || lessonFor === 'ps') && <p>按 {pad === 'ps' ? 'Create' : 'View'} 开始或结束训练。</p>}
+          {(lessonFor === 'pad' || lessonFor === 'ps') && <p>按 {buttonName(pad, 8)} 开始或结束训练，按 {buttonName(pad, 11)} 跳过当前步骤。上下移动左摇杆可滚动说明。</p>}
       </div>
     </div>
   )
@@ -101,7 +111,7 @@ export function TutorialCard({ step, flyer, invertY, skipStep }) {
           <>
             <span>{String(step.index + 1).padStart(2, '0')} / {step.count}</span>
             <button aria-label="跳过当前步骤" onClick={skipStep} {...capture}>
-              跳过{flyer === 'pointer' ? ' ENTER' : flyer === 'touch' ? '' : ' R3'}
+              跳过{flyer === 'pointer' ? ' ENTER' : flyer === 'touch' ? '' : ' ' + buttonName(flyer, 11)}
             </button>
           </>
         )}
