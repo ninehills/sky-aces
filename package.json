@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "lint": "eslint src tests",
-    "test": "node tests/flight.mjs && node tests/combat.mjs && node tests/rewards.mjs && node tests/squadron.mjs && node tests/environment.mjs"
+    "test": "node tests/flight.mjs && node tests/combat.mjs && node tests/rewards.mjs && node tests/squadron.mjs && node tests/environment.mjs && node tests/ai.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "5.3.1",

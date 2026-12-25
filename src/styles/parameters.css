@@ -118,3 +118,4 @@
 .panel-footer .panel-done { color: var(--ink); background: var(--cyan); box-shadow: inset 0 -3px #288d9a }
 .panel-footer button:hover { color: var(--ink); background: var(--amber) }
 [data-prop=timeOfDay] .segments button { padding-inline: 7px }
+.ai-key { color: var(--muted); margin: 6px 6px 3px; line-height: 18px }

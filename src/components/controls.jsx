@@ -133,6 +133,9 @@ export function Controls({ settings, update, reset, close, saved }) {
                       ) : (
                         <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
                       )}
+                      {c.prop === 'allyDifficulty' && (
+                        <div className="ai-key">难度影响观察、预判、规避和协同。双方的机体与武器属性保持不变。</div>
+                      )}
                       {c.prop === 'playerType' && <AircraftStats settings={settings} />}
                       {c.prop === 'gunSight' && settings.gunSight && (
                         <div className="sight-key">

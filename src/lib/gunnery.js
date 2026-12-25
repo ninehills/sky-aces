@@ -9,7 +9,7 @@ export const SHOT_LIFE = 0.95
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const angle = (value) => Math.atan2(Math.sin(value), Math.cos(value))
 
-function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
+export function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
   const a = vx * vx + vy * vy + vz * vz - speed * speed
   const b = dx * vx + dy * vy + dz * vz
   const c = dx * dx + dy * dy + dz * dz

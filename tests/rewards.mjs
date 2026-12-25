@@ -3,7 +3,7 @@ import { defaults } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { rewards } from '../src/lib/rewards.js'
 
-const formation = { ...defaults, enemies: 0, interceptors: 0, bombers: 3 }
+const formation = { ...defaults, enemyDifficulty: 'hard', enemies: 0, interceptors: 0, bombers: 3 }
 const fps = 60
 
 function sortie(settings, choices) {
@@ -21,6 +21,7 @@ function sortie(settings, choices) {
   for (let i = 0; i < fps * 10 && rolls < choices.length; i++) {
     scene.step(1 / fps)
     const { lock, locked } = scene.radar
+    if (settings.foeFire && scene.hull === scene.hullMax) continue
     if (locked && lock !== target) {
       scene.missile()
       target = lock

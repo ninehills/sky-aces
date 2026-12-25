@@ -26,6 +26,19 @@ export const sections = [
     })),
   },
   {
+    title: '战斗 AI',
+    controls: [
+      {
+        prop: 'enemyDifficulty', control: 'segmented', label: '敌军难度',
+        keywords: '敌人 敌方 敌机 智能 战术 电脑', options: ['easy', 'medium', 'hard'], default: 'medium',
+      },
+      {
+        prop: 'allyDifficulty', control: 'segmented', label: '友军难度',
+        keywords: '友方 友机 援军 智能 战术 电脑', options: ['easy', 'medium', 'hard'], default: 'medium',
+      },
+    ],
+  },
+  {
     title: '空战',
     controls: [
       { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
@@ -395,6 +408,7 @@ export const defaults = Object.fromEntries(sections.flatMap((group) => group.con
 export const optionLabels = {
   mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',
   random: '随机重生',
+  easy: '简单', medium: '中等', hard: '困难',
   ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),
   auto: '自动',
   on: '开启',
