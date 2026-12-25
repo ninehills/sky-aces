@@ -2,6 +2,11 @@
   position: absolute; bottom: var(--bottom); right: var(--right); pointer-events: none;
   padding: 4px 4px 2px; background: #091931d4; width: 130px; color: var(--light);
 }
+.target-status {
+  position: absolute; right: -2px; bottom: calc(100% + 7px); padding: 3px 6px;
+  color: var(--amber); background: #091931df; white-space: pre; line-height: 16px;
+}
+.target-status:empty { display: none }
 .radar canvas { width: 100%; display: block }
 .radar > div { display: flex; align-items: center; gap: 4px; padding: 0 4px; justify-content: center }
 .radar svg { color: var(--cyan) }

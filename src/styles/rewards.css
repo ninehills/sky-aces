@@ -75,6 +75,7 @@
 .score-banner[data-tier="3"] .score-title strong { font-size: 48px; line-height: 54px }
 .debrief { padding: 10px 12px; text-align: center; animation: reward-appear 180ms steps(4) }
 .debrief .sortie-breakdown { margin-top: 8px }
+.debrief-enemy { color: #ffad92; margin-top: 4px }
 .debrief-title { letter-spacing: 2px; color: var(--muted) }
 .debrief strong { display: block; font-size: 24px; line-height: 36px; color: var(--amber) }
 @keyframes reward-appear {

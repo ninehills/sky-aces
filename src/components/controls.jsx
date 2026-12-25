@@ -144,7 +144,7 @@ export function Controls({ terrain, settings, update, reset, close, saved }) {
                         <div className="ai-key">厚云能隐蔽机身、干扰锁定。雷达上紫色表示带电云区，停留越久越容易遭雷击，命中一次扣 3 格生命。</div>
                       )}
                       {c.prop === 'allyDifficulty' && (
-                        <div className="ai-key">难度影响观察、预判、规避和协同。双方的机体与武器属性保持不变。</div>
+                        <div className="ai-key">难度只影响观察、预判、规避和协同。敌机累计击落我方 1、3、7、15 架时晋升，生命上限最高翻倍。金色标记显示晋升级数。</div>
                       )}
                       {c.prop === 'padCurve' && pad && <StickPreview settings={settings} />}
                       {c.prop === 'playerType' && <AircraftStats settings={settings} />}

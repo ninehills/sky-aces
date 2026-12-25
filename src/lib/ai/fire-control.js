@@ -34,7 +34,7 @@ function shoot(f, axis, context) {
   const offset = (f.type === 'interceptor' ? 25 : 14) * sc
   while (f.due <= 0) {
     f.due += 2 / byType[f.type].gunRate
-    fire(j.x + axis.fx * offset, j.y + axis.fy * offset, j.z + axis.fz * offset, axis.fx, axis.fy, axis.fz)
+    fire(j.x + axis.fx * offset, j.y + axis.fy * offset, j.z + axis.fz * offset, axis.fx, axis.fy, axis.fz, f.serial)
     f.fired++
   }
 }

@@ -82,8 +82,8 @@ export function createScore() {
     return { ...flight, total, best, seconds: Math.floor(flight.seconds) }
   }
 
-  function reset(type, cause) {
-    banner = { id: 'debrief', key: ++serial, ...report(), type, cause }
+  function reset(type, cause, killer) {
+    banner = { id: 'debrief', key: ++serial, ...report(), type, cause, killer }
     flight = emptySortie()
     remaining = 3.6
     total = reported = chain = best = elapsed = 0

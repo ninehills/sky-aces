@@ -62,14 +62,15 @@ export function createStorm(air, clouds, groundAt, sound, hit) {
   }
 
   function expose(j, pilot, target, charge, dt) {
-    let risk = exposures.get(j)
+    const key = target === pilot ? pilot : target.brain
+    let risk = exposures.get(key)
     if (charge < 0.06) {
       if (risk) risk.entered = air.tick
       return
     }
     if (!risk) {
       risk = { entered: air.tick - dt, cooldown: 0, remaining: -Math.log(1 - hazard()) }
-      exposures.set(j, risk)
+      exposures.set(key, risk)
     }
     const start = Math.max(risk.entered + grace, risk.cooldown, air.tick - dt)
     if (air.tick <= start) return

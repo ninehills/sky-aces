@@ -1,4 +1,5 @@
 import { rewards } from '../lib/rewards.js'
+import { ranks } from '../lib/ai/ranks.js'
 import { byType } from '../lib/aircraft.js'
 import { SortieBreakdown, causes } from './sortie-breakdown.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -43,6 +44,7 @@ function ScoreBanner({ banner, score }) {
   if (banner.id === 'debrief') return (
     <div className="debrief pixel-box" role="status">
       <div className="debrief-title">{byType[banner.type].label}　·　{causes[banner.cause]}</div>
+      {banner.killer && <div className="debrief-enemy">击落者　{ranks[banner.killer.rank]} · {byType[banner.killer.type].label}</div>}
       <strong>击落 {banner.total} 架</strong>
       <span>最高 {banner.best} 连杀</span>
       <SortieBreakdown report={banner} />

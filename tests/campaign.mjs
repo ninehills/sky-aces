@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import { defaults } from '../src/controls.js'
+import { byType } from '../src/lib/aircraft.js'
+import { createScene } from '../src/lib/eject/scene.js'
+import { generateMap } from '../src/lib/eject/world.js'
+
+const calm = {
+  ...defaults, terrain: 'ocean', weather: 'clear', clouds: 0, timeOfDay: 'day', autoRepair: false,
+  playerType: 'interceptor', enemies: 0, interceptors: 0, bombers: 0, foeFire: true, stunts: false,
+  intro: false, followPointer: false, enemyDifficulty: 'hard', grain: 0,
+}
+const map = generateMap(calm)
+function sortie(settings, reward) {
+  const scene = createScene(settings, reward, undefined, map)
+  scene.resize(320, 180)
+  scene.setKeys(0.1, 0, false)
+  scene.setKeys(0, 0, false)
+  return scene
+}
+
+function promotions(type) {
+  const model = byType[type]
+  const settings = { ...calm, [model.prop]: 1, killRewards: false }
+  const scene = sortie(settings)
+  const { serial } = scene.radar.foes[0]
+  let count = 0, last
+  const causes = new Set()
+  for (let i = 0; i < 60 * 1080 && count < 16; i++) {
+    scene.step(1 / 60)
+    scene.takeSounds()
+    const event = scene.score.banner
+    if (event?.id !== 'debrief' || event === last) continue
+    last = event
+    count++
+    const rank = [1, 3, 7, 15].filter(n => n <= count).length
+    const f = scene.radar.foes[0]
+    assert.deepEqual(event.killer, { type, serial, rank, victories: count })
+    assert.equal(f.serial, serial)
+    assert.equal(f.rank, rank)
+    assert.equal(f.victories, count)
+    assert.equal(f.hpMax, Math.round(model.hp * (1 + rank * 0.25)))
+    assert.equal(f.hp, f.hpMax)
+    assert.equal(scene.kills, 0)
+    causes.add(event.cause)
+    if (count === 3) {
+      scene.setParams({ ...settings, enemies: 3 })
+      assert.deepEqual(scene.radar.foes[3], f)
+      scene.setParams(settings)
+    }
+  }
+  assert.equal(count, 16)
+  assert.ok(causes.has('cannon'))
+  if (type === 'bomber') assert.ok(!causes.has('missile'))
+  scene.setParams(calm)
+  scene.setParams(settings)
+  const [fresh] = scene.radar.foes
+  assert.notEqual(fresh.serial, serial)
+  assert.deepEqual([fresh.rank, fresh.victories, fresh.hpMax, fresh.hp], [0, 0, model.hp, model.hp])
+  return causes
+}
+
+function wingLoss() {
+  const p = { ...calm, foeFire: false, bombers: 7, playerType: 'fighter', allyDifficulty: 'easy' }
+  const scene = sortie(p, pool => pool.find(r => r.ally === 'interceptor'))
+  for (let i = 0; i < 1200 && !scene.radar.allies.length; i++) {
+    if (scene.radar.locked && i % 45 === 0) scene.missile()
+    scene.step(1 / 60)
+  }
+  assert.equal(scene.radar.allies.length, 1)
+  scene.setParams({ ...p, foeFire: true, enemies: 2, bombers: 3, interceptors: 5 })
+  for (let i = 0; i < 600 && scene.radar.allies.length; i++) scene.step(1 / 60)
+  assert.equal(scene.radar.allies.length, 0)
+  assert.equal(scene.did.out, false)
+  const promoted = scene.radar.foes.filter(f => f.victories)
+  assert.equal(promoted.length, 1)
+  assert.equal(promoted[0].rank, 1)
+  assert.equal(promoted[0].victories, 1)
+}
+
+wingLoss()
+const attacks = promotions('interceptor')
+assert.ok(attacks.has('missile'))
+promotions('bomber')
+console.log('通过机炮、导弹、轰炸机炮塔击落玩家与僚机的归属，四级晋升、生命上限、编队重排和新机重置验证')

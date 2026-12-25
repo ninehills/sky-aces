@@ -1,4 +1,3 @@
-import { byType } from '../aircraft.js'
 import { clamp, hash8, wrapAngle } from '../eject/math.js'
 
 export const skills = {
@@ -62,7 +61,7 @@ function evaluate(f, contact, wing, anchor, skill, time) {
   if (!skill.teamwork) return contact.range + (contact.covered ? 1300 : 0)
   const front = Math.cos(relative)
   const protect = anchor ? threatTo(contact, anchor) : 0
-  const wounded = 1 - contact.source.hp / byType[contact.source.type].hp
+  const wounded = 1 - contact.source.hp / contact.source.hpMax
   let value = contact.range - front * 145 + other * 155 - protect * 230 - wounded * 65
   if (f.type === 'interceptor') value -= front * 195
   if (tracked) value -= time - b.acquired < 2 ? 220 : 80

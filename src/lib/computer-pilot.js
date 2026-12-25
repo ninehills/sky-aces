@@ -5,7 +5,11 @@ import { decide, steer } from './ai/maneuvers.js'
 import { engage } from './ai/fire-control.js'
 import { patrol } from './ai/patrol.js'
 
-export function equipPilot(f) {
+export function equipPilot(f, serial) {
+  f.serial = serial
+  f.victories = 0
+  f.rank = 0
+  f.promoted = -Infinity
   f.brain = newPilot(f.slot, !!f.friendly)
   f.hitAt = -Infinity
   f.regroup = false
@@ -17,7 +21,8 @@ export function equipPilot(f) {
   f.turrets = f.type === 'bomber' ? newTurrets() : []
   f.visual = 1
   f.state = 0
-  f.hp = byType[f.type].hp
+  f.hpMax = byType[f.type].hp
+  f.hp = f.hpMax
   f.missiles = byType[f.type].missiles
   f.missileWait = 4
   f.fired = 0
@@ -34,7 +39,7 @@ export function reinforce(allies, type, me, groundAt) {
   const y = me.y + Math.sin(me.yaw) * side - Math.cos(me.yaw) * ahead
   const j = makeJet(x, y, Math.max(groundAt(x, y) + 40, me.z + 8 + slot * 6), me.yaw)
   const ally = { type, j, slot, wob: 2.1 + slot * 2.4, friendly: true }
-  equipPilot(ally)
+  equipPilot(ally, 0)
   const index = allies.findIndex((unit) => unit.type === type)
   if (index >= 0) allies[index] = ally
   else allies.push(ally)

@@ -167,19 +167,30 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
     if (f.friendly) {
       const top = y - size - 5
       box(x - 5, top - 1, x + 6, top + 3, outlineCol, far)
-      box(x - 4, top, x - 4 + Math.ceil(9 * f.hp / byType[f.type].hp), top + 2, HUD_ALLY, far)
+      box(x - 4, top, x - 4 + Math.ceil(9 * f.hp / f.hpMax), top + 2, HUD_ALLY, far)
       thread(x - 3, top - 3, x, top - 6, HUD_ALLY, far, 256)
       thread(x + 3, top - 3, x, top - 6, HUD_ALLY, far, 256)
       continue
     }
     if (age < 0.21) burst(frame, x, y, size, age, f.state !== 0)
     if (f.state !== 0) continue
-    if (age < 1.15 && f.hp < byType[f.type].hp) {
+    if (f.rank) {
+      const row = y - size - (i === lockOn ? 6 : 12)
+      const color = time - f.promoted < 1 && Math.floor(time * 7) % 2 ? HUD_WHITE : HUD_SEEK
+      for (let k = 0; k < f.rank; k++) {
+        const u = x + (2 * k - f.rank + 1) * 2
+        box(u - 2, row - 1, u + 3, row + 2, HUD_INK, far)
+        box(u - 1, row - 2, u + 2, row + 3, HUD_INK, far)
+        box(u - 1, row, u + 2, row + 1, color, far)
+        box(u, row - 1, u + 1, row + 2, color, far)
+      }
+    }
+    if ((age < 1.15 || i === lockOn) && f.hp < f.hpMax) {
       const bottom = y + size + 4
       const w = f.type === 'bomber' ? 23 : 13
       const left = x - (w >> 1)
       box(left - 1, bottom - 1, left + w + 1, bottom + 2, HUD_INK, far)
-      box(left, bottom, left + Math.ceil(w * f.hp / byType[f.type].hp), bottom + 1, age < 0.1 ? HUD_WHITE : HUD_FOE, far)
+      box(left, bottom, left + Math.ceil(w * f.hp / f.hpMax), bottom + 1, age < 0.1 ? HUD_WHITE : HUD_FOE, far)
     }
     if (i === lockOn && armed) {
       const locked = lockT >= LOCK_TIME

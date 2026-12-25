@@ -125,7 +125,7 @@ function aimTurret(turret, ax, origin, targets, dt) {
   return reachable && Math.abs(angle(bearing - turret.yaw)) < 0.05 && Math.abs(pitch - turret.pitch) < 0.05
 }
 
-export function stepTurrets({ j, turrets, wob }, ax, targets, scale, dt, fire) {
+export function stepTurrets({ j, turrets, wob, serial }, ax, targets, scale, dt, fire) {
   let active = false
   for (const turret of turrets) {
     const { x, y, z } = turret.mount
@@ -150,7 +150,7 @@ export function stepTurrets({ j, turrets, wob }, ax, targets, scale, dt, fire) {
     const vy = ax.ry * r + ax.fy * f + ax.uy * u
     const vz = ax.rz * r + ax.fz * f + ax.uz * u
     const length = BARREL_LENGTH * scale
-    fire(origin.x + vx * length, origin.y + vy * length, origin.z + vz * length, vx, vy, vz)
+    fire(origin.x + vx * length, origin.y + vy * length, origin.z + vz * length, vx, vy, vz, serial)
     turret.fired++
     turret.flash = 0.075
     turret.burst = (turret.burst + 1) % 3

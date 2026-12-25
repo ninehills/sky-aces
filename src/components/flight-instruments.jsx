@@ -1,4 +1,6 @@
 import { useImperativeHandle, useRef, useState } from 'react'
+import { ranks } from '../lib/ai/ranks.js'
+import { byType } from '../lib/aircraft.js'
 import { DIAMETER } from '../lib/eject/radar.js'
 import { weatherNames } from '../lib/weather/climate.js'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -24,6 +26,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
   const heading = useRef(null)
   const clock = useRef(null)
   const wind = useRef(null)
+  const target = useRef(null)
   const [weather, setWeather] = useState(['cloudy', weatherNames.cloudy, 'calm'])
   useImperativeHandle(ref, () => {
     const ctx = canvas.current.getContext('2d')
@@ -43,6 +46,11 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
         speed = mps
         wind.current.textContent = mps + ' m/s'
       }
+      if (target.current) {
+        const f = scene.tracked
+        const label = f ? ranks[f.rank] + '  ' + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax : ''
+        if (target.current.textContent !== label) target.current.textContent = label
+      }
       if (!radar) return
       const yaw = scene.paintRadar(pixels)
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
@@ -55,6 +63,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
   const [icon, label, state] = weather
   return (
     <div className="radar pixel-box" data-touch={touch} data-map={radar}>
+      {combat && <span className="target-status pixel-box" aria-label="锁定目标" ref={target} />}
       {combat && <section className="sky-status" data-weather={state} aria-label="当前天气">
         <PixelIcon name={'sky-' + icon} scale={1} />
         <span>{label}</span>
