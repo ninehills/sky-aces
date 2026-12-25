@@ -1,4 +1,5 @@
 import { byType, newTurrets } from './aircraft.js'
+import { createCondition, condition } from './eject/condition.js'
 import { makeJet } from './eject/kinematics.js'
 import { newPilot, resetOrders, scan, skills, track } from './ai/awareness.js'
 import { decide, steer } from './ai/maneuvers.js'
@@ -6,6 +7,7 @@ import { engage } from './ai/fire-control.js'
 import { patrol } from './ai/patrol.js'
 
 export function equipPilot(f, serial) {
+  f.j.condition = createCondition()
   f.serial = serial
   f.victories = 0
   f.rank = 0
@@ -64,6 +66,7 @@ function missileWarning(f, index, context) {
 
 export function flyCombatJet(f, index, wing, targets, context) {
   const { time, level, player, drill, canEngage } = context
+  condition(f.j.condition, f.hp, f.hpMax, f.slot % 2 ? 1 : -1)
   const b = f.brain
   if (level !== b.level) {
     resetOrders(b)

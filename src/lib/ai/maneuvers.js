@@ -196,13 +196,13 @@ export function steer(f, contact, context, skill) {
   if (!home) route = attackRoute(f, contact, cruise, skill, aim, time)
   else if (b.mode === 'search' || !f.friendly) route = sweep(f, time, cruise, skill)
   else route = station(f, player, cruise)
-  const goal = clamp(route.speed, cruise * profile.min, cruise * profile.max)
+  const goal = clamp(route.speed, cruise * profile.min, cruise * profile.max) * j.condition.thrust
   const current = Math.hypot(j.vx, j.vy) || cruise
   const velocity = current + (goal - current) * (1 - Math.exp(-dt * 1.2))
   const yaw = wrapAngle(route.heading - j.yaw)
   const damp = skill.teamwork === 2 ? 0.78 : skill.teamwork ? 0.34 : 0
   const control = (1.95 + damp * 1.6) * yaw - damp * j.yawRate
-  const turn = clamp(control + b.avoid * 2, -profile.turn, profile.turn)
+  const turn = clamp(control + b.avoid * 2, -profile.turn, profile.turn) * j.condition.turn
   j.yawRate += (turn - j.yawRate) * (1 - Math.exp(-dt * profile.reaction))
   j.yaw += j.yawRate * dt
   const bank = profile.bank * j.yawRate / profile.turn
@@ -217,7 +217,7 @@ export function steer(f, contact, context, skill) {
   const ridge = groundAt(j.x + j.vx * look, j.y + j.vy * look) + 28
   const altitude = Math.max(ground, next, ridge, route.height + 48 * b.climb)
   const rate = (altitude - j.z) * (f.type === 'bomber' ? 0.43 : 1.08)
-  f.vz = clamp(rate, -profile.climb, profile.climb)
+  f.vz = clamp(rate, -profile.climb, profile.climb * j.condition.climb)
   j.z = Math.max(ground, j.z + f.vz * dt)
   const pitch = route.pitch ?? Math.atan2(f.vz, velocity)
   j.pitch += (clamp(pitch, -0.5, 0.5) - j.pitch) * (1 - Math.exp(-dt * 3))

@@ -52,12 +52,12 @@ export function createFleet(device) {
         const { sliceA, sliceB, sliceC } = model
         for (let y = 0; y < JET_H; y++) {
           for (let v = 0; v < sliceC[y].length; v++) {
-            store(sliceA[y][v], sliceB[y][v], y, sliceC[y][v] + v * 128)
+            store(sliceA[y][v], sliceB[y][v], y, sliceC[y][v] + v * 128 + model.scars[y][v] * 524288)
           }
         }
       } else {
         for (let v = 0; v < model.n; v++) {
-          store(model.x[v], model.y[v], model.z[v], model.c[v] + model.d[v] * 128)
+          store(model.x[v], model.y[v], model.z[v], model.c[v] + model.d[v] * 128 + (model.scars?.[v] ?? 0) * 524288)
         }
       }
       record = { start, count: size - start }
@@ -90,13 +90,14 @@ export function createFleet(device) {
 
   const painter = {
     begin() {},
-    add(model, pose, x, y, z, light) {
+    add(model, pose, x, y, z, light, floor, grade) {
       const big = Math.max(Math.hypot(pose[0], pose[1]), Math.hypot(pose[3], pose[4]), Math.hypot(pose[6], pose[7]))
       const i = mesh(model, false, Math.min(5, Math.max(1, Math.ceil(big * 1.7))))
       const data = meshes.data
       data[i] = x
       data[i + 1] = y
       data[i + 2] = z
+      data[i + 3] = model.scars ? grade : 0
       for (let a = 0; a < 9; a++) data[i + 4 + a + Math.floor(a / 3)] = pose[a]
       data.set(light, i + 16)
     },
@@ -115,6 +116,7 @@ export function createFleet(device) {
     const i = mesh(model, true, 0)
     const data = meshes.data
     data.set(center, i)
+    data[i + 3] = options.grade
     data.set(across, i + 4)
     data.set(forward, i + 8)
     data.set(up, i + 12)

@@ -37,6 +37,7 @@ import {
   LOCK_TIME, PARRY, playerCannonSight, pointNoseGun, roundHits, stepTurrets,
 } from '../gunnery.js'
 
+import { condition, damageTrail } from './condition.js'
 import { recordVictory } from '../ai/ranks.js'
 import { createWorld, generateMap, N, NM, NSHIFT } from './world.js'
 import { createTerrainRenderer } from './terrain-renderer.js'
@@ -340,7 +341,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let truce = 0 // seconds the enemy holds its fire: while the pilot has no jet, and a little after
   let foeGun = 0 // 0..1: how loud the enemy's guns are from here
   let burning = false // the jet the pilot left was shot down: it falls on fire
-  let hurtDue = 0
   // the enemy's missiles (lost: thrown off, it flies on blind for a moment and goes off)
   const inbound = Array.from({ length: 2 }, () => ({ on: false, lost: false, ally: null, from: -1, t: 0, lostT: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, s: 0, puff: 0 }))
   let foeMissileWait = 16 // seconds until the enemy may fire another
@@ -1103,7 +1103,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     foeGun = Math.max(foeGun, 1 / (1 + (d / 300) ** 2))
   }
 
-  const lead0 = () => jets[0]
   function stepInbound(dt) {
     const sc = jetSize()
     threatT = 99
@@ -1233,6 +1232,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     flash = Math.max(flash, 0.12)
     sound(loss ? 'hit' : 'deflect')
     if (!loss) return
+    const side = vx * Math.cos(lead.yaw) + vy * Math.sin(lead.yaw)
+    condition(lead.condition, hull, stats.hp, side > 0 ? -1 : 1)
     for (let k = 0; k < 4; k++) addDebris(lead.x, lead.y, lead.z, lead.vx * 0.6 + (hash8(k * 31 + smokeHead) - 128) * 0.4, lead.vy * 0.6 + (hash8(k * 17 + 3) - 128) * 0.4, 18 + hash8(k * 7 + 1) * 0.2, 4)
     if (hull <= 0) lostJet(cause, serial)
   }
@@ -1353,6 +1354,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     return (dx * mount.fx + dy * mount.fy + dz * fz) / (d * Math.hypot(mount.fx, mount.fy, fz))
   }
   const player = { j: null, slot: -1, type: stats.type, hp: hull, vz: 0, state: 0 }
+  function trailDamage(j, type, sc) {
+    const d = j.condition
+    if (Math.abs(d.grade) < 2 || (time < d.smokeAt && (Math.abs(d.grade) < 3 || time < d.sparkAt))) return
+    damageTrail(j, type, axes(j), time, sc, addSmoke, addDebris)
+  }
   function stepFoes(dt) {
     const sc = jetSize()
     const me = pilotAt()
@@ -1481,13 +1487,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     // the player's jet: left alone for a while it is patched up; badly hit, it trails smoke
     hullT += dt
     if (p.autoRepair && hullT > 6) heal(dt / 3)
-    if (ej === EJ_FLY && hull <= stats.hp / 2) {
-      hurtDue -= dt
-      if (hurtDue <= 0) {
-        hurtDue = hull <= 1.5 ? 0.03 : 0.07
-        addSmoke(lead0().x, lead0().y, lead0().z, 1.4 * sc + 0.6, 0, 0, hull <= 1.5 ? 0.7 : 0.45, 1.1, 2)
-      }
+    if (ej === EJ_FLY) {
+      const lead = jets[0]
+      condition(lead.condition, hull, stats.hp, 1)
+      trailDamage(lead, stats.type, sc)
     }
+    for (const ally of allies) if (ally.visual >= 0.35) trailDamage(ally.j, ally.type, sc)
+    for (const f of foes) if (f.state === 0 && f.visual >= 0.35) trailDamage(f.j, f.type, sc)
     // the sights: the enemy nearest dead ahead is locked on to once it has been held there a moment,
     // and stays locked for as long as it is kept roughly in front
     if (!armed() || !stats.hasRails) { lockOn = -1; lockT = 0 } else {
@@ -2670,12 +2676,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     // (and a hard turn right round costs it a good deal: the thrusters are spent on the turning)
     const bleed = flight.flipping ? 0.42 : 0
     energy += (1 - 0.2 * slope * (slope > 0 ? 1 - boost : 1) - bleed - energy) * (1 - Math.exp(-dt * (flight.flipping ? 2.6 : 1.1)))
-    const speed = stats.speed * (1 + (clamp(p.boost, 1, 4) - 1) * boost) * speedEase * energy * (has('speed') ? 1.35 : 1)
+    const lead = jets[0]
+    condition(lead.condition, hull, stats.hp, 1)
+    const speed = stats.speed * lead.condition.thrust * (1 + (clamp(p.boost, 1, 4) - 1) * boost) * speedEase * energy * (has('speed') ? 1.35 : 1)
     speedNow = speed
     spreadNow += (p.spread - spreadNow) * (1 - Math.exp(-dt * 11))
 
-    const lead = jets[0]
-    const maxRate = Math.max(0.1, stats.agility) * (has('agility') ? 1.5 : 1)
+    const maxRate = Math.max(0.1, stats.agility) * lead.condition.turn * (has('agility') ? 1.5 : 1)
     // how low and how high it may fly: it skims whatever ground lies ahead, with a little
     // room to spare, so it can get close but never hit anything; the ceiling is a setting
     const clearance = clamp(p.clearance, 2, 60)
@@ -2955,6 +2962,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       sunColor: sunlight.glass,
       sunPower: (1 + 0.1 * sunlight.warm - 0.55 * sunlight.night) * (1 - air.shade * 0.71) * (1 - air.core),
       discharge: air.light.intensity,
+      damage: lead.condition.grade,
+      thrust: lead.condition.thrust,
       dischargeSide: air.bolt ? clamp(((air.bolt.top.x - lead.x) * cs + (air.bolt.top.y - lead.y) * sn) /
         Math.max(46, air.bolt.distance), -1, 1) : 0,
       land(right, ahead) {
@@ -3014,6 +3023,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     worldLayer = null
     planes.draw(frame, {
       p, time, introT, sunlight, air, outlineCol, spreadNow, burn, boost, jetFade, scale: jetSize(),
+      lead: jets[0], guard: has('immune') ? Math.round(26 + 6 * Math.cos(time * 4)) : has('shield') ? -15 : 0,
       boarding: ej === EJ_DROP || ej === EJ_SEAL, climbTilt: flight.climbTilt,
       flameLength: flameLength(), flameBend: flameBend(), cockpit: cockpitIn(),
     }, { jets, wreck, foes, allies })
@@ -3186,6 +3196,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     /** how many more hits the player's jet will take, and how many it takes when whole */
     get hull() { return Math.ceil(hull) },
     get hullMax() { return stats.hp },
+    get condition() { return jets[0].condition },
     get aircraft() { return stats },
     get rescuing() { return ej !== EJ_FLY },
     /** the enemy's missiles thrown off by a roll so far */

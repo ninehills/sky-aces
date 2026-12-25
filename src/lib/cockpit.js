@@ -24,6 +24,43 @@ const GLASS = rgb(170, 226, 255)
 // how much each layer shifts as the head moves: the nearer it is, the more
 const NEAR = { canopy: 0.3, glass: 0.5, panel: 0.72, deck: 1, lever: 1.12, stick: 1.32, rear: 1.65 }
 
+const fractures = [
+  [[0, 0], [-5, -3], [-12, -2], [-14, -6], [-27, -9]],
+  [[0, 0], [-3, 5], [-3, 12], [-8, 15], [-11, 25]],
+  [[0, 0], [5, 2], [11, -2], [18, 1], [29, -3]],
+  [[0, 0], [1, -6], [-2, -10], [-1, -16], [-7, -28]],
+  [[-12, -2], [-14, 3], [-23, 5], [-26, 10], [-41, 9]],
+  [[-8, 15], [-17, 18], [-19, 28], [-24, 33], [-26, 49]],
+  [[0, 0], [-12, -2], [-3, 5], [5, 2], [1, -6], [-5, -3]],
+  [[0, 0], [6, 8], [6, 15], [15, 21], [17, 29], [21, 33]],
+  [[-1, -16], [4, -21], [3, -26], [9, -34], [21, -36]],
+]
+
+function drawCracks(fb, art, live, offset) {
+  const { W, H, s, cx } = art
+  const side = Math.sign(live.damage)
+  const severe = Math.abs(live.damage) > 2
+  const x = cx + side * Math.min(cx * 0.76, s * 143) + offset.x
+  const y = 88 * s + offset.y
+  const opacity = Math.round(live.inPlace * ((severe ? 148 : 112) + 80 * live.discharge))
+  for (let n = 0; n < (severe ? fractures.length : 4); n++) {
+    const line = fractures[n]
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1], b = line[i]
+      const steps = Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) * s)
+      const weight = Math.round(opacity * (1 - 0.64 * i / line.length))
+      for (let k = 0; k < steps; k++) {
+        const px = Math.round(x + side * (a[0] + (b[0] - a[0]) * k / steps) * s)
+        const py = Math.round(y + (a[1] + (b[1] - a[1]) * k / steps) * s)
+        if (px < 0 || px >= W || py < 0 || py >= H - 1) continue
+        const at = py * W + px
+        fb[at] = mix(fb[at], GLASS, weight)
+        if (i <= 2) fb[at + W] = mix(fb[at + W], BLACK, weight >> 1)
+      }
+    }
+  }
+}
+
 function sunBand(fb, row, left, right, xa, xb, sh0, sh1, light, dither) {
   const begin = Math.max(left, Math.ceil(xa))
   const end = Math.min(right, Math.ceil(xb))
@@ -319,6 +356,7 @@ export function drawCockpit(fb, art, live) {
 
   // (the hoop is further from the light's path, so it catches less of it)
   const canopyLight = light && live.discharge <= 0.05 ? { ...light, k: light.k >> 1 } : light
+  if (Math.abs(live.damage) >= 2) drawCracks(fb, art, live, oCanopy)
   lay(fb, art, art.canopy, oCanopy.x, oCanopy.y, oCanopy.f, -art.pad, H + art.pad, canopyLight)
   drawHud(fb, art, live, oGlass.x, oGlass.y)
   lay(fb, art, art.panel, oPanel.x, oPanel.y, oPanel.f, art.panelTop, H + art.pad, light)

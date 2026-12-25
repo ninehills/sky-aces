@@ -55,6 +55,13 @@ fn exhaust(id: u32, row: u32, lane: u32) {
   }
 }
 
+fn aircraftColor(point: vec4f, grade: f32) -> u32 {
+  let code = u32(point.w);
+  let mask = code >> 19u;
+  let damaged = grade * point.x > 0.0 && mask > 0u && (mask >> 2u) <= u32(abs(grade));
+  return select(code & 127u, 56u + (mask & 3u), damaged);
+}
+
 fn jetSlice(id: u32, point: vec4f) {
   let grid = parts[id].grid;
   let layer = parts[id].layers[u32(point.z)];
@@ -64,8 +71,8 @@ fn jetSlice(id: u32, point: vec4f) {
   if (den < 0.2) { return; }
   let m = view.lens.x / den;
   let xy = view.bounds.zw + 0.5 + vec2f(m * p.x, layer.x - m * (p.z + view.lens.z * p.y));
-  let color = (u32(point.w) & 127u) + select(96u, 0u, point.x < 0.0);
-  let order = (u32(layer.y) + 1u) * 4096u + (u32(point.w) >> 7u);
+  let color = aircraftColor(point, parts[id].base.w) + select(96u, 0u, point.x < 0.0);
+  let order = (u32(layer.y) + 1u) * 4096u + ((u32(point.w) >> 7u) & 4095u);
   let mark = (parts[id].range.z << 27u) | (order << 9u) | color;
   for (var i = u32(grid.x); i < u32(grid.x + grid.y); i++) {
     stamp(vec2i(floor(xy + offsets[i] * (m * grid.z))), mark);
@@ -97,12 +104,12 @@ fn aircraft(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) l
   }
   if (batch.y + lane >= spec.y) { return; }
   let v = points[spec.x + batch.y + lane];
-  let d = u32(v.w) >> 7u;
+  let d = (u32(v.w) >> 7u) & 4095u;
   let normal = vec3f(f32(d % 3u), f32((d / 3u) % 3u), f32(d / 9u)) - 1.0;
   let direction = parts[id].light.xyz;
   let brightness = dot(normal, direction) * inverseSqrt(max(0.00001, dot(normal, normal) * dot(direction, direction)));
   let tone = select(select(96u, 192u, brightness > 0.62), 0u, brightness < -0.45);
-  let color = (spec.z << 27u) | ((u32(v.w) & 127u) + tone);
+  let color = (spec.z << 27u) | (aircraftColor(v, parts[id].base.w) + tone);
   let center = parts[id].base.xyz + axes * v.xyz;
   for (var i = 0u; i < count; i++) {
     let p = center + grid[i];

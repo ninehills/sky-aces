@@ -42,6 +42,13 @@ export function paintPalette([dim, palette, lit], colors, timeOfDay) {
     const rgb = family === 3 ? color : grade(tint(color, family, colors[family]), timeOfDay, amount)
     palette[index] = pack(...rgb)
   }
+  const marks = [[20, 22, 33], [42, 42, 49], [82, 69, 62], [167, 166, 159]]
+  for (let i = 0; i < marks.length; i++) {
+    const [r, g, b] = grade(marks[i], timeOfDay, amount)
+    dim[56 + i] = pack(r * 0.78, g * 0.78, b * 0.78)
+    palette[56 + i] = pack(r, g, b)
+    lit[56 + i] = pack(r * 1.18, g * 1.18, b * 1.18)
+  }
   for (const [index, , , , family] of JET_PALETTE) {
     lit[index] = family < 3 && palette[index + 1] ? palette[index + 1] : palette[index]
     dim[index] = family < 3 && palette[index - 1] ? palette[index - 1] : palette[index]

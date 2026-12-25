@@ -71,7 +71,9 @@ function drawRadar(v, art, live) {
   glass(v, r)
 }
 
-function profile(j, r, A) {
+const damageLight = [0, rgb(240, 199, 83), rgb(255, 142, 66), rgb(255, 76, 58)]
+
+function profile(j, r, A, damage) {
   const fit = Math.min((r.h - 8) / j.h, (r.w * 0.5) / j.w)
   const jw = Math.round(j.w * fit)
   const jh = Math.round(j.h * fit)
@@ -84,16 +86,17 @@ function profile(j, r, A) {
       const c = at(x, y)
       if (c === 0) continue
       const rim = at(x - 1, y) === 0 || at(x + 1, y) === 0 || at(x, y - 1) === 0 || at(x, y + 1) === 0
-      pixels[y * jw + x] =  c === 2 ? (rim ? A[2] : A[3]) : c === 3 ? CRT[5] : rim ? CRT[2] : CRT[3]
+      const affected = damage * (x - jw * 0.5) > 0 && y > jh * 0.34 && (Math.abs(x - jw * 0.5) > jw * 0.1 || y > jh * 0.65)
+      pixels[y * jw + x] = affected ? damageLight[Math.abs(damage)] : c === 2 ? (rim ? A[2] : A[3]) : c === 3 ? CRT[5] : rim ? CRT[2] : CRT[3]
     }
   }
-  return { pixels, jw, jh, jx, jy, jet: j }
+  return { pixels, jw, jh, jx, jy, jet: j, damage }
 }
 
 function drawStatus(v, art, live) {
   const r = art.status, t = live.time, A = art.pal.hot
   const R = x => Math.round(x * art.s)
-  if (r.symbol?.jet !== live.jet) r.symbol = profile(live.jet, r, A)
+  if (r.symbol?.jet !== live.jet || r.symbol.damage !== live.damage) r.symbol = profile(live.jet, r, A, live.damage)
   const { pixels, jw, jh, jx, jy } = r.symbol
   for (let y = 0; y < r.h; y++) v.box(r.x, r.y + y, r.x + r.w, r.y + y + 1, CRT[y & 1])
   for (let y = 0, i = 0; y < jh; y++) {
@@ -111,8 +114,11 @@ function drawStatus(v, art, live) {
     v.box(bx - 1, by - 1, bx + bw + 1, by + bh + 1, CRT[3])
     v.box(bx, by, bx + bw, by + bh, CRT[0])
     const level = clamp(0.5 + 0.45 * live.boost + (hash(((t * 9) | 0) + e * 31) - 128) / 2600, 0, 1)
-    const filled = Math.round(bh * level)
-    for (let y = 0; y < filled; y++) if (y % 3 !== 2) v.box(bx + 1, by + bh - 1 - y, bx + bw - 1, by + bh - y, y > bh * 0.8 ? A[4] : CRT[4])
+    const hit = live.damage * (e ? 1 : -1) > 0
+    const loss = hit ? 1 - live.thrust : 0
+    const color = hit ? damageLight[Math.abs(live.damage)] : CRT[4]
+    const filled = Math.round(bh * level * (1 - loss * 2))
+    for (let y = 0; y < filled; y++) if (y % 3 !== 2) v.box(bx + 1, by + bh - 1 - y, bx + bw - 1, by + bh - y, !hit && y > bh * 0.8 ? A[4] : color)
     v.box(bx, r.y + 2, bx + bw, r.y + 4, CRT[3])
   }
   v.text(r.x + 3, r.y + r.h - 7, String(Math.round(live.speed * 4.2)).padStart(3, '0'), CRT[4])

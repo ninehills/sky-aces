@@ -31,6 +31,7 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 .kill-count, .ordnance > span + span { border-left: 2px solid #456180; padding-left: 10px }
 .kill-count svg { color: var(--amber) }
 .hp-gauge { color: var(--green) }
+.flight-status[data-worn=true] .hp-gauge { color: var(--amber) }
 .flight-status[data-low=true] .hp-gauge { color: var(--red) }
 .hp-ticks, .rails { display: flex; gap: 2px }
 .hp-ticks i, .rails i { display: block; width: 6px; height: 10px; background: #415770 }

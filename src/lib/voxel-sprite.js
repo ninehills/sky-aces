@@ -1,3 +1,4 @@
+import { scarInk } from './eject/condition.js'
 import { blend } from './eject/pixels.js'
 // A small voxel model drawn as pixel art, from any side: the pilot and his seat.
 //
@@ -99,7 +100,7 @@ export function createVoxelPainter() {
      * `light` is where the light comes from in the model's own axes (across, forward, up);
      * voxels below `floor` (in voxels above the pivot) are left out.
      */
-    add(m, pose, px, py, pd, light, floor = -1e9) {
+    add(m, pose, px, py, pd, light, floor = -1e9, grade) {
       // surfaces turned to the light are a tone lighter, those turned away a tone darker
       const ll = Math.hypot(light[0], light[1], light[2]) || 1
       for (let i = 0; i < 27; i++) {
@@ -137,7 +138,8 @@ export function createVoxelPainter() {
         const sx = bx + a * pose[0] + b * pose[3] + c * pose[6]
         const sy = by + a * pose[1] + b * pose[4] + c * pose[7]
         const sd = pd + a * pose[2] + b * pose[5] + c * pose[8]
-        const code = m.c[v] + (tone[m.d[v]] << 8)
+        const base = grade ? scarInk(m.c[v], m.scars[v], a, grade) : m.c[v]
+        const code = base + (tone[m.d[v]] << 8)
         for (let o = 0; o < no; o++) {
           const x = Math.round(sx + offX[o])
           const y = Math.round(sy + offY[o])

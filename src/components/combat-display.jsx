@@ -38,7 +38,7 @@ export function CombatDisplay({ note, step, rewards, weapons, intel, score, hull
         </div>
       )}
       {weapons && (
-        <div className="flight-status pixel-box" data-low={hull[0] <= 2}>
+        <div className="flight-status pixel-box" data-worn={hull[0] <= hull[1] * 0.55} data-low={hull[0] <= Math.max(2, Math.ceil(hull[1] * 0.28))}>
           <span className="model-label">{model.label}</span>
           <span className="hp-gauge" aria-label={`生命 ${hull[0]} / ${hull[1]}`}>
             <PixelIcon name="hull" />

@@ -61,6 +61,7 @@ export function flyPlayer(lead, flight, input, view, options) {
   let dz = speed * Math.sin(round) * dt
   if (!inLoop && !commit) {
     // … flattening out as it comes to the ground, or to its ceiling
+    if (dz > 0) dz *= lead.condition.climb
     if (dz < 0) dz *= clamp((lead.z - altLo) / 14, 0, 1)
     else dz *= clamp((altHi - lead.z) / 14, 0, 1)
   }

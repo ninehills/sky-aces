@@ -100,7 +100,7 @@ function visibility() {
 }
 
 function lightning(hz, reward) {
-  const scene = sortie({ bombers: reward ? 6 : 0, foeFire: reward === 'armor' }, reward)
+  const scene = sortie({ bombers: reward ? 2 : 0, foeFire: reward === 'armor' }, reward)
   const air = scene.weather
   let fired = false, received = false, entered = -1, hit = -1, echo = -1, crack = -1
   let expected = Infinity
@@ -130,6 +130,7 @@ function lightning(hz, reward) {
       hit = air.tick
       assert.ok(hit - entered > 0.22)
       const loss = reward === 'shield' || reward === 'immune' ? 0 : 3
+      assert.equal(hull, scene.hullMax)
       assert.equal(scene.hull, hull - loss)
       assert.equal(air.strikeLoss, loss)
       assert.equal(air.strikeGuard, loss ? '' : reward)

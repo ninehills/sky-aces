@@ -1,4 +1,5 @@
 import { JET_W, JET_H, JET_L, JET_PIVOT_K, JET_PIVOT_Y, decodeJet } from './jet-model.js'
+import { scarMap } from './eject/condition.js'
 import { shellOf, createVoxelPainter } from './voxel-sprite.js'
 import { newPalette, paintPalette } from './palette.js'
 import { byType, BARREL_LENGTH, newTurrets, turretMounts } from './aircraft.js'
@@ -211,15 +212,19 @@ const builders = {
 const models = new Map()
 
 function model(name) {
-  if (!models.has(name)) models.set(name, builders[name]())
+  if (!models.has(name)) {
+    const geometry = builders[name]()
+    if (geometry.plan) geometry.scars = scarMap(name, geometry.x, geometry.y)
+    models.set(name, geometry)
+  }
   return models.get(name)
 }
 
-export function composeAircraft(painter, type, pose, light, cx, cy, time, turrets, burn) {
+export function composeAircraft(painter, type, pose, light, cx, cy, time, turrets, burn, grade) {
   const body = model(type)
   const scale = Math.max(Math.hypot(pose[0], pose[1]), Math.hypot(pose[3], pose[4]), Math.hypot(pose[6], pose[7]))
   painter.begin(cx, cy, (body.reach + 12) * scale * 1.25)
-  painter.add(body, pose, cx, cy, 0, light)
+  painter.add(body, pose, cx, cy, 0, light, -1e9, grade)
   if (type === 'fighter') return
   const part = (name, a, b, h, transform) => {
     const offset = (i) => a * pose[i] + b * pose[i + 3] + h * pose[i + 6]
@@ -266,7 +271,7 @@ export function aircraftIcon(type) {
   const painter = createVoxelPainter()
   const scale = { fighter: 1.1, interceptor: 0.94, bomber: 0.73 }[type]
   const pose = [0.9, 0.32, -0.42, 0.44, -0.62, 0.72, 0, -0.85, -0.69].map((n) => n * scale)
-  composeAircraft(painter, type, pose, [-0.5, 0.35, 1], width / 2, height / 2, 0.1, newTurrets(), 1)
+  composeAircraft(painter, type, pose, [-0.5, 0.35, 1], width / 2, height / 2, 0.1, newTurrets(), 1, 0)
   const palettes = newPalette()
   paintPalette(palettes, byType[type].colors, { night: 0, dusk: 0, dawn: 0 })
   painter.end(pixels, null, width, height, 0, palettes, 0xff160f0e, 3, null)

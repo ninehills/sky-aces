@@ -1,3 +1,5 @@
+import { createCondition } from './condition.js'
+
 export const TRAIL_N = 160
 export const LOOP_T = 3.6 // seconds a loop takes
 
@@ -5,6 +7,7 @@ export function makeJet(x, y, z, yaw) {
   return {
     x, y, z, yaw, yawRate: 0, roll: 0, pitch: 0, stunt: -1, stuntDir: 1, stuntDelay: 0, loop: -1, loopDir: 1, loopDelay: 0, vx: 0, vy: 0,
     trail: [new Float32Array(TRAIL_N * 4), new Float32Array(TRAIL_N * 4)],
+    condition: createCondition(),
     trailHead: 0, trailLen: 0, g: 0, lastTrailX: x, lastTrailY: y,
     lid: 0, glass: true, away: false,
   }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
 import { createScene } from '../src/lib/eject/scene.js'
+import { generateClouds } from '../src/lib/weather/field.js'
 import { generateMap } from '../src/lib/eject/world.js'
 
 const calm = {
@@ -77,6 +78,40 @@ function wingLoss() {
   assert.equal(promoted[0].victories, 1)
 }
 
+function damagedSortie() {
+  const p = { ...calm, playerType: 'fighter', seed: 2, weather: 'thunder', clouds: defaults.clouds }
+  const prepared = { ...map, volume: generateClouds(p.seed) }
+  const route = { ...p, clouds: 0, weather: 'clear' }
+  const flights = [false, true].map(weapons => {
+    const scene = createScene({ ...p, weapons }, undefined, undefined, prepared)
+    scene.resize(320, 180)
+    scene.setKeys(0.1, 0, false)
+    scene.setKeys(0, 0, false)
+    for (let i = 0; i < 738; i++) scene.step(1 / 60)
+    scene.setParams(route)
+    scene.setKeys(0.77, -0.46, false)
+    for (let i = 0; i < 103; i++) scene.step(1 / 60)
+    return scene
+  })
+  const [sound, hit] = flights
+  const a = sound.radar.me, b = hit.radar.me
+  assert.equal(sound.hull, 6)
+  assert.equal(hit.hull, 3)
+  assert.equal(Math.abs(hit.condition.grade), 2)
+  const speed = m => Math.hypot(m.vx, m.vy, m.vz)
+  assert.ok(speed(b) < speed(a) * 0.98 && speed(b) > speed(a) * 0.89)
+  assert.ok(b.yaw < a.yaw - 0.04)
+  assert.ok(b.vz < a.vz * 0.95 && b.vz > a.vz * 0.78)
+  hit.setParams({ ...route, autoRepair: true })
+  hit.setKeys(0, 0, false)
+  for (let i = 0; i < 60 * 16; i++) hit.step(1 / 60)
+  assert.equal(hit.hull, hit.hullMax)
+  const { grade, thrust, turn, climb } = hit.condition
+  assert.deepEqual([Math.abs(grade), thrust, turn, climb], [0, 1, 1, 1])
+}
+
+damagedSortie()
+console.log('通过同航线雷击受损前后的速度、转向、爬升和完整维修验证')
 wingLoss()
 const attacks = promotions('interceptor')
 assert.ok(attacks.has('missile'))

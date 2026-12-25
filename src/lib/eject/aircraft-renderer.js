@@ -8,6 +8,8 @@ import { composeAircraft } from '../airframes.js'
 import { createVoxelPainter } from '../voxel-sprite.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
+import { createPaint } from './paint.js'
+import { scarInk, scarMap } from './condition.js'
 import { blend } from './pixels.js'
 
 const FLAME_MAX = 6 // smooth flames: two a jet
@@ -85,7 +87,8 @@ function fighterGeometry() {
   if (lidB0 > lidB1) { lidB0 = 6; lidB1 = 14; lidY0 = Math.round(PIV_Y) + 3 } // a jet with no glass: a guess
   const SEAT_B = (lidB0 + lidB1) / 2
   const SEAT_H = lidY0 - PIV_Y
-  const model = { sliceA, sliceB, sliceC }
+  const scars = sliceA.map((row, i) => scarMap('fighter', row, sliceB[i]))
+  const model = { sliceA, sliceB, sliceC, scars }
   return { model, firstSlice, lidB0, lidB1, lidY0, SEAT_B, SEAT_H }
 }
 
@@ -98,8 +101,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     interceptor: { forward: 17, height: 4 },
     bomber: { forward: 20, height: 5 },
   }
-  const [jetPalDim, jetPal, jetPalLit] = inkPals
-  const [foePalDim, foePal, foePalLit] = enemyPals.fighter
+  const paint = createPaint()
   // Smooth flames are not drawn into the picture: the fire layer over it draws them. For each:
   // nozzle x y, a point straight behind it x y, tip x y (frame px), radius at the nozzle,
   // how much larger things are at the tip, thrust 0..1, strength 0..1, how much of the nozzle,
@@ -117,7 +119,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
   const pose = new Float64Array(9)
   const lightIn = new Float64Array(3)
   const planePainter = createVoxelPainter()
-  function drawAirframe(frame, stateNow, { j, type, turrets, state }, palette, opacity) {
+  function drawAirframe(frame, stateNow, { j, type, turrets, state }, base, opacity) {
     const { W, H, fb, zbuf, vQ, vS, vCx, vCy, vCos, vSin, vTan, colLo, colHi, rowLo, rowHi, screenPoint } = frame
     const { p, time, sunlight, outlineCol, spreadNow, burn, scale } = stateNow
     if (opacity < 0.004 || j.away) return
@@ -143,14 +145,15 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     transform(3, ax.fx, ax.fy, ax.fz, 1)
     transform(6, ax.ux, ax.uy, ax.uz, stretch)
     const flame = state === 0 && stretch < 2.6 ? burn * p.afterburner : 0
+    const palette = paint.shell(ax, base, stateNow, j)
     const brush = frame.fleet?.airframe(distance, opacity, outlineCol, palette) ?? planePainter
-    composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame)
+    composeAircraft(brush, type, pose, lightIn, cx, cy, time, turrets, flame, j.condition.grade)
     if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)
   }
 
   function drawJet(frame, state, j, index) {
     const { W, H, fb, zbuf, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, jetMask, backdrop } = frame
-    const { p, time, sunlight, outlineCol, introT, spreadNow, burn, boost, jetFade, scale: sc,
+    const { p, time, outlineCol, introT, spreadNow, burn, boost, jetFade, scale: sc,
       boarding, climbTilt, flameLength, flameBend, cockpit } = state
     if (j.type && j.type !== 'fighter') {
       drawAirframe(frame, state, { j, type: j.type, turrets: j.turrets, state: index < 0 ? 1 : 0 }, inkPals, jetFade)
@@ -199,23 +202,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     const _fb = fb
     const _mk = jetMask
     const _zb = zbuf
-    // light: which way each half of the jet faces the sun
-    const lx = -sunlight.sunX
-    const ly = -sunlight.sunY
-    const lz = 1.1
-    const ll = Math.sqrt(lx * lx + ly * ly + lz * lz)
-    const litAt = 0.9 - 0.16 * sunlight.night
-    const dimAt = 0.66 - 0.26 * sunlight.night
-    const lit = (side) => {
-      const nx = ax.ux + side * 0.4 * ax.rx
-      const ny = ax.uy + side * 0.4 * ax.ry
-      const nz2 = ax.uz + side * 0.4 * ax.rz
-      const b = (nx * lx + ny * ly + nz2 * lz) / (ll * Math.sqrt(nx * nx + ny * ny + nz2 * nz2))
-      if (j.foe) return b > litAt ? foePalLit : b < dimAt ? foePalDim : foePal
-      return b > litAt ? jetPalLit : b < dimAt ? jetPalDim : jetPal
-    }
-    const palL = lit(-1)
-    const palR = lit(1)
+    const [palL, palR] = paint.stack(ax, j.foe ? enemyPals.fighter : inkPals, state, j)
     let x0 = W
     let y0 = H
     let x1 = -1
@@ -390,7 +377,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
     if (frame.fleet && !lidUp) {
       frame.fleet.jet(model, {
         center: [cU, cV, cW], across: [rU, rV, rW], forward: [fU, fV, fW], up: [uU, uV, uW],
-        palL, palR, outline: outlineCol, fade, order: sliceOrder, drop: dropOf, spread: spreadNow, m0, sc,
+        grade: j.condition.grade, palL, palR, outline: outlineCol, fade, order: sliceOrder, drop: dropOf, spread: spreadNow, m0, sc,
         nOff, offX, offY, flameLen: flameOn && !smooth ? flameLen : 0, flameWide, flamePal, bend, arch, boost, behind, puy,
       })
       if (flameOn && smooth) smoothFlames()
@@ -417,7 +404,8 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
         const den = 1 + q * V
         if (den < 0.2) continue
         const m = S / den
-        const col = a < 0 ? palL[C[v]] : palR[C[v]]
+        const ink = j.condition.grade ? scarInk(C[v], model.scars[y][v], a, j.condition.grade) : C[v]
+        const col = a < 0 ? palL[ink] : palR[ink]
         const px = vCx + m * (bU + a * rU + b * fU)
         const py = vCy - m * (bW + a * rW + b * fW + tn * V) + drop
         const k = m / m0
@@ -535,6 +523,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, flamePal,
 
   function draw(frame, state, { jets, wreck, foes, allies }) {
     const { cam, vSin, vCos } = frame
+    paint.prepare(frame, state)
     if (state.air.obscured) {
       drawJet(frame, state, jets[0], 0)
       return

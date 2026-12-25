@@ -12,9 +12,9 @@ function flyBomber(foe, player, speed, time, dt, groundAt) {
   const cruise = speed * byType.bomber.speed / byType.fighter.speed
   const desired = foe.regroup ? Math.max(speed * 1.65, Math.hypot(player.vx, player.vy) * 1.45) : cruise
   const current = Math.hypot(j.vx, j.vy) || cruise
-  const velocity = current + (desired - current) * (1 - Math.exp(-dt * 1.4))
+  const velocity = current + (desired * j.condition.thrust - current) * (1 - Math.exp(-dt * 1.4))
   const goal = Math.hypot(dx, dy) > 460 ? clamp(turn * 0.52, -0.31, 0.31) : 0.1 * Math.sin(time * 0.28 + foe.wob)
-  j.yawRate += (goal - j.yawRate) * (1 - Math.exp(-dt * 1.5))
+  j.yawRate += (goal * j.condition.turn - j.yawRate) * (1 - Math.exp(-dt * 1.5))
   j.yaw += j.yawRate * dt
   j.roll += (j.yawRate - j.roll) * (1 - Math.exp(-dt * 2.5))
   j.vx = Math.sin(j.yaw) * velocity
@@ -23,7 +23,7 @@ function flyBomber(foe, player, speed, time, dt, groundAt) {
   j.y += j.vy * dt
   const clearance = groundAt(j.x + j.vx, j.y + j.vy) + 40
   const targetZ = Math.max(clearance, player.z + 19 + Math.sin(foe.wob * 2) * 18)
-  foe.vz = clamp((targetZ - j.z) * 0.32, -14, 16)
+  foe.vz = clamp((targetZ - j.z) * 0.32, -14, 16 * j.condition.climb)
   j.z += foe.vz * dt
   j.pitch += (Math.atan2(foe.vz, velocity) - j.pitch) * (1 - Math.exp(-dt * 2))
 }
@@ -92,6 +92,8 @@ export function patrol(f, target, { speed, dt, time, drill, groundAt }, hunted) 
     want = pass.turn
     sp = pass.speed
   }
+  sp *= j.condition.thrust
+  want *= j.condition.turn
   j.yawRate += (want - j.yawRate) * (1 - Math.exp(-dt * 2.2))
   j.yaw += j.yawRate * dt
   j.roll += (clamp(j.yawRate / 0.9, -1.2, 1.2) * 0.9 - j.roll) * (1 - Math.exp(-dt * 4))
@@ -103,7 +105,7 @@ export function patrol(f, target, { speed, dt, time, drill, groundAt }, hunted) 
   j.y += j.vy * dt
   const level = f.atk || drill ? lead.z : lead.z + 26 * Math.sin(time * 0.31 + f.wob)
   const goal = Math.max(groundAt(j.x + j.vx * 0.8, j.y + j.vy * 0.8) + 30, groundAt(j.x, j.y) + 22, level)
-  const dz = clamp((goal - j.z) * (1 - Math.exp(-dt * 1.2)), -(f.atk ? 70 : 34) * dt, (f.atk ? 80 : 46) * dt)
+  const dz = clamp((goal - j.z) * (1 - Math.exp(-dt * 1.2)), -(f.atk ? 70 : 34) * dt, (f.atk ? 80 : 46) * dt * j.condition.climb)
   j.z += dz
   if (dt > 0) f.vz = dz / dt
   const pitch = f.atk && dist > 80 ? Math.atan2(az, Math.hypot(ax, ay)) : dz / Math.max(dt * v, 1e-4)
