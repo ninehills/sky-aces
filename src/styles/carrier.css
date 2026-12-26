@@ -1,0 +1,102 @@
+.carrier-hud, .boss-incoming {
+  text-shadow: 1px 2px #050b18; pointer-events: none; position: absolute; left: 50%; translate: -50% 0;
+  top: var(--top); text-align: center; white-space: nowrap; z-index: 3;
+}
+.boss-incoming {
+  top: 21%; background: #290e22df; border-block: 3px solid #fa7053; color: #ffbf63;
+  padding: 9px 32px; display: grid; gap: 5px; animation: warning-in .28s steps(6) both;
+}
+.boss-incoming b { font-size: 24px; letter-spacing: 4px }
+.boss-incoming span { color: var(--light); letter-spacing: 1px }
+.carrier-hud {
+  width: 368px; background: #0d182cee; color: var(--light); display: grid; gap: 5px;
+  padding: 6px 9px 4px; border: 2px solid #080e1d; box-shadow: 0 3px #08101e7d, inset 0 2px #697dac;
+}
+.carrier-hud::before, .carrier-hud::after {
+  content: ''; position: absolute; background: #ff8950; width: 16px; height: 3px; box-shadow: 0 2px #9b3931;
+}
+.carrier-hud::before { left: 0 }
+.carrier-hud::after { right: 0 }
+.carrier-row, .carrier-route, .carrier-row :is(b, span), .node-strip > div, .carrier-route button {
+  display: flex; align-items: center; gap: 5px; justify-content: space-between;
+}
+.carrier-row b { font-size: 16px; color: #ffe4a1; letter-spacing: 1px }
+.carrier-row b svg { color: #ff9462; width: 24px; height: 19px }
+.barrier-label { color: #ff8360 }
+.carrier-hud[data-shield=true] .barrier-label { color: #ffdf62 }
+.carrier-hud[data-hit=true] .barrier-label { color: #fff }
+.drone-meter { color: var(--light) }
+.drone-meter svg { color: #ffa683 }
+.carrier-hud i { font-style: normal; color: #b7cce3 }
+.carrier-life { height: 13px; border: 2px solid #030c1b; background: #412239; position: relative }
+.carrier-life::before {
+  content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1px), #150d27 5%);
+}
+.carrier-life i, .node-strip i { display: block; height: 100%; background: #ef5e43; box-shadow: inset 0 2px #ffb075 }
+.node-strip { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 4px }
+.node-strip > div { gap: 4px; background: #37322c; padding: 2px 5px; color: #e0c078 }
+.node-strip > div > span { flex: 1; background: #070f21; height: 6px }
+.node-strip i { background: #977035; box-shadow: inset 0 2px #dcb85a }
+.node-strip [data-open=true] { background: #4c2918; outline: 1px solid #ffbb58; color: #fff3ba }
+.node-strip [data-open=true] i { background: #ffad3e; box-shadow: inset 0 2px #fff381 }
+.node-strip [data-destroyed=true] { background: #161927; color: #c4755c }
+.carrier-route { min-height: 19px; justify-content: center; gap: 15px }
+.carrier-route strong { font-size: 14px; color: var(--amber) }
+.carrier-route button {
+  font-size: 12px; background: var(--tile); color: var(--muted); pointer-events: auto; gap: 4px; padding-inline: 6px;
+}
+.carrier-route button[aria-pressed=true] { color: var(--cyan); background: #144653 }
+.carrier-route kbd { color: #fff; font-size: 12px; background: none; box-shadow: none; padding: 0; min-width: auto }
+.carrier-alert {
+  position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; width: max-content;
+  background: #152a3beb; border-left: 3px solid var(--amber); color: #ffe79a; padding: 3px 9px;
+}
+.carrier-alert[data-threat=true] { background: #601d2b; color: #fff1d5; border-color: #ff653b; animation: missile-pulse .4s steps(2) infinite }
+.flight-screen:has(.carrier-hud) .battle-messages { top: calc(var(--top) + 110px) }
+.flight-screen:has(.carrier-hud) .score-banner:not(.debrief) .victory-wing { display: none }
+.standings-scroll td:nth-child(2) i { display: inline-block; color: var(--amber); margin-right: 4px; vertical-align: middle }
+.score-surface[data-victory=true]::before, .score-surface[data-victory=true]::after { width: 28%; background: var(--amber) }
+.score-surface[data-victory=true] h2 { color: #fff4b7 }
+@keyframes missile-pulse { to { background: #a23930 } }
+@keyframes warning-in { from { clip-path: inset(44% 42%) } to { clip-path: inset(0) } }
+@container (width < 1120px) {
+  .carrier-hud { width: 295px; padding: 4px 6px; gap: 3px }
+  .carrier-row b { font-size: 12px }
+  .carrier-row b svg { width: 18px; height: 14px }
+  .carrier-route { gap: 9px }
+  .carrier-route strong { font-size: 12px }
+  .node-strip > div { padding-inline: 3px }
+  .flight-screen:has(.carrier-hud) .career-panel .rank-badge,
+  .flight-screen:has(.carrier-hud) .rank-meter > b + span { display: none }
+  .flight-screen:has(.carrier-hud) .battle-messages { top: calc(var(--top) + 96px) }
+}
+@container (width < 925px) and (height >= 525px) {
+  .carrier-hud { top: calc(var(--top) + 65px); width: min(346px, 96%) }
+  .flight-screen:has(.carrier-hud) .reward-rack { top: calc(var(--top) + 150px) }
+  .flight-screen:has(.carrier-hud) .reward-hud { padding-top: calc(var(--top) + 150px) }
+  .flight-screen:has(.carrier-alert) .reward-rack { top: calc(var(--top) + 174px) }
+  .flight-screen:has(.carrier-alert) .reward-hud { padding-top: calc(var(--top) + 174px) }
+  .flight-screen:has(.carrier-hud) .battle-messages { top: calc(var(--top) + 167px); margin-top: 24px }
+}
+@container (height < 525px) {
+  .carrier-hud { width: 234px; gap: 1px; padding: 2px 4px; top: max(4px,env(safe-area-inset-top)) }
+  .carrier-row b svg, .carrier-row i, .carrier-row .barrier-label svg, .carrier-route kbd, .node-strip svg { display: none }
+  .node-strip { gap: 3px }
+  .node-strip > div { padding: 0 4px }
+  .carrier-route { gap: 5px }
+  .carrier-route button { padding-inline: 2px }
+  .carrier-alert { padding: 2px 6px }
+  .flight-screen:has(.carrier-hud) .career-panel .rank-meter { display: none }
+  .flight-screen:has(.carrier-hud) .battle-messages { top: calc(var(--top) + 60px) }
+  .flight-screen:has(.carrier-hud) .help-actions button:is([aria-label=教程],[aria-label=操作说明]) { display: none }
+}
+@container (width < 560px) {
+  .carrier-hud { max-width: 92% }
+  .score-surface[data-victory=true] h2::before, .score-surface[data-victory=true] h2::after { display: none }
+}
+@container (width < 575px) and (height < 525px) {
+  .carrier-hud { top: calc(var(--top) + 63px); width: 262px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carrier-alert[data-threat=true], .boss-incoming { animation: none }
+}

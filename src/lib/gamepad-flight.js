@@ -44,6 +44,7 @@ export function gamepadFlight(scene, triggers, sendKeys, actions) {
     if (frame.pressed(3)) actions.view()
     if (frame.pressed(4)) scene.loop(1)
     if (frame.pressed(5)) scene.loop(-1)
+    if (frame.pressed(6)) scene.selectNode()
     if (!frame.held(2) || frame.pressed(2)) armed = true
     cannon(armed && frame.held(2))
     const { axes, buttons } = frame.pad

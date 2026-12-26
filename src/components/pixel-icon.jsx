@@ -19,6 +19,10 @@ const controls = {
   home: '18 3c 7e ff c3 db db db',
   left: '02 06 0e 1e 1e 0e 06 02',
   right: '40 60 70 78 78 70 60 40',
+  target: '66 81 99 24 24 99 81 66',
+  fire: '08 18 1c 5e 7e e7 e7 7e',
+  sealed: '3c 66 66 ff e7 e7 ff 7e',
+  trophy: '7e db db 7e 3c 18 18 7e',
   medal: '42 66 3c 18 3c 66 66 3c',
   restart: '0e 31 40 dc f8 60 01 3e',
   panel: '00 24 ff 24 00 48 ff 48',
@@ -64,6 +68,9 @@ const rewards = {
   'ally-fighter': '060 060 060 0f0 1f8 3fc 7fe fff 060 0f0 1f8 108',
   'ally-interceptor': '060 060 060 0f0 0f0 1f8 3fc 7fe 666 0f0 198 198',
   'ally-bomber': '060 060 060 666 fff fff 666 060 060 0f0 1f8 060',
+  life: '104 10e 104 100 380 7c0 fe0 ff0 540 100 380 280',
+  carrier: '000 000 060 168 3fc 7fe fff fff 5fa 264 060 000',
+  drone: '000 000 060 0f0 1f8 3fc 7fe f9f e07 402 000 000',
   jet: '060 060 060 0f0 1f8 3fc 7fe fff 666 060 1f8 108',
 }
 

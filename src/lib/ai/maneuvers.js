@@ -1,3 +1,4 @@
+import { spendStamina } from '../eject/roll.js'
 import { byType } from '../aircraft.js'
 import { clamp, wrapAngle } from '../eject/math.js'
 import { ENEMY_SHOT_SPEED, cannonIntercept, interceptTime, SHOT_LIFE } from '../gunnery.js'
@@ -28,7 +29,7 @@ export function decide(f, contact, context, skill, warning) {
   f.regroup = f.friendly && home > radius * (f.regroup ? 0.45 : 1)
   if (time >= b.until) b.maneuver = ''
   const defense = skill.defensive
-  if (!bomber && defense && warning.time < (defense === 2 ? 0.31 : 0.43) && time >= b.rollReady) {
+  if (!bomber && defense && warning.time < (defense === 2 ? 0.31 : 0.43) && time >= b.rollReady && spendStamina(j, f.type)) {
     j.stunt = 0
     j.stuntDir = Math.sin(warning.bearing - j.yaw) > 0 ? -1 : 1
     b.rollReady = time + (defense === 2 ? 2.35 : 6.8)

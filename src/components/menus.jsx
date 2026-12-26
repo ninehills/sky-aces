@@ -4,6 +4,7 @@ import { aircraft, byType } from '../lib/aircraft.js'
 import { baseline, upgradedLoadout } from '../lib/perks.js'
 import { SortieBreakdown } from './sortie-breakdown.jsx'
 import { CareerSummary } from './career.jsx'
+import { GameModes, BossChooser } from './game-modes.jsx'
 import { Brand } from './brand.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 import { FlightHelp } from './flight-help.jsx'
@@ -62,7 +63,7 @@ export function Record({ record }) {
 
 const types = ['random', ...aircraft.map(a => a.type)]
 
-export function Hangar({ map, settings, controls, launch, update, loading, record }) {
+export function Hangar({ map, settings, controls, launch, update, loading, record, mode, selectMode, showBoard }) {
   const [manual, setManual] = useState(false)
   const [focus, setFocus] = useState(-1)
   const { input } = useInput()
@@ -71,16 +72,24 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
     update('playerType', types[(types.indexOf(current) + dir + types.length) % types.length])
   }
   const train = () => launch(true)
-  const begin = () => launch(false)
+  const [choosing, setChoosing] = useState(false)
+  const challenge = () => {
+    selectMode('boss')
+    setChoosing(true)
+  }
+  const begin = () => mode === 'boss' ? challenge() : launch(false)
   const keys = useRef(null)
   keys.current = event => {
-    if (controls.open || focus >= 0 || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+    if (controls.open || choosing || focus >= 0 || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
     if (event.code === 'KeyI' || manual && event.code === 'Escape') {
       event.preventDefault()
       setManual(!manual)
       return
     }
     if (manual) return
+    if (event.code === 'KeyL') return showBoard()
+    if (event.code === 'KeyB') return challenge()
+    if (event.code === 'KeyN') return selectMode('normal')
     if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') swap(event.code === 'ArrowLeft' ? -1 : 1)
     if (event.code === 'KeyT') train()
     if (event.code === 'Enter' || event.code === 'Space') {
@@ -91,7 +100,10 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   }
   const commands = useRef(null)
   commands.current = frame => {
-    if (controls.open || manual || focus >= 0) return
+    if (controls.open || manual || choosing || focus >= 0) return
+    if (frame.pressed(1)) return showBoard()
+    if (frame.pressed(6)) return selectMode('normal')
+    if (frame.pressed(7)) return challenge()
     if (frame.pressed(4)) return setFocus(0)
     if (frame.pressed(11)) return setFocus(1)
     if (frame.pressed(5)) return setFocus(2)
@@ -123,11 +135,13 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
       {!manual && (
         <>
           <div className="hangar-tools">
+            <Command label="排行榜" icon="trophy" shortcut="L" padButton={1} show onClick={showBoard} />
             <DisplayControls controls={controls} />
             <Command label="操作说明" icon="help" shortcut="I" padButton={10} onClick={() => setManual(true)} />
           </div>
           <Brand />
           <div className="launch-area">
+            <GameModes mode={mode} normal={() => selectMode('normal')} challenge={challenge} />
             <div className="launch-line">
               <div className="pick-plane pixel-box">
                 <button aria-label="上一架飞机" onClick={() => swap(-1)}><Icon name="left" /></button>
@@ -141,20 +155,22 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
             </div>
             <div className="launch-buttons">
               <MenuButton icon="training" label="飞行训练" padButton={2} action={train} disabled={loading} />
-              <MenuButton icon="play" label="开始飞行" action={begin} primary shortcut="ENTER" padButton={0} disabled={loading} />
+              <MenuButton icon={mode === 'normal' ? 'play' : 'carrier'} label={mode === 'normal' ? '开始飞行' : '选择 BOSS'} action={begin} primary shortcut="ENTER" padButton={0} disabled={loading} />
               <MenuButton icon="panel" label="参数设置" padButton={3} action={controls.toggle} />
             </div>
           </div>
           {!!record.lifetime && <Record record={record} />}
         </>
       )}
+      {choosing && <BossChooser loading={loading} level={settings.enemyDifficulty} close={() => setChoosing(false)}
+        launch={opponent => launch(false, opponent)} />}
       {manual && <FlightHelp params={settings}
         model={upgradedLoadout(current === 'random' ? 'fighter' : current, settings, baseline)} close={() => setManual(false)} />}
     </section>
   )
 }
 
-export function PauseMenu({ career, command, score, sortie, map, location, region, record, model, resume, home, restart, help, settings, training, controls }) {
+export function PauseMenu({ career, command, score, match, sortie, map, location, region, record, model, resume, home, restart, help, settings, training, controls }) {
   const { pad } = useInput()
   const [selected, select] = useState(0)
   const options = [
@@ -191,7 +207,7 @@ export function PauseMenu({ career, command, score, sortie, map, location, regio
             击落 <b>{score.total}</b> 架　最高 <b>{score.best}</b> 连杀
           </div>
         </div>
-        {!training && <CareerSummary career={career} command={command} model={model} />}
+        {!training && <CareerSummary career={career} command={command} model={model} match={match} />}
         {!training && sortie && <SortieBreakdown report={sortie} />}
         <Record record={record} />
         <div className="pause-options">

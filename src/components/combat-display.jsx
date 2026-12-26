@@ -2,6 +2,7 @@ import { buttonName, PadKey, useInput } from './input.jsx'
 import { byType } from '../lib/aircraft.js'
 import { RewardDisplay } from './reward-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
+import { MAX_STAMINA, ROLL_COST } from '../lib/eject/roll.js'
 import { COMBO_WINDOW } from '../lib/eject/score.js'
 
 const stuntNames = { back: '后空翻', front: '前空翻', rollRight: '右滚转', rollLeft: '左滚转' }
@@ -33,6 +34,24 @@ export function BoostReadout({ ammo }) {
     <span className="boost-track" data-on={ammo.boosting} data-low={ammo.boostLevel <= 3}
       role="meter" aria-label="加力余量" aria-valuenow={ammo.boostLevel} aria-valuemin="0" aria-valuemax="12">
       <i style={{ width: ammo.boostLevel / 12 * 100 + '%' }} />
+    </span>
+  )
+}
+
+export function RollReadout({ ammo }) {
+  const { type, stamina, denied } = ammo
+  const cost = ROLL_COST[type]
+  const capacity = MAX_STAMINA / cost
+  const ready = Math.floor(stamina / cost)
+  return (
+    <span className="roll-meter" data-low={!ready} data-denied={denied} role="meter" aria-label="翻滚体力"
+      aria-valuenow={stamina} aria-valuemin={0} aria-valuemax={MAX_STAMINA}
+      aria-valuetext={denied ? '体力不足' : '可翻滚 ' + ready + ' 次'}>
+      {Array.from({ length: capacity }, (_, i) => {
+        const fraction = Math.max(0, Math.min(1, stamina / cost - i))
+        return <i key={i}><b data-ready={i < ready} style={{ width: (fraction * 100) + '%' }} /></i>
+      })}
+      {denied && <strong role="status">体力不足</strong>}
     </span>
   )
 }
@@ -82,7 +101,7 @@ export function CombatDisplay({ transmission, note, step, rewards, weapons, inte
         </div>
       )}
       {(rewards || score.banner) && weapons && !intel && !step && <RewardDisplay hud={rewards} score={score} />}
-      {!buttons && (weapons || ammo.boosting || ammo.boostLevel < 12) && (
+      {!buttons && (
         <div className="ordnance pixel-box">
           {weapons && <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '前炮 ×3'} <AmmoReadout ammo={ammo} missile={false} /></span>}
           {weapons && (ammo.hasRails
@@ -90,6 +109,7 @@ export function CombatDisplay({ transmission, note, step, rewards, weapons, inte
             : <span className="auto-guns">自动炮塔 ×2</span>)}
           {weapons && ammo.focused && <span className="aiming">精瞄</span>}
           <span className="boost-slot"><PadKey index={7} /><PixelIcon name="boost" scale={1} /><span>加力</span><BoostReadout ammo={ammo} /></span>
+          <span className="roll-slot"><PadKey index={0} /><PixelIcon name="agility" scale={1} /><span>翻滚</span><RollReadout ammo={ammo} /></span>
         </div>
       )}
     </>

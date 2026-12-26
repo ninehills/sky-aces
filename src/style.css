@@ -7,6 +7,11 @@
 @import './styles/controller.css';
 @import './styles/foundation.css';
 @import './styles/promotion.css';
+@import './styles/match.css';
+@import './styles/scoreboard.css';
+@import './styles/carrier.css';
+@import './styles/game-modes.css';
+@import './styles/stamina.css';
 
 .workspace {
   --ui-scale: 1;

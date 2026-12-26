@@ -14,7 +14,7 @@ function contactReport(ally, c, me) {
   const chased = c === ally.brain.threat && c.range < 380
   if (!tail && !ranked && !chased) return
   const kind = ranked ? 'ace' : 'bandit'
-  const enemy = c.source.leader ? '敌方长机' + (ranked ? '（' + ranks[c.source.rank] + '）' : '') : '敌机'
+  const enemy = c.source.leader ? '敌方长机' + (ranked ? '（' + ranks[c.source.rank] + '）' : '') : ranked ? '敌方' + ranks[c.source.rank] : c.source.label || '敌机'
   const message = tail ? enemy + '正在尾追' : chased ? enemy + '追击我机' : '发现' + enemy
   return {
     priority: tail ? 4 : ranked ? 2 : 1,

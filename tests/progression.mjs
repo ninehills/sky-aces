@@ -50,10 +50,10 @@ function fullCampaign() {
       repairs++
     }
     if (scene.command !== lastCommander) {
-      assert.ok(scene.command.xp >= lastCommander.xp)
+      assert.ok(scene.command.totalXP >= lastCommander.totalXP)
       if (scene.command.serial !== lastCommander.serial) {
         const leader = scene.radar.foes.find(f => f.leader)
-        assert.equal(leader.type, lastCommander.type)
+        if (scene.command.generals === lastCommander.generals) assert.equal(leader.type, lastCommander.type)
         assert.equal(leader.serial, scene.command.serial)
         assert.equal(leader.rank, scene.command.rank)
         if (leader.rank) relief++
@@ -100,13 +100,19 @@ function fullCampaign() {
         assert.equal(scene.career.heal, Math.min(8, before[4].heal))
       }
       const { allies, foes } = scene.radar
-      assert.equal(foes.length, 3 + rank)
-      assert.equal(foes.filter(f => f.leader).length, 1)
-      assert.ok(foes.every(f => f.leader || f.rank === 0 && !Object.keys(f.perks).length))
+      if (rank === 10) {
+        assert.equal(scene.boss.stage, 'withdraw')
+        assert.ok(foes.every(f => f.state === 3 && !f.atk))
+      } else {
+        assert.equal(foes.length, 3 + rank)
+        assert.equal(foes.filter(f => f.leader).length, 1)
+        assert.equal(foes.filter(f => f.rank === 10).length, scene.command.generals)
+        assert.ok(foes.every(f => f.leader || f.rank === 10 || f.rank === 0 && !Object.keys(f.perks).length))
+      }
       assert.ok(allies.every(f => f.rank === Math.floor(rank / 2)))
       assert.equal(scene.render().length, 320 * 180 * 4)
     }
-    if (graduated && scene.combatSeconds >= graduated + 60) break
+    if (scene.ended || graduated && scene.combatSeconds >= graduated + 60) break
   }
   assert.equal(promotions, 10)
   assert.equal(scene.career.xp, 1850)
@@ -116,7 +122,8 @@ function fullCampaign() {
   const restart = createScene({ ...settings, campaign })
   assert.equal(restart.career, scene.career)
   assert.equal(restart.command.xp, lastCommander.xp)
-  assert.equal(restart.radar.foes.length, 13)
+  assert.deepEqual(restart.boss, scene.boss)
+  assert.equal(restart.radar.foes.filter(f => f.type === 'node').length, 5)
   const home = createScene(settings)
   assert.deepEqual([home.career.rank, home.career.xp, home.command.xp, home.radar.foes.length], [0, 0, 0, 3])
   console.log('随机奖励战局通过，满级实战秒数', graduated.toFixed(1), '长机换代', relief, '自动翻滚', auto, '击杀回血', repairs)
@@ -157,7 +164,8 @@ function switches() {
   assert.equal(scene.career, saved)
   assert.equal(scene.aircraft.hp, 23)
   scene.setParams({ ...quiet, playerType: 'bomber', enemies: 4, interceptors: 4, bombers: 2 })
-  assert.equal(scene.radar.foes.length, 13)
+  assert.equal(scene.boss.stage, 'withdraw')
+  assert.equal(scene.radar.foes.length, 0)
   scene.setParams({ ...quiet, playerType: 'bomber' })
   scene.setKeys(0, 1, false)
   for (let frame = 0; frame < 15 * hz && !scene.rescuing; frame++) scene.step(1 / hz)

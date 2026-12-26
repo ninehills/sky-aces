@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
+import { MAX_STAMINA, ROLL_COST, ROLL_REST, ROLL_REFILL } from '../lib/eject/roll.js'
 import { ROLL_BUFFER } from '../lib/eject/kinematics.js'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
+import { NODE_POINTS, CARRIER_POINTS, NODE_ORDER, DRONE_LIMIT, DRONE_STOCK } from '../lib/carrier/layout.js'
 import { MISSILE_RANGE } from '../lib/gunnery.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -24,7 +26,8 @@ function lessonsFor(input, params, model) {
     ['切换视角', first('空格键', '视角', '△', 'Y')],
   ]
   const tricks = [
-    ['横滚', first('单击左键或按 R', '轻触画面', '×', 'A') + `。结束前 ${ROLL_BUFFER} 秒内再按一次可连续横滚`],
+    ['横滚', first('单击左键或按 R', '轻触画面或点翻滚', '×', 'A') + `。结束前 ${ROLL_BUFFER} 秒内再按一次可连续横滚`],
+    ['翻滚体力', `本机满体力可连续翻滚 ${MAX_STAMINA / ROLL_COST[model.type]} 次，每次消耗一格。结束 ${ROLL_REST} 秒后开始恢复，从空到满需要 ${ROLL_REFILL} 秒。自动翻滚同样消耗体力。`],
     ['后空翻', '加力并持续最大角度爬升'],
     ['前空翻', '升到高处后加力，持续最大角度俯冲'],
     ['自动筋斗', first('F 后翻，G 前翻', '筋斗', 'L1 后翻，R1 前翻', 'LB 后翻，RB 前翻')],
@@ -60,9 +63,23 @@ function lessonsFor(input, params, model) {
   sections.push(['军衔与晋升', [
     ['战斗经验', '每 6 秒内，首次机炮命中或亲自击落加 5 点，手动躲过导弹加 2 点。参战后友机或奖励击落加 1 点。三项各计一次。'],
     ['击落经验', '每亲自击落一架再加 3 点，驾驶轰炸机时加 5 点。训练和弹射期间不计经验。'],
-    ['晋升', '晋升时从三项被动中选一项，补满生命和弹药，获得 10 秒无敌。每升一级增加一架敌机，最多 13 架。'],
-    ['换机', '军衔、经验与被动保留至返回主菜单。轰炸机将导弹挂载与锁定强化换成炮塔连射与跟踪。'],
-    ['敌方长机', '雷达上的金色标记表示长机。敌方击落你得 6 点，击落友机得 4 点。只有长机升级，继任长机保留进度。'],
+    ['晋升', '晋升时从三项被动中选一项，补满生命和弹药，获得 10 秒无敌。前九级每级增派一架敌机，升到上将时进入最终战。'],
+    ['备用战机', '每局 5 条命，弹射后自动换机。第 3、6、9 级可放弃本级被动，换 1 条命。'],
+    ['换机', '本局军衔、经验、被动和积分保留。轰炸机将导弹挂载与锁定强化换成炮塔连射与跟踪。'],
+    ['敌方长机', '敌方击落你得 6 点，击落友机得 4 点。长机升至上将后，下一架开始升级。替补继承军衔与被动。'],
+  ]])
+  sections.push(['最终战 · 空中母舰', [
+    ['模式', '正常模式晋升至上将后进入最终战。主菜单选择 BOSS 战后直接以上将和预设被动出战，成绩不计入排行榜。'],
+    ['防护罩', `依次攻击 ${NODE_ORDER.map(n => n+1).join(' → ')} 号节点。金色菱形标记当前目标，锁形标记暂时无法破坏的节点。`],
+    ['目标选择', first('按 Q','点按目标栏','按 L2','按 LT') + '切换节点优先和自由瞄准。锁定时保持机头朝向目标，注意雷达上的方位。'],
+    ['防空火力', '每个节点控制 4 座炮塔和 1 套防空导弹。摧毁节点后，对应区域停火，贴在外壳上的黄色护盾消失。可从失火的防区再次接近。'],
+    ['无人机', `母舰搭载 ${DRONE_STOCK} 架无人机，同时最多出动 ${DRONE_LIMIT} 架。每架配备机炮和一枚导弹。无需全部击落。弹射后保留节点、舰体损伤和无人机余量。`],
+    ['击沉母舰', `破坏一个节点得 ${NODE_POINTS} 分。五个节点全部摧毁后，攻击舰体，击沉母舰得 ${CARRIER_POINTS} 分并结算。`],
+  ]])
+  sections.push(['积分与排行', [
+    ['本局积分', '亲自击落得 100 分，友机或奖励击落得 50 分。亲自击落时，每多一连杀加 10 分，单次最多加 50 分。'],
+    ['单机战绩', '每次弹射重计击落与连杀。单条命击落数每满 100 架触发一次超级全特效。'],
+    ['排行榜', '击沉母舰、战机耗尽、返回主菜单或重新开始时结算。按本局实战中最低敌军难度分榜，各保留前十名。同分先上榜者在前。'],
   ]])
   return sections
 }

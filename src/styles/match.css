@@ -1,0 +1,67 @@
+.hangar-tools .command[aria-label=排行榜] { color: #ffdc74; gap: 7px; padding-inline: 10px }
+.hangar-tools .command[aria-label=排行榜]:hover { color: #fffbc9 }
+.career-panel { display: flex; flex-wrap: wrap; gap: 3px }
+.rank-active { position: relative }
+.match-readout, .match-readout :is(span,b) { display: flex; align-items: center; white-space: nowrap }
+.match-readout { gap: 7px; padding: 2px 7px; min-height: 26px }
+.match-readout span { color: var(--cyan); gap: 3px }
+.match-readout b { color: var(--amber); gap: 5px; border-left: 2px solid var(--line); padding-left: 7px }
+.match-readout b svg { width: 12px; height: 12px }
+.match-readout[data-last=true] span { color: #ff9d7d }
+.round-totals { color: var(--cyan) }
+.career-summary .round-totals span { color: var(--amber) }
+.career-summary .round-totals { padding-block: 2px; margin-block: 2px; border-block: 1px solid #253e5e }
+.reserve-card { grid-column: 1/-1; animation-delay: 470ms; --plate: #103445; --edge: #559597; --lit: #8bdfbe }
+.reserve-card[data-active=true] { translate: 0 0; --plate: #265156 }
+.reserve-print {
+  display: flex; align-items: center; justify-content: center; position: relative; gap: 12px;
+  min-height: 46px; padding: 6px; font-size: 16px; color: var(--light);
+  background: var(--plate); box-shadow: inset 0 2px var(--lit), inset 0 -3px var(--ink); clip-path: var(--corner);
+}
+.reserve-print > svg { color: var(--cyan); filter: drop-shadow(2px 2px #081630) }
+.reserve-print > strong { color: var(--green); font-size: 19px }
+.reserve-print > span:not(.upgrade-index), .reserve-print small { font-size: 12px }
+.reserve-print small { padding-left: 12px; border-left: 2px solid #6797a6; color: #cfe2f0 }
+.reserve-print .upgrade-index { top: 50%; translate: 0 -50% }
+.promotion-inner:has(.reserve-card) { gap: clamp(7px, 1.6cqh, 17px) }
+.promotion-inner:has(.reserve-card) .upgrade-rack { row-gap: 12px }
+@container (height < 680px) {
+  .promotion-inner:has(.reserve-card) .medal-art { --size: 13cqh }
+  .promotion-inner:has(.reserve-card) .upgrade-art { width: min(94%,16cqh) }
+  .promotion-inner:has(.reserve-card) .upgrade-rack { row-gap: 7px }
+  .promotion-inner:has(.reserve-card) { gap: 6px }
+  .reserve-print { min-height: 35px; padding: 5px; font-size: 14px }
+  .reserve-print > strong { font-size: 16px }
+  .reserve-print > svg { width: 19px; height: 19px }
+}
+@container (height < 490px) {
+  .promotion-inner:has(.reserve-card) .medal-art { --size: 11cqh }
+  .promotion-inner:has(.reserve-card) .upgrade-art { width: 18cqh }
+  .promotion-inner:has(.reserve-card) .upgrade-rack { row-gap: 5px }
+  .promotion-inner:has(.reserve-card) { gap: 4px }
+  .reserve-print { min-height: 27px; padding: 4px }
+}
+@container (width < 560px) {
+  .match-readout { gap: 4px; padding-inline: 4px }
+  .match-readout b { gap: 4px; padding-left: 4px }
+  .reserve-print { gap: 6px; font-size: 12px; padding: 6px 4px }
+  .reserve-print > strong { font-size: 14px }
+  .reserve-print small { padding-left: 6px }
+  .reserve-print .upgrade-index { display: none }
+  .reserve-print > svg { width: 16px; height: 16px }
+}
+@container (width < 420px) {
+  .career-panel .rank-meter:has(.passive-time) .xp-track, .career-panel .xp-track { display: none }
+  .career-panel .rank-meter:has(.passive-time) b + span:not(.passive-time) { display: none }
+  .career-panel .passive-time { gap: 2px; padding-left: 3px }
+  .reserve-print { gap: 5px }
+  .reserve-print small { padding-left: 4px; font-size: 11px }
+}
+@container (width < 365px) {
+  .reserve-print > svg, .match-readout b svg { display: none }
+  .match-readout b::after { content: '分' }
+  .flight-screen:has(.combo) .career-panel { left: calc(var(--left) + 50px) }
+}
+@container (height < 365px) {
+  .promotion-inner:has(.reserve-card) .promotion-instruction { display: none }
+}

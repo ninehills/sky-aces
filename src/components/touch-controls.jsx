@@ -1,4 +1,4 @@
-import { AmmoReadout, BoostReadout } from './combat-display.jsx'
+import { AmmoReadout, BoostReadout, RollReadout } from './combat-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
 
 const stop = event => event.stopPropagation()
@@ -25,12 +25,15 @@ function TouchButton({ icon, label, press, release, held, tap, children }) {
 }
 
 export function TouchControls({
-  nextView, loop, boosting, boostOn, boostOff, shooting, gunOn, gunOff, missileTap, ammo, weapons, accentColor,
+  nextView, loop, roll, boosting, boostOn, boostOff, shooting, gunOn, gunOff, missileTap, ammo, weapons, accentColor,
 }) {
   return (
     <div className="touch-panel" style={{ '--accent': accentColor }}>
       <TouchButton icon="view" label="视角" tap={nextView} />
       <TouchButton icon="loop" label="筋斗" tap={loop} />
+      <TouchButton icon="agility" label="翻滚" tap={roll}>
+        <RollReadout ammo={ammo} />
+      </TouchButton>
       <TouchButton icon="boost" label="加力" press={boostOn} release={boostOff} held={boosting}>
         <BoostReadout ammo={ammo} />
       </TouchButton>

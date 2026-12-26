@@ -1,3 +1,4 @@
+import { SPAN, SHIELD_RADIUS, withinHull } from './carrier/layout.js'
 import { BARREL_LENGTH } from './aircraft.js'
 
 export const MISSILE_RANGE = 1800
@@ -19,7 +20,7 @@ export function interceptTime(dx, dy, dz, vx, vy, vz, speed) {
   return closing > 0 ? c / closing : Infinity
 }
 
-export function playerCannonSight(origin, player, climb, foes, lock, range, assistDegrees) {
+export function playerCannonSight(origin, player, climb, foes, lock, range, assistDegrees, selected) {
   const threshold = Math.cos(assistDegrees * Math.PI / 180)
   let target = -1
   let time = range / CANNON_SPEED
@@ -57,7 +58,8 @@ export function playerCannonSight(origin, player, climb, foes, lock, range, assi
     const assisted = assistDegrees > 0 && alignment >= threshold
     // A distant missile lock must not hide a closer cannon solution.
     if (aim && !assisted) continue
-    const priority = assisted ? alignment : alignment + (i === lock ? 0.035 : 0) - t * 0.02
+    const designation = i === selected ? 0.038 : foes[i].structure ? 0.002 : 0
+    const priority = (assisted ? alignment : alignment + (i === lock ? 0.035 : 0) - t * 0.02) + designation
     if (assisted === !!aim && priority <= score) continue
     aim = assisted ? { fx, fy, fz } : null
     target = i
@@ -178,7 +180,7 @@ function aimTurret(turret, ax, origin, targets, dt, length, focus) {
   return reachable && Math.abs(angle(bearing - turret.yaw)) < 0.05 && Math.abs(pitch - turret.pitch) < 0.05
 }
 
-export const defensiveFire = { burst: 3, rest: 3.1 }
+export const defensiveFire = { burst: 4, rest: 1.85 }
 
 export function stepTurrets({ j, turrets, wob, serial, brain, mods }, ax, targets, scale, dt, fire, pattern) {
   const length = BARREL_LENGTH * scale
@@ -229,6 +231,9 @@ function intersects(x, y, z, dx, dy, dz, width, length, height) {
 }
 
 export function shotBounds(type, scale) {
+  if (type === 'carrier') return SPAN / 2 + 10
+  if (type === 'node') return SHIELD_RADIUS
+  if (type === 'drone') return 8
   return (type === 'bomber' ? 50 : type === 'interceptor' ? 32 : 10) * scale + 2
 }
 
@@ -242,6 +247,8 @@ export function roundHits(shots, o, jet, climb, dt, scale, type, axes) {
   const bound = shotBounds(type, scale)
   if (Math.abs(x) > bound + Math.abs(dx) || Math.abs(y) > bound + Math.abs(dy) || Math.abs(z) > bound + Math.abs(dz))
     return false
+  if (type === 'node') return intersects(x, y, z, dx, dy, dz, SHIELD_RADIUS, SHIELD_RADIUS, 19)
+  if (type === 'drone') return intersects(x, y, z, dx, dy, dz, 8, 8, 5)
   if (type === 'fighter' || type === 'player') {
     const r = (type === 'player' ? 7 : 9) * scale + 2
     return intersects(x, y, z, dx, dy, dz, r, r, r * 0.8)
@@ -253,6 +260,9 @@ export function roundHits(shots, o, jet, climb, dt, scale, type, axes) {
     db = dx * ax.fx + dy * ax.fy + dz * ax.fz
   const h = x * ax.ux + y * ax.uy + z * ax.uz,
     dh = dx * ax.ux + dy * ax.uy + dz * ax.uz
+  if (type === 'carrier') {
+    return withinHull(a, b, h, 1.5) || withinHull(a + da * 0.5, b + db * 0.5, h + dh * 0.5, 1.5)
+  }
   if (type === 'bomber') {
     return (
       intersects(a, b, h, da, db, dh, 7 * scale + 2, 33 * scale + 2, 7 * scale + 2) ||

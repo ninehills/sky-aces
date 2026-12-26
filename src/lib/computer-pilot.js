@@ -1,6 +1,7 @@
 import { baseline, trainPilot } from './perks.js'
 import { byType, newTurrets } from './aircraft.js'
 import { createCondition, condition } from './eject/condition.js'
+import { recoverStamina, resetStamina } from './eject/roll.js'
 import { makeJet, ROLL_T } from './eject/kinematics.js'
 import { newPilot, resetOrders, scan, track } from './ai/awareness.js'
 import { skills } from './ai/profiles.js'
@@ -10,6 +11,7 @@ import { patrol } from './ai/patrol.js'
 
 export function equipPilot(f, serial) {
   f.j.condition = createCondition()
+  resetStamina(f.j)
   f.serial = serial
   f.victories = 0
   f.rank = 0
@@ -75,6 +77,7 @@ function missileWarning(f, index, context) {
 
 export function flyCombatJet(f, index, wing, targets, context) {
   const { time, dt, level, player, drill, canEngage } = context
+  recoverStamina(f.j, dt)
   if (f.j.stunt >= 0) {
     f.j.stunt += dt / ROLL_T
     if (f.j.stunt >= 1) f.j.stunt = -1

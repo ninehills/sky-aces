@@ -329,6 +329,36 @@ function hundredKills(last) {
   assert.equal(scene.ammo.roundsMax, 0)
   assert.equal(scene.ammo.missilesMax, 0)
   assert.equal(rolls, scene.sortie.missile - Number(last === 'player'))
+  if (last === 'player') {
+    for (const threshold of [200, 300]) {
+      const notice = scene.rewards.notice.key
+      scene.setParams({ ...empty, killRewards: false })
+      scene.setParams(group)
+      let nextShot = 0
+      for (let frame = 0; frame < 30 * 700 && scene.kills < threshold; frame++) {
+        if (frame - nextShot > 90) {
+          scene.setParams(empty)
+          scene.setParams(group)
+          nextShot = frame
+        }
+        if (frame >= nextShot && scene.radar.locked) {
+          scene.missile()
+          nextShot = frame + 90
+        }
+        scene.step(1 / 30)
+        if (scene.promotion) scene.promote(balanced[scene.promotion - 1])
+        assert.equal(scene.score.lives, 5)
+        if (scene.kills < threshold) assert.notEqual(scene.rewards?.notice?.effect.id, 'super')
+      }
+      assert.equal(scene.kills, threshold)
+      assert.equal(scene.score.banner.line, threshold + ' KILLS')
+      assert.equal(scene.rewards.notice.effect.id, 'super')
+      assert.ok(scene.rewards.notice.key > notice)
+      assert.equal(scene.rewards.items.length, rewards.length)
+      assert.equal(scene.radar.allies.length, 3)
+    }
+    console.log('通过同一条命击落 100、200、300 架时分别触发超级全特效验证')
+  }
   const count = scene.kills
   scene.setParams(empty)
   scene.setFire(true)

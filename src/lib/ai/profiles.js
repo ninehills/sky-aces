@@ -11,7 +11,7 @@ export const skills = {
   medium: {
     opening: 2.55, interval: 0.135, track: 0.92, turnLead: 0.7, damping: 0.84, feedForward: 0.85,
     horizon: 1.63, spacing: 1.12, defensive: 1, priority: 355, formation: 3,
-    missile: { ready: 3.6, cooldown: 7.05, settle: 0.16, cone: 0.49, near: 185, far: 1500, gap: 2.18, concurrent: 2 },
+    missile: { ready: 3.6, cooldown: 7.05, settle: 0.16, cone: 0.49, near: 185, far: 1500, gap: 2.7, concurrent: 2 },
     gun: { burst: 0.53, rest: 1.12, cone: 0.086, fraction: 0.78 },
     turret: { burst: 4, rest: 1.75 },
   },

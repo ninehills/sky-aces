@@ -11,6 +11,19 @@ function Cooldown({ id, seconds }) {
   )
 }
 
+export function MatchReadout({ score }) {
+  return (
+    <div className="match-readout pixel-box" data-last={score.lives === 1}>
+      <span aria-label={`剩余 ${score.lives} 条命`} title="剩余命数">
+        <PixelIcon name="life" scale={1} />×{score.lives}
+      </span>
+      <b aria-label={`本局积分 ${score.points}`} title="本局积分">
+        <PixelIcon name="trophy" scale={1} />{score.points}
+      </b>
+    </div>
+  )
+}
+
 export function RankMeter({ career }) {
   const { rank, xp, levels, current, next, roll, heal } = career
   const progress = Math.min(xp - current, next - current), goal = next - current
@@ -37,12 +50,12 @@ export function PromotionNotice({ career, type }) {
   return (
     <div className="promotion-notice pixel-box" role="status">
       <Insignia rank={career.rank} /> {ranks[career.rank]}
-      <span><PixelIcon name={perkIcon(key, type)} scale={1} />{perkName(key, type)} {tiers[career.levels[key]]}</span>
+      <span><PixelIcon name={perkIcon(key, type)} scale={1} />{perkName(key, type)} {key === 'life' ? '+1 条命' : tiers[career.levels[key]]}</span>
     </div>
   )
 }
 
-export function CareerSummary({ career, command, model }) {
+export function CareerSummary({ career, command, model, match }) {
   const { rank, levels, xp, next } = career
   return (
     <section className="career-summary" aria-label="军衔与被动">
@@ -50,8 +63,12 @@ export function CareerSummary({ career, command, model }) {
         <Insignia rank={rank} />{ranks[rank]}
         <span>{xp} / {next} XP</span>
       </div>
-      {command.type && <p>敌方长机 · {ranks[command.rank]}<span>{command.xp} / {command.next} XP</span></p>}
-      {rank > 0 && (
+      <div className="round-totals">
+        剩余 {match.lives} 条命<span>本局 {match.total} 架　{match.points} 分</span>
+      </div>
+      {match.finale && <p>最终战 · 空中母舰<span>已摧毁 {match.nodes} / 5 个节点</span></p>}
+      {!match.finale && command.type && <p>长机 · {ranks[command.rank]}　{command.xp}/{command.next} XP<span>上将 {command.generals}/{command.count}</span></p>}
+      {Object.keys(levels).length > 0 && (
         <ul>{Object.entries(levels).map(([key, tier]) => (
           <li key={key}><PixelIcon name={perkIcon(key, model)} scale={1} />{perkName(key, model)} <b>{tiers[tier]}</b></li>
         ))}</ul>

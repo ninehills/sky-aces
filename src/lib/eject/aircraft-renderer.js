@@ -539,7 +539,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     if (wreck) drawJet(frame, state, wreck, -1, state.jetFade)
     const order = jets.map((j, i) => ({ j, i, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos }))
     for (const unit of [...foes, ...allies, ...falling]) {
-      if (unit.state === 2 || unit.opacity === 0) continue
+      if (unit.state === 2 || unit.opacity === 0 || unit.structure || unit.type === 'drone') continue
       const { j } = unit
       order.push({ j, unit, i: 3 + unit.slot, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos })
     }

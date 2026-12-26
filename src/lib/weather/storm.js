@@ -104,7 +104,7 @@ export function createStorm(air, clouds, groundAt, sound, hit) {
         expose(f.j, pilot, f, air.electric * clouds.sample(x, y, z, true), dt)
       }
       for (const f of foes) {
-        if (f.state !== 0) continue
+        if (f.state !== 0 || f.structure) continue
         const { x, y, z } = f.j
         expose(f.j, pilot, f, air.electric * clouds.sample(x, y, z, true), dt)
       }

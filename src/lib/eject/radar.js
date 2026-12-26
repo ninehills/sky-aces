@@ -10,6 +10,7 @@ const plot = createRadarPlot(scopeRadius)
 const rim = pack(89, 180, 188)
 const ink = pack(4, 16, 36)
 const grid = pack(46, 116, 137)
+const sealedColor = pack(220, 163, 79)
 const sea = pack(10, 33, 58)
 const coast = pack(19, 68, 91)
 const land = pack(23, 76, 84)
@@ -47,7 +48,7 @@ for (let y = -radius; y <= radius; y++) {
   }
 }
 
-export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies, inbound, lock, locked }) {
+export function drawRadar(pixels, { carrier, time, lead, world, air, clouds, foes, allies, inbound, lock, locked, selected }) {
   const sn = Math.sin(lead.yaw)
   const cs = Math.cos(lead.yaw)
   const angle = (time * 1.75) % (Math.PI * 2)
@@ -95,14 +96,16 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
   let count = 0, nearest = Infinity
   for (let i = 0; i < foes.length; i++) {
     const enemy = foes[i]
-    if (enemy.state !== 0) continue
+    const sealed = enemy.type === 'node' && enemy.state === 3
+    if (enemy.state !== 0 && !sealed) continue
     count++
     const j = enemy.j
     nearest = Math.min(nearest, Math.hypot(j.x - lead.x, j.y - lead.y, j.z - lead.z))
-    const large = enemy.type === 'bomber'
+    const large = enemy.structure || enemy.type === 'bomber'
     const o = project(j, large ? 2 : 1)
-    blip(o, foe, large)
-    if (enemy.leader) {
+    blip(o, sealed ? sealedColor : enemy.structure ? i === selected ? sweep : alert : foe, large)
+    if (enemy.structure) pixels[o] = ink
+    if (enemy.leader || enemy.rank) {
       const top = o - DIAMETER * 3
       pixels[top - 1] = pixels[top + 1] = pixels[top - DIAMETER] = alert
     }
@@ -133,5 +136,10 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
     pixels[center + 2 * DIAMETER + s] = alert
   }
   pixels[center] = alert
-  return { yaw: lead.yaw, count, nearest: count ? Math.round(nearest) : null }
+  const radar = { yaw: lead.yaw, count, nearest: count ? Math.round(nearest) : null }
+  if (carrier) {
+    radar.sector = carrier.exposed
+    radar.drones = carrier.active
+  }
+  return radar
 }

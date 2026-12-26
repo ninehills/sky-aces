@@ -58,7 +58,7 @@ function UpgradeCard({ id, tier, index, before, after, active, picked, select, a
   )
 }
 
-export function Promotion({ rank, career, type, params, noise, promote, pause }) {
+export function Promotion({ rank, career, lives, type, params, noise, promote, pause }) {
   const { pad, device } = useInput()
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState(-1)
@@ -67,6 +67,8 @@ export function Promotion({ rank, career, type, params, noise, promote, pause })
   const rack = useRef(null)
   const keys = useRef(null)
   const options = choices[rank]
+  const count = options.length
+  const moveBy = dir => select((index + dir + count) % count)
   const before = upgradedLoadout(type, params, modifiers(career.levels))
   const roster = initialRoster(params).length
   const reinforcements = roster > 0 && roster + rank <= MAX_ENEMIES
@@ -99,17 +101,17 @@ export function Promotion({ rank, career, type, params, noise, promote, pause })
     if (pending.current) return
     if (frame.pressed(9)) return pause()
     if (frame.pressed(0)) return accept(index)
-    if (frame.direction) select((index + (['left', 'up'].includes(frame.direction) ? 2 : 1)) % 3)
+    if (frame.direction) moveBy(['left', 'up'].includes(frame.direction) ? -1 : 1)
   })
   keys.current = event => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
     const code = event.code
-    const number = /^(Digit|Numpad)[123]$/.test(code)
+    const number = /^(Digit|Numpad)[1234]$/.test(code) && Number(code.at(-1)) <= count
     const move = code === 'Tab' ? event.shiftKey ? -1 : 1 : menuKeys[code]
     if (!move && !number && !['Enter', 'NumpadEnter', 'Space'].includes(code)) return
     event.preventDefault()
     if (event.repeat || pending.current || code === 'Space') return
-    if (move) return select((index + move + 3) % 3)
+    if (move) return moveBy(move)
     accept(number ? Number(code.at(-1)) - 1 : index, true)
   }
   useEffect(() => {
@@ -133,9 +135,23 @@ export function Promotion({ rank, career, type, params, noise, promote, pause })
             <span>{rank === MAX_RANK ? '最高军衔' : '等级 ' + rank + ' / ' + MAX_RANK}</span>
           </div>
         </header>
-        <div className="promotion-instruction">选择一项永久被动<span>弹射换机后保留</span></div>
+        <div className="promotion-instruction">{count === 4 ? '选择被动或增援' : '选择一项永久被动'}<span>{rank === MAX_RANK ? '最终战 · 空中母舰' : '弹射换机后保留'}</span></div>
         <div className="upgrade-rack" ref={rack}>
           {options.map((id, n) => {
+            if (id === 'life') return (
+              <button key={id} type="button" className="upgrade-card reserve-card" data-active={index === n}
+                data-picked={picked === n} tabIndex={index === n ? 0 : -1}
+                aria-label={`备用战机，增加 1 条命，剩余 ${lives} → ${lives + 1} 条，放弃本级被动`}
+                onPointerMove={event => { if (event.pointerType === 'mouse') select(n) }}
+                onFocus={() => select(n)} onClick={() => accept(n)}>
+                <span className="reserve-print">
+                  <span className="upgrade-index">{pad && index === n ? <PadKey index={0} /> : n + 1}</span>
+                  <PixelIcon name="life" />备用战机 <strong>+1 条命</strong>
+                  <span>剩余 {lives} → {lives + 1} 条</span>
+                  <small>放弃本级被动</small>
+                </span>
+              </button>
+            )
             const tier = (career.levels[id] || 0) + 1
             const after = upgradedLoadout(type, params, modifiers({ ...career.levels, [id]: tier }))
             return <UpgradeCard key={id} id={id} tier={tier} index={n} before={before} after={after}
@@ -149,7 +165,7 @@ export function Promotion({ rank, career, type, params, noise, promote, pause })
         </div>
         <div className="promotion-hint">
           {pad ? <>方向键选择　<PadKey index={0} /> 确认</> :
-            device === 'touch' ? '轻触卡片确认' : <><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 直接选择　方向键切换　<kbd>Enter</kbd> 确认</>}
+            device === 'touch' ? '轻触卡片确认' : <><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>{count === 4 && <kbd>4</kbd>} 直接选择　方向键切换　<kbd>Enter</kbd> 确认</>}
         </div>
       </div>
     </div>

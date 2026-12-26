@@ -1,0 +1,48 @@
+.roll-slot { color: var(--light) }
+.ordnance .roll-slot > svg { color: #b5a5ff }
+.roll-meter {
+  width: 64px; height: 9px; display: flex; gap: 2px; position: relative; color: #c0a6ff;
+}
+.roll-meter i { background: #374467; flex: 1; min-width: 0; box-shadow: inset 0 -2px #1c2848 }
+.roll-meter b { display: block; height: 100%; background: #8c7cf1; box-shadow: inset 0 2px #ffffff30, inset 0 -2px #16153957 }
+.roll-meter b[data-ready=true] { background: #baa1ff }
+.roll-meter[data-low=true] b { background: #ff9a69 }
+.roll-meter[data-denied=true] i { outline: 1px solid #ff6b54; background: #81273a }
+.roll-meter strong {
+  position: absolute; bottom: 24px; right: -5px; background: #460f22; border: 2px solid #ff735e;
+  box-shadow: 2px 2px #07112380; color: #ffe58b; white-space: nowrap; padding: 2px 8px;
+}
+.touch-button[data-button=agility] { left: calc(var(--left) + 76px); bottom: calc(var(--bottom) + 64px); right: auto }
+.touch-button[data-button=agility] svg { color: #c1a2fe }
+.touch-button .roll-meter { width: 54px; gap: 2px }
+.touch-button .roll-meter strong { bottom: 42px }
+@container (width < 646px) {
+  .ordnance .roll-slot > span:first-of-type { display: none }
+  .ordnance .roll-slot { padding-left: 6px }
+  .ordnance .roll-meter { width: 50px }
+  .ordnance .aiming { display: none }
+}
+@container (width < 475px) {
+  .ordnance:has(.roll-slot) { padding-inline: 5px; gap: 5px }
+  .ordnance:has(.roll-slot) > span { gap: 3px }
+  .ordnance:has(.roll-slot) > span + span { padding-left: 4px }
+  .ordnance:has(.roll-slot) svg { display: none }
+  .ordnance:has(.roll-slot) kbd { display: none }
+  .ordnance .boost-track, .ordnance .roll-meter { width: 40px }
+  .ordnance .roll-slot > span:first-of-type { display: block }
+}
+@container (width < 347px) {
+  .ordnance .roll-slot > span:first-of-type { display: none }
+  .ordnance .roll-slot > svg { display: block }
+}
+@container (height < 385px) {
+  .touch-button[data-button=agility] { bottom: calc(var(--bottom) + 52px) }
+}
+@container (width < 420px) {
+  .touch-button[data-button=agility] { left: var(--left); bottom: var(--bottom) }
+  .touch-button[data-button=view] { bottom: calc(var(--bottom) + 128px) }
+  .touch-button .roll-meter strong { right: auto; left: 68px; bottom: 0; z-index: 2 }
+}
+@container (width < 420px) and (height < 385px) {
+  .touch-button[data-button=view] { bottom: calc(var(--bottom) + 104px) }
+}

@@ -53,7 +53,7 @@ function pointOverhead(pointer, view, yaw, maxRate) {
 }
 
 export function readControls(input, view, lead, {
-  p, dt, time, introDone, drill, boost, crashOn, altLo, maxRate, focused, startRoll,
+  p, dt, time, introDone, drill, boost, crashOn, altLo, maxRate, focused, startRoll, holdCourse,
 }) {
   const stick = p.invertY ? -1 : 1
   const gain = focused ? FOCUS_GAIN : 1
@@ -77,7 +77,7 @@ export function readControls(input, view, lead, {
     commit = canDive && cursor.dive
   } else if (steering && view.visible) {
     turn = pointOverhead(input.pointer, view, lead.yaw, maxRate)
-  } else if (!focused) {
+  } else if (!focused && !holdCourse) {
     turn = 0.62 * Math.sin(time * 0.31 + 1.3) + 0.38 * Math.sin(time * 0.73 + 0.4) + 0.22 * Math.sin(time * 0.17)
     if (p.stunts && !drill) {
       input.autoStunt -= dt

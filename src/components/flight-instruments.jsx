@@ -53,14 +53,15 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       }
       if (target.current) {
         const f = scene.tracked
-        const label = f ? (f.leader ? '长机 · ' + ranks[f.rank] + '  ' : '') + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax + '  距离 ' + f.range : ''
+        const label = f ? (f.leader ? '长机 · ' + ranks[f.rank] + '  ' : f.rank ? ranks[f.rank] + '  ' : '') + (f.label || byType[f.type].label) + '  ' + f.hp + '/' + f.hpMax + '  距离 ' + f.range : ''
         if (target.current.textContent !== label) target.current.textContent = label
       }
       if (!radar) return
       const name = optionLabels[scene.region]
       if (terrain.current.textContent !== name) terrain.current.textContent = name
-      const { yaw, count, nearest } = scene.paintRadar(pixels)
-      const report = count ? `敌机 ${count}  最近 ${nearest}` : '空域安全'
+      const { yaw, count, nearest, sector, drones } = scene.paintRadar(pixels)
+      const report = drones != null ? (sector >= 0 ? '节点 ' + (sector + 1) : '母舰') + '　无人机 ' + drones :
+        count ? `敌机 ${count}  最近 ${nearest}` : '空域安全'
       if (contacts.current && contacts.current.textContent !== report) contacts.current.textContent = report
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
       const minutes = Math.floor(scene.hour * 60) % 1440

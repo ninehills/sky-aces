@@ -44,9 +44,9 @@ function ScoreBanner({ banner, score }) {
   if (banner.id === 'debrief') return (
     <div className="debrief pixel-box" role="status">
       <div className="debrief-title">{byType[banner.type].label}　·　{causes[banner.cause]}</div>
-      {banner.killer && <div className="debrief-enemy">击落者　{banner.killer.leader ? '长机 · ' + ranks[banner.killer.rank] : '敌机'} · {byType[banner.killer.type].label}</div>}
-      <strong>击落 {banner.total} 架</strong>
-      <span>最高 {banner.best} 连杀</span>
+      {banner.killer && <div className="debrief-enemy">击落者　{banner.killer.leader ? '长机 · ' + ranks[banner.killer.rank] : banner.killer.rank ? ranks[banner.killer.rank] : '敌机'} · {banner.killer.label || byType[banner.killer.type].label}</div>}
+      <strong>击落 {banner.total} 架　{banner.points} 分</strong>
+      <span>最高 {banner.best} 连杀　{banner.lives ? '剩余 ' + banner.lives + ' 条命' : '战机已耗尽'}</span>
       <SortieBreakdown report={banner} />
     </div>
   )
@@ -56,7 +56,7 @@ function ScoreBanner({ banner, score }) {
       <div className="score-title">
         <div>{banner.line}</div>
         <strong>{banner.title}</strong>
-        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}</span>
+        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}　+{banner.gain} 分</span>
       </div>
       <Wings />
     </div>

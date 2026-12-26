@@ -16,7 +16,7 @@ export function createFiringGrid() {
     bins.fill(0)
     for (let i = 0; i < foes.length; i++) {
       const { j, type, state } = foes[i]
-      if (state) continue
+      if (state && type !== 'carrier') continue
       const reach = shotBounds(type, scale)
       const x = j.x - j.vx * dt, y = j.y - j.vy * dt
       const left = Math.floor((Math.min(j.x, x) - reach) / cell)

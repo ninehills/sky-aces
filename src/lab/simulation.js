@@ -57,6 +57,7 @@ export function startTrial(trial) {
       seconds: frame / hz, cause: report.cause ?? 'survived',
       kills: total, rewards, missile, cannon, ally, bonus, shots, hits, damage, repaired,
       firstHit, firstKill, enemyFire: enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds,
+      rolls: scene.did.rolls, refused: scene.did.rollDenied,
       launched, evades: scene.evades, hull: scene.rescuing ? 0 : scene.hull,
     }
   }

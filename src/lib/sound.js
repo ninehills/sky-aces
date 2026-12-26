@@ -1,10 +1,12 @@
+import { SUPER_KILLS } from './eject/score.js'
+import { carrierCue } from './audio/carrier.js'
 import { createMixer } from './audio/mixer.js'
 import { createFlightSound } from './audio/flight.js'
 import { pickupCue, shots } from './audio/library.js'
 
 const intervals = {
   blast: 0.095, kill: 0.115, explosion: 0.13, pass: 0.86, splash: 0.145,
-  deflect: 0.185, confirm: 0.064, hit: 0.065, missile: 0.08, automatic: 0.046,
+  ratchet: 0.13, deflect: 0.185, confirm: 0.064, hit: 0.065, missile: 0.08, automatic: 0.046,
 }
 
 export function createSound(initial) {
@@ -52,6 +54,12 @@ export function createSound(initial) {
       cooldown.set(name, mixer.now + intervals[name])
     }
     const rate = 1 + Math.sin(++take * 27.131) * 0.058
+    if (name === 'ratchet') {
+      mixer.play('empty', 'cannon', 0.62, 0.8, 0, 0)
+      mixer.signal(2600, 620, 0.106, 0.021, 0, -0.09)
+      mixer.signal(1030, 155, 0.128, 0.045, 0.051, 0.09)
+      return
+    }
     if (name === 'missile') {
       const gain = mixer.now - lastLaunch < 0.65 ? 0.45 : 0.65
       mixer.play('ignition', 'cannon', gain, rate, pan, 0)
@@ -79,7 +87,7 @@ export function createSound(initial) {
       return
     }
     const shot = shots[name]
-    if (!shot) return
+    if (!shot) return carrierCue(mixer, name, pan, level)
     const [cue, channel, gain] = shot
     mixer.play(cue, channel, gain * level, rate, pan, 0)
     if (name === 'blast' || name === 'kill') {
@@ -97,7 +105,7 @@ export function createSound(initial) {
     mixer.play(medal, 'alerts', tier === 3 ? 0.68 : tier ? 0.47 : 0.34, 1, 0, 0)
     if (!settings.announcer || !settings.voiceVolume) return
     if (queued && queued.tier > tier) return
-    queued = { id, tier, at: mixer.now + (tier === 3 ? 0.14 : 0.072) }
+    queued = { id: banner.century > SUPER_KILLS ? 'godlike' : id, tier, at: mixer.now + (tier === 3 ? 0.14 : 0.072) }
   }
 
   function update(state) {

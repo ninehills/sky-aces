@@ -8,8 +8,8 @@ export const threshold = rank => rank * (50 + 15 * (rank - 1))
 export const commandThreshold = rank => rank * (rank + 5) / 2
 const cap = threshold(MAX_RANK)
 
-export function createCareer() {
-  let xp = 0, rank = 0, levels = {}, mods = baseline
+export function createCareer(initialXP = 0) {
+  let xp = initialXP, rank = 0, levels = {}, mods = baseline
   let seconds = 0, windowTime = 0
   let engaged = false, assisted = false, dodged = false
   let hud = null
@@ -60,6 +60,7 @@ export function createCareer() {
     if (!next || !choices[next].includes(key)) return false
     rank = next
     last = key
+    if (key === 'life') return true
     levels = { ...levels, [key]: (levels[key] || 0) + 1 }
     const upgraded = modifiers(levels)
     timers.learn(mods, upgraded, seconds)

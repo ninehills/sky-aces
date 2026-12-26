@@ -4,13 +4,13 @@ export const choices = [
   [],
   ['rate', 'reload', 'speed'],
   ['precision', 'turn', 'boost'],
-  ['reload', 'speed', 'payload'],
+  ['reload', 'speed', 'payload', 'life'],
   ['rate', 'lock', 'turn'],
   ['precision', 'reload', 'payload'],
-  ['boost', 'lock', 'speed'],
+  ['boost', 'lock', 'speed', 'life'],
   ['hull', 'payload', 'turn'],
   ['roll', 'precision', 'boost'],
-  ['recovery', 'hull', 'lock'],
+  ['recovery', 'hull', 'lock', 'life'],
   ['recovery', 'roll', 'rate'],
 ]
 
@@ -30,12 +30,12 @@ export const ROLL_WARNING = 0.2
 export const passiveNames = {
   rate: '机炮射速', reload: '装填时间', speed: '巡航提速', precision: '机炮散布',
   payload: '额外挂载', turn: '灵活转向', lock: '锁定时间', boost: '加力续航',
-  hull: '机体强化', roll: '自动翻滚', recovery: '击杀回血',
+  life: '备用战机', hull: '机体强化', roll: '自动翻滚', recovery: '击杀回血',
 }
 
 const glyphs = {
   rate: 'rapid', reload: 'reload', speed: 'speed', precision: 'precision', payload: 'missiles',
-  turn: 'agility', lock: 'lock', boost: 'afterburn', hull: 'hull', roll: 'loop', recovery: 'repair',
+  turn: 'agility', lock: 'lock', boost: 'afterburn', life: 'life', hull: 'hull', roll: 'loop', recovery: 'repair',
 }
 
 export function perkName(key, type, ai = false) {

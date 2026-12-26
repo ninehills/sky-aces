@@ -1,5 +1,6 @@
 import { weatherNames } from '../src/lib/weather/climate.js'
 import { defaults } from '../src/controls.js'
+import { bossPractice } from '../src/lib/carrier/practice.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { generateMap } from '../src/lib/eject/world.js'
 import { prepareGraphics } from '../src/lib/gpu/device.js'
@@ -204,6 +205,26 @@ async function verify() {
         lines.push([scene.aircraft.label, view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
         report.textContent = lines.join('\n')
       }
+    }
+    for (const view of ['chase', 'cockpit', 'top']) {
+      const campaign = bossPractice('carrier')
+      const params = {
+        ...base, campaign, playerType: 'fighter', enemyDifficulty: 'hard', view, weather: 'clear', clouds: 0,
+        timeOfDay: 'day', stunts: false, followPointer: false, grain: 0,
+      }
+      const scene = createScene({ ...params, foeFire: false }, undefined, undefined, map)
+      scene.resize(tile.width, tile.height)
+      scene.step(1 / 120)
+      if (scene.movie) scene.skipFilm()
+      for (let step = 0; step < 120 * (view === 'chase' ? 9 : 13); step++) simulate(scene, 1 / 120)
+      check(scene.boss.stage === 'shield' && scene.boss.active >= 7 && !scene.rescuing, '母舰防区或无人机编队数据异常')
+      const error = compare(scene, renderer)
+      scene.setParams({ ...params, grain: defaults.grain })
+      scene.setFire(true)
+      const stats = await run(driver, renderer, scene, count)
+      results.push({ playerType: 'carrier', view, error, ...stats })
+      lines.push(['空中母舰', view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
+      report.textContent = lines.join('\n')
     }
     const comparison = compareWeather(renderer)
     const cabin = compareCabin(renderer, base, map)

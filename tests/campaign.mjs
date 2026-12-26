@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
 import { indexOf } from '../src/lib/eject/world-grid.js'
+import { createCampaign } from '../src/lib/eject/scene.js'
 import { dogfight } from './encounter.mjs'
 import { generateClouds } from '../src/lib/weather/field.js'
 import { generateMap } from '../src/lib/eject/world.js'
@@ -22,7 +23,7 @@ function sortie(settings, reward) {
 
 function promotions(type) {
   const model = byType[type]
-  const settings = { ...calm, [model.prop]: 1, killRewards: false }
+  const settings = { ...calm, [model.prop]: 1, killRewards: false, campaign: createCampaign(17) }
   const scene = sortie(settings)
   const { serial } = scene.radar.foes[0]
   let count = 0, last
@@ -135,29 +136,50 @@ function consecutiveRolls() {
         for (let i = 0; i < frames; i++) flight.step(1 / hz)
       }
       const length = hz * 0.85
+      const capacity = { interceptor: 4, fighter: 3, bomber: 2 }[playerType]
+      const cost = 120 / capacity
+      assert.equal(flight.ammo.stamina, 120)
       flight.roll()
       advance(length - hz * 0.2 - 1)
       flight.roll()
       advance(hz * 0.2 + 1)
       assert.equal(flight.did.rolls, 1)
       assert.equal(flight.takeStunt(), 'rollRight')
+      assert.equal(flight.ammo.stamina, 120 - cost)
       flight.roll()
-      advance(length - hz * 0.2)
-      flight.roll()
-      assert.equal(flight.did.rolls, 2)
-      advance(hz * 0.2)
-      assert.equal(flight.did.rolls, 3)
-      assert.equal(flight.takeStunt(), 'rollRight')
-      advance(length - 3)
-      for (let i = 0; i < 3; i++) {
-        flight.press()
-        flight.release()
+      for (let next = 3; next <= capacity; next++) {
+        advance(length - hz * 0.2)
+        for (let i = 0; i < 3; i++) {
+          flight.press()
+          flight.release()
+        }
+        assert.equal(flight.did.rolls, next - 1)
+        advance(hz * 0.2)
+        assert.equal(flight.did.rolls, next)
+        assert.equal(flight.takeStunt(), 'rollRight')
       }
-      advance(3)
-      assert.equal(flight.did.rolls, 4)
-      advance(2 * length)
-      assert.equal(flight.did.rolls, 4)
-      assert.equal(flight.takeSounds().filter(e => (e.name ?? e) === 'roll').length, 4)
+      advance(length)
+      assert.equal(flight.did.rolls, capacity)
+      assert.equal(flight.ammo.stamina, 0)
+      assert.equal(flight.takeSounds().filter(e => (e.name ?? e) === 'roll').length, capacity)
+      flight.roll()
+      assert.equal(flight.did.rolling, false)
+      assert.ok(flight.ammo.denied)
+      assert.ok(flight.takeSounds().includes('ratchet'))
+      advance(hz * 0.35)
+      assert.equal(flight.ammo.denied, false)
+      assert.ok(flight.ammo.stamina < 1e-6)
+      advance(hz * 8 / capacity - 1)
+      flight.roll()
+      assert.equal(flight.did.rolls, capacity)
+      assert.equal(flight.did.rollDenied, 2)
+      advance(1)
+      flight.roll()
+      assert.ok(flight.did.rolling)
+      assert.ok(flight.ammo.stamina < 1e-6)
+      assert.equal(flight.did.rolls, capacity + 1)
+      advance(length + hz * 8.35 + 1)
+      assert.equal(flight.ammo.stamina, 120)
       assert.equal(flight.career.xp, 0)
     }
   }

@@ -1,0 +1,98 @@
+.mode-options {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3px; background: var(--ink);
+  width: min(324px, 94cqw); padding: 1px; --active: #7bf4ee;
+}
+.mode-options button, .boss-chooser header, .boss-start, .boss-chooser header button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.mode-options button {
+  min-height: 32px; background: #173150; color: #c1d8ed; padding: 4px 9px; box-shadow: var(--bevel);
+  font-size: 14px; letter-spacing: 1px; white-space: nowrap;
+}
+.mode-options button:last-child { --active: #ffcf64 }
+.mode-options button svg { width: 18px; height: 18px; color: var(--active) }
+.mode-options button:hover { background: #22496f; color: white }
+.mode-options button[aria-pressed=true] {
+  background: var(--active); color: var(--ink); box-shadow: inset 0 2px #ffffff85, inset 0 -3px #07112333;
+}
+.mode-options button[aria-pressed=true] svg { color: inherit }
+.mode-options kbd, .boss-start kbd {
+  font: 12px/15px 'Fusion Pixel', monospace; min-width: 16px; padding-inline: 3px; color: inherit;
+  border: 1px solid; box-shadow: 0 1px currentColor; background: transparent; letter-spacing: normal;
+}
+@container (height >= 510px) {
+  .hangar .launch-area { gap: clamp(7px, 1.5cqh, 14px) }
+}
+@container (height < 650px) and (width > 617px) {
+  .hangar .launch-area { left: 0; translate: none; width: 100% }
+  .mode-options { position: fixed; left: var(--left); top: var(--top); width: 244px }
+  .mode-options { width: min(24cqw, 226px) }
+  .mode-options button { font-size: 12px; gap: 5px; padding-inline: 4px; letter-spacing: normal }
+  .sky-logo { top: max(7cqh, 50px) }
+  .mode-options kbd { display: none }
+}
+@container (width > 617px) and (height < 510px) {
+  .sky-logo { top: 5cqh; width: min(43cqw, 93cqh, 100cqw - 456px) }
+}
+@container (width < 760px) and (height < 650px) {
+  .mode-options button svg { display: none }
+}
+@container (width <= 617px) and (height < 700px) {
+  .mode-options { width: min(284px, 94cqw) }
+  .mode-options button { min-height: 28px; font-size: 12px }
+  .mode-options svg { display: none }
+  .launch-area .launch-buttons .arcade-button { min-height: 35px }
+  .launch-area { bottom: max(6.8cqh, var(--bottom)) }
+  .showcase { translate: 0 -3cqh; height: 103% }
+}
+@container (width <= 390px) {
+  .mode-options kbd { display: none }
+}
+.boss-chooser {
+  padding: 0; width: min(480px, 94vw); max-width: none; max-height: 94dvh; overflow: auto;
+  font: 12px/18px 'Fusion Pixel', monospace; color: var(--light); background: #0d1c33; border: 3px solid var(--ink);
+  box-shadow: inset 0 2px #62809e, 0 5px #07112399;
+}
+.boss-chooser::backdrop { background: #030b1ebe }
+.boss-chooser header {
+  border-bottom: 2px solid #385571; padding: 8px 12px; background: #1b3550; box-shadow: inset 0 2px #527397;
+}
+.boss-chooser header h2 { font-size: 20px; letter-spacing: 2px; margin-right: auto; text-shadow: 2px 2px var(--ink) }
+.boss-chooser header span { color: var(--cyan); background: #102039; padding: 3px 6px }
+.boss-chooser header button { width: 30px; height: 30px; background: #0e1b30; color: white }
+.boss-chooser header button:hover { color: var(--amber) }
+.boss-options { padding: 14px }
+.boss-card {
+  width: 100%; display: grid; position: relative; justify-items: center; gap: 10px; padding-bottom: 14px;
+  border: 2px solid #6582a0; background: #152a45; text-shadow: 1px 2px var(--ink); outline-offset: 2px;
+}
+.boss-card:hover, .boss-card:focus-visible { border-color: var(--amber); outline: 2px solid var(--ink) }
+.boss-card:disabled { cursor: progress }
+.target-number { position: absolute; top: 7px; left: 9px; color: var(--amber); letter-spacing: 1px }
+.boss-profile {
+  width: 100%; height: auto; image-rendering: pixelated; border-bottom: 2px solid #345470;
+  background: linear-gradient(#41739b36 1px, transparent 1px) 50% 50% / 20px 20px,
+    linear-gradient(90deg,#41739b36 1px, transparent 1px) 50% 50% / 20px 20px, #08182e;
+}
+.boss-card strong { font-size: 24px; line-height: 28px; letter-spacing: 4px; color: #fff4d7 }
+.loadout { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 10px; color: #b2d5ea }
+.boss-start {
+  margin-top: 3px; padding: 9px 22px 12px; border: 2px solid var(--ink); color: var(--ink); background: #ffcf5c;
+  text-shadow: none; font-size: 18px; box-shadow: inset 0 3px #fff0a0, inset 0 -4px #ed9236, 0 2px var(--ink);
+}
+.boss-card:hover .boss-start { background: #ffe981 }
+.boss-chooser footer { text-align: center; color: #c0d3e1; padding: 0 10px 12px }
+@media (max-width: 415px) {
+  .loadout { display: grid; grid-template-columns: repeat(2, 1fr) }
+  .boss-chooser footer { padding-inline: 3px }
+}
+@media (max-height: 480px) and (min-width: 550px) {
+  .boss-chooser { width: min(600px,94vw) }
+  .boss-card { grid-template-columns: 1fr 180px; align-items: center; padding: 8px; gap: 8px }
+  .boss-profile { grid-row: 1/4; border: none }
+  .loadout { display: grid; grid-template-columns: auto auto; gap: 2px 6px }
+  .boss-start { padding-inline: 10px; font-size: 16px }
+  .boss-chooser header { padding-block: 5px }
+  .boss-options { padding: 8px }
+  .boss-chooser footer { padding-bottom: 6px }
+}

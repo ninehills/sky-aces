@@ -158,7 +158,7 @@ export function Controls({ selectedType, terrain, settings, update, reset, close
                         <div className="ai-key">云量设为 0 时关闭云、雾、降雨和雷击。重新选择自动天气或有云天气时恢复默认云量。</div>
                       )}
                       {c.prop === 'allyDifficulty' && (
-                        <div className="ai-key">难度影响追击、预判、开火和编队。金色标记代表长机。全队战绩只提升长机军衔，普通敌机保持基础属性。</div>
+                        <div className="ai-key">金色标记表示长机与上将。长机升到上将后由下一架升级，替补继承军衔。本局按实战中最低敌军难度计榜。</div>
                       )}
                       {c.prop === 'padCurve' && pad && <StickPreview settings={settings} />}
                       {c.prop === 'playerType' && <AircraftStats settings={settings} current={model} />}

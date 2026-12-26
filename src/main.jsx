@@ -4,11 +4,14 @@ import FighterJetEject from './components/fighter-jet-eject.jsx'
 import { useTerrain } from './components/use-terrain.js'
 import { InputProvider } from './components/input.jsx'
 import { Hangar } from './components/menus.jsx'
+import { Scoreboard } from './components/scoreboard.jsx'
+import { createLeaderboard } from './lib/leaderboard.js'
 import { Controls } from './components/controls.jsx'
 import { defaults, terrains, tunable } from './controls.js'
 import { aircraft, countAvailable, byType } from './lib/aircraft.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
 import { prepareGraphics } from './lib/gpu/device.js'
+import { bossPractice } from './lib/carrier/practice.js'
 import { createCampaign } from './lib/eject/scene.js'
 import { createSound } from './lib/sound.js'
 import './style.css'
@@ -23,6 +26,9 @@ function App() {
   const [flyingType, setFlyingType] = useState('fighter')
   const [saved, setSaved] = useState(true)
   const [record, setRecord] = useState(loadRecord)
+  const [leaderboard] = useState(createLeaderboard)
+  const [board, setBoard] = useState(null)
+  const [mode, setMode] = useState('normal')
   const [open, setOpen] = useState(false)
   const [session, setSession] = useState(null)
   const [full, setFull] = useState(!!document.fullscreenElement)
@@ -34,6 +40,7 @@ function App() {
   const selectedType = byType[settings.playerType]?.type ?? (session ? flyingType : 'fighter')
   const toggle = () => setOpen(value => !value)
   const home = () => {
+    setBoard(null)
     setOpen(false)
     setSession(null)
     if (settings.terrain === 'shuffle') setRegion(randomTerrain)
@@ -56,21 +63,31 @@ function App() {
     })
   }
   const track = (score, delta) => {
-    if (delta <= 0) return
+    if (session?.campaign.practice || delta <= 0) return
     setRecord(old => ({
       kills: Math.max(score.total, old.kills),
       chain: Math.max(score.best, old.chain),
       lifetime: old.lifetime + delta,
     }))
   }
-  const launch = training => {
+  const launch = (training, opponent) => {
     if (!map || loading) return
-    const waiting = !!session && settings.terrain === 'shuffle'
+    const waiting = !!(session || board?.result) && settings.terrain === 'shuffle'
     if (waiting) setRegion(randomTerrain)
     const noise = createSound(settings)
     noise.unlock()
     setOpen(false)
-    setSession({ id: ++serial.current, training, noise, waiting, campaign: session?.campaign ?? createCampaign() })
+    setBoard(null)
+    const campaign = training && session ? session.campaign : opponent ? bossPractice(opponent) : createCampaign()
+    setSession({ id: ++serial.current, training, noise, waiting, campaign })
+  }
+  const finish = (result, restart) => {
+    const practice = session.campaign.practice
+    if (!result.difficulty && session.training) return restart ? launch(false) : home()
+    setOpen(false)
+    setSession(null)
+    const level = result.difficulty ?? settings.enemyDifficulty
+    setBoard({ result: { ...result, difficulty: level }, restart, level, practice })
   }
   const toggleSound = () => {
     const next = !settings.sound
@@ -98,6 +115,7 @@ function App() {
   useEffect(() => { saveRecord(record) }, [record])
   useEffect(() => {
     const key = e => {
+      if (board) return
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.code === 'Escape' && open) {
         if (e.target.matches('input')) {
@@ -124,12 +142,14 @@ function App() {
     <div className="workspace" data-panel={open}>
       <main>
         <div className="game" aria-label="游戏画面">
-          {session?.waiting ? null : session && map ? (
+          {board ? (
+            <Scoreboard {...board} leaderboard={leaderboard} close={home} retry={() => launch(false, board.practice)} />
+          ) : session?.waiting ? null : session && map ? (
             <FighterJetEject key={session.id} {...display} map={map} session={session} controls={controls}
-              onAircraftChange={setFlyingType} record={record} track={track} launch={launch} home={home} onViewChange={view => update('view', view)} />
+              onAircraftChange={setFlyingType} record={record} track={track} launch={launch} finish={finish} onViewChange={view => update('view', view)} />
           ) : (
             <Hangar controls={controls} settings={settings} map={map} loading={loading}
-              launch={launch} update={update} record={record} />
+              mode={mode} selectMode={setMode} launch={launch} update={update} record={record} showBoard={() => setBoard({ level: settings.enemyDifficulty })} />
           )}
           {(loading || session?.waiting) && (
             <div className="terrain-loading pixel-box" role="status">

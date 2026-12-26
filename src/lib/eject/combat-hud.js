@@ -2,6 +2,7 @@ import { pack } from '../palette.js'
 import { byType } from '../aircraft.js'
 import { PARRY } from '../gunnery.js'
 import { clamp } from './math.js'
+import { markStructure } from '../carrier/markers.js'
 import { visualContact } from './contacts.js'
 
 export const HUD_FOE = pack(255, 96, 84)
@@ -137,12 +138,24 @@ export function drawCannonSight(frame, { solution, me, foes, gunLoad, scale }) {
   line(bx, by, bx, by, cross)
 }
 
-export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTime, armed, time, sc, outlineCol }) {
+export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTime, armed, time, sc, outlineCol, selected }) {
   const { W, H, cam, vCos, vSin, thread, box, screenPoint } = frame
   const far = -1e9 // (the marks are on the glass, not in the world: nothing hides them)
   for (let i = 0; i < foes.length + allies.length; i++) {
     const f = i < foes.length ? foes[i] : allies[i - foes.length]
     if (!visualContact(f)) continue
+    if (f.type === 'node' && f.state === 3) {
+      const point = screenPoint(f.j)
+      if (point && point.scale > 0.16) {
+        const x = Math.round(point.x)
+        const y = Math.round(point.y - 18 * point.scale) - 4
+        box(x - 3, y - 4, x + 4, y + 4, HUD_INK, far)
+        box(x - 1, y - 3, x + 2, y, HUD_ALLY, far)
+        box(x, y - 2, x + 1, y, HUD_INK, far)
+        box(x - 2, y, x + 3, y + 3, HUD_ALLY, far)
+      }
+      continue
+    }
     const age = time - f.hitAt
     if (f.state !== 0 && !(age < 0.21)) continue
     const seen = screenPoint(f.j)
@@ -161,10 +174,12 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
       vx = Math.round((W >> 1) + vx * k)
       vy = Math.round((H >> 1) + vy * k)
       const hostile = i === lockOn ? HUD_SEEK : f.atk && ((time * 6) | 0) % 2 === 0 ? HUD_LOCK : HUD_FOE
-      edgeMarker(frame, vx, vy, bearing, f.friendly ? HUD_ALLY : hostile, 256)
+      edgeMarker(frame, vx, vy, bearing, f.friendly ? HUD_ALLY : f.structure ? (i === selected ? HUD_ALLY : HUD_SEEK) : hostile, 256)
       continue
     }
-    const size = Math.max(7, Math.round(byType[f.type].reach * sc * seen.scale))
+    const extent = f.structure ? (f.type === 'node' ? 18 : 42) : f.type === 'drone' ? 8 : byType[f.type].reach * sc
+    const size = Math.max(7, Math.min(f.structure ? 38 : Infinity, Math.round(extent * seen.scale)))
+    if (f.structure && !f.state) markStructure(frame, f, x, y, size, selected === i || lockOn === i, time)
     if (f.friendly) {
       const top = y - size - 5
       box(x - 5, top - 1, x + 6, top + 3, outlineCol, far)
@@ -175,7 +190,7 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
     }
     if (age < 0.21) burst(frame, x, y, size, age, f.state !== 0)
     if (f.state !== 0) continue
-    if (f.leader) {
+    if (f.leader || f.rank) {
       const row = y - size - (i === lockOn ? 6 : 12)
       const color = time - f.promoted < 1 && Math.floor(time * 7) % 2 ? HUD_WHITE : HUD_SEEK
       const bars = f.rank >= 8 ? 3 : f.rank >= 4 ? 2 : 1
@@ -191,7 +206,7 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
         }
       }
     }
-    if ((age < 1.15 || i === lockOn) && f.hp < f.hpMax) {
+    if (!f.structure && (age < 1.15 || i === lockOn) && f.hp < f.hpMax) {
       const bottom = y + size + 4
       const w = f.type === 'bomber' ? 23 : 13
       const left = x - (w >> 1)
@@ -223,7 +238,7 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
         thread(x + d, y, x, y + d, col, far, 256)
         thread(x, y + d, x - d, y, col, far, 256)
       }
-    } else {
+    } else if (!f.structure) {
       // any other: a small mark over it
       const top = y - size - 2
       thread(x - 3, top - 2, x, top + 1, HUD_INK, far, 240)
