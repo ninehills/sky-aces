@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { defaults, fixed, sections } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { createTutorial } from '../src/lib/eject/tutorial.js'
+import { generateMap } from '../src/lib/eject/world.js'
 
 const { assets } = JSON.parse(readFileSync(new URL('../project.json', import.meta.url)))
 for (const { logicalPath, byteSize, sha256 } of assets) {
@@ -16,6 +17,24 @@ const editable = sections.flatMap(s => s.controls.map(c => c.prop))
 assert.deepEqual([...editable, ...Object.keys(fixed)].sort(), Object.keys(defaults).sort())
 assert.ok(editable.includes('intro') && !defaults.intro)
 assert.ok(Object.keys(fixed).every(prop => !editable.includes(prop)))
+
+const controls = { ...defaults, playerType: 'fighter', terrain: 'ocean', weather: 'clear', clouds: 0, foeFire: false, stunts: false }
+const ocean = generateMap(controls)
+for (const view of ['chase', 'cockpit']) {
+  for (const invertY of [true, false]) {
+    const flight = createScene({ ...controls, view, invertY }, undefined, undefined, ocean)
+    flight.resize(320, 180)
+    flight.render()
+    const start = flight.did.z
+    flight.pointerMove(160, 12, 'mouse')
+    for (let i = 0; i < 120; i++) flight.step(1 / 120)
+    const high = flight.did.z
+    assert.ok(high > start + 10, view + ' 鼠标向上爬升')
+    flight.pointerMove(160, 172, 'mouse')
+    for (let i = 0; i < 300; i++) flight.step(1 / 120)
+    assert.ok(flight.did.z < high - 10, view + ' 鼠标向下俯冲')
+  }
+}
 
 const scene = createScene({ ...defaults, foeFire: false })
 scene.resize(270, 190)
@@ -41,8 +60,7 @@ scene.setKeys(0.25, -0.1, true)
 tick(40)
 assert.ok(scene.did.boost > 0.9)
 scene.setKeys(0, 0, false)
-scene.press()
-scene.release()
+scene.roll()
 tick(60)
 assert.equal(scene.did.rolls, 1)
 scene.setParams({ ...defaults, ammo: 10, missiles: 1, reload: 1.5, foeFire: false })
@@ -116,10 +134,7 @@ function completeTraining() {
     if (id === 'climb') climb = -1
     if (id === 'dive' || (id === 'eject' && !out)) climb = 1
     if (id === 'view') flight.toggleView()
-    if (id === 'roll') {
-      flight.press()
-      flight.release()
-    }
+    if (id === 'roll') flight.roll()
     if (id === 'backflip') flight.loop(1)
     if (id === 'frontflip' && !loopStarted) {
       if (height < 220) climb = -1

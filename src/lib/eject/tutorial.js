@@ -23,12 +23,12 @@ export function lessonWords(id, flyer, stick, view) {
     const down = up === stick
     const dir = down ? '下' : '上'
     const key = down ? 'S' : 'W'
-    const mouse = view === 'top' ? '' : `将鼠标移到机身${dir}方，或`
+    const mouse = view === 'top' ? '' : `向${up ? '上' : '下'}移动鼠标，或`
     if (pad) return down ? '向后拉左摇杆。' : '向前推左摇杆。'
     return touch ? `向${dir}拖动。` : `${mouse}按住 ${key} 键。`
   }
-  const missile = control('按 M 键', '点击导弹', '按 ○', '按 B')
-  const roll = control('单击左键', '轻触画面', '按 ×', '按 A')
+  const missile = control('单击鼠标右键', '点击导弹', '按 ○', '按 B')
+  const roll = control('按空格键', '轻触画面', '按 ×', '按 A')
   switch (id) {
     case 'turn':
       return { title: '转向', how: pad ? '左右移动左摇杆。' : touch ? '左右拖动。' : '左右移动鼠标，或按住 A / D 键。' }
@@ -37,9 +37,9 @@ export function lessonWords(id, flyer, stick, view) {
     case 'dive':
       return { title: '俯冲', how: pitch(false) + '接近地面时及时改平。' }
     case 'thrust':
-      return { title: '加力', how: '按住' + control('鼠标左键或 Shift 键。', '加力。', ' R2。', ' RT。') }
+      return { title: '加力', how: '按住' + control(' Shift 键。', '加力。', ' R2。', ' RT。') }
     case 'view':
-      return { title: '切换视角', how: control('按空格键', '点击视角', '按 △', '按 Y') + '，在俯视、追尾和座舱之间切换。' }
+      return { title: '切换视角', how: control('按回车键', '点击视角', '按 △', '按 Y') + '，在俯视、追尾和座舱之间切换。' }
     case 'roll':
       return { title: '横滚', how: roll + '，完成一次横滚。' }
     case 'backflip':
@@ -49,7 +49,7 @@ export function lessonWords(id, flyer, stick, view) {
     case 'lock':
       return { title: '锁定目标', how: '转向前方的靶机，将它保持在正前方，直到目标框变红。' }
     case 'cannon':
-      return { title: '机炮射击', how: '对准靶机，按住' + control('鼠标右键', '机炮', ' □', ' X') + '连续射击。' }
+      return { title: '机炮射击', how: '对准靶机，按住' + control('鼠标左键', '机炮', ' □', ' X') + '连续射击。' }
     case 'missile':
       return { title: '发射导弹', how: `等目标框变红后${missile}，导弹会自动追踪靶机。` }
     case 'dodge':

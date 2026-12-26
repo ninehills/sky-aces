@@ -19,10 +19,10 @@ export function createFlightControls() {
     if (input.turn || input.climb) input.keys = true
   }
 
-  function pointerMove(x, y) {
+  function pointerMove(x, y, pointerType = 'mouse') {
     if (input.turn || input.climb) return
     input.keys = false
-    input.pointer = { x, y }
+    input.pointer = { x, y, pointerType }
     input.idle = 0
   }
 
@@ -71,7 +71,7 @@ export function readControls(input, view, lead, {
     climb = input.climb * stick
     commit = input.diveHold > 0.4
   } else if (steering && view.chase) {
-    const cursor = pointAhead(input.pointer, view, stick, crashOn)
+    const cursor = pointAhead(input.pointer, view, input.pointer.pointerType === 'mouse' ? 1 : stick, crashOn)
     turn = cursor.turn
     climb = cursor.climb
     commit = canDive && cursor.dive

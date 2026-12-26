@@ -33,6 +33,11 @@ function check(value, message) {
 function key(code) {
   for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { bubbles: true, code }))
 }
+function mouse(type, button, buttons) {
+  $('.flight-screen').dispatchEvent(new PointerEvent(type, {
+    bubbles: true, pointerType: 'mouse', pointerId: 1, button, buttons, clientX: innerWidth / 2, clientY: innerHeight / 2,
+  }))
+}
 function hold(id, index, value) {
   const button = pads[id].buttons[index]
   button.value = value
@@ -72,6 +77,7 @@ async function run() {
   await press(0, 1)
   key('KeyI')
   await until(() => text('#fj-intel').includes('鼠标'), '键鼠打开操作说明')
+  check(['鼠标上移 / 下移', '鼠标左键或 J', '鼠标右键或 M', '空格键或 R', '回车键'].every(s => text('#fj-intel').includes(s)), '键鼠说明与飞行按键一致')
   await press(1, 7)
   check(text('#fj-intel').includes('R2') && text('#fj-intel').includes('○'), '已打开的说明切换至 PlayStation')
   await press(0, 7)
@@ -115,12 +121,42 @@ async function run() {
   await until(() => text('.pause-options .primary kbd') === 'ESC', '键盘返回暂停菜单')
   key('Escape')
   await until(() => !$('.pause-menu'), '恢复飞行')
+  const view = () => JSON.parse(store.get('sky-aces.settings.v1')).view
+  const bullets = () => Number(text('.ordnance .ammo-count'))
+  const rails = () => document.querySelectorAll('.ordnance .rails [data-filled=true]').length
+  const stamina = () => Number($('.roll-meter').getAttribute('aria-valuenow'))
+  const beforeTap = bullets()
+  mouse('pointerdown', 0, 1)
+  mouse('pointerup', 0, 0)
+  await until(() => bullets() < beforeTap, '短点左键可以开火')
+  const beforeBurst = bullets(), loaded = rails()
+  mouse('pointerdown', 0, 1)
+  await until(() => bullets() <= beforeBurst - 8, '左键按住连续射击')
+  mouse('pointermove', 2, 3)
+  mouse('pointermove', 2, 1)
+  await until(() => rails() === loaded - 1, '左键射击时右键发射一枚导弹')
+  const afterMissile = bullets()
+  await until(() => bullets() < afterMissile, '右键松开后继续机炮射击')
+  mouse('pointerup', 0, 0)
+  await frames(4)
+  const released = bullets()
+  await frames(10)
+  check(released === bullets() && stamina() === 120 && $('.boost-track').dataset.on === 'false', '松开左键停火，未触发加力或翻滚')
+  key('Space')
+  await until(() => stamina() === 90, '空格触发翻滚')
+  check(view() === 'cockpit', '空格保持当前视角')
+  key('Enter')
+  await until(() => view() === 'top', '回车切换视角')
   await press(0, 8)
   check(text('.lesson').includes('左摇杆') && text('.lesson').includes('RS'), '训练步骤和跳过提示切到手柄')
   await press(0, 11)
   check(text('.lesson').includes('02 /'), '右摇杆按下可跳过步骤')
   document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }))
-  await until(() => text('.lesson').includes('ENTER'), '鼠标接管恢复键鼠提示')
+  await until(() => text('.lesson').includes('跳过 N'), '鼠标接管恢复键鼠提示')
+  key('Enter')
+  await until(() => view() === 'chase' && text('.lesson').includes('02 /'), '训练中回车只切视角')
+  key('KeyN')
+  await until(() => text('.lesson').includes('03 /'), '训练中 N 键跳过当前步骤')
   await press(0, 8)
   await press(0, 9)
   await press(0, 12)

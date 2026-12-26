@@ -34,10 +34,10 @@ function flightDescription(device, buttons, missiles, weapons) {
   if (buttons) return '像素空战。左侧拖动控制方向，右侧按住加力或机炮。'
   const pad = device === 'ps' || device === 'pad'
   const key = (index, text) => pad ? buttonName(device, index) : text
-  const pilot = pad ? '左摇杆驾驶' : '方向键或 WASD 驾驶'
-  const gun = weapons ? key(2, '右键或 J') + ' 开火，' : ''
-  const launch = weapons && missiles ? key(1, 'M') + ' 发射导弹，' : ''
-  return '像素空战。' + pilot + '，' + key(7, 'Shift') + ' 加力，' + key(3, '空格') + ' 切换视角，' +
+  const pilot = pad ? '左摇杆驾驶' : '鼠标、方向键或 WASD 驾驶'
+  const gun = weapons ? key(2, '左键或 J') + ' 机炮射击，' : ''
+  const launch = weapons && missiles ? key(1, '右键或 M') + ' 发射导弹，' : ''
+  return '像素空战。' + pilot + '，' + key(7, 'Shift') + ' 加力，' + key(0, '空格或 R') + ' 翻滚，' + key(3, '回车') + ' 切换视角，' +
     gun + launch + key(10, 'I') + ' 查看操作说明，' + key(9, 'Esc') + ' 暂停。'
 }
 
@@ -200,7 +200,7 @@ export default function FighterJetEject({
     } else t.stop()
     wrapRef.current?.focus({
       preventScroll: true,
-    }) // (so that Space is the view again, not this button)
+    })
   }
   const runTutorialRef = useRef(runTutorial)
   runTutorialRef.current = runTutorial
@@ -401,8 +401,6 @@ export default function FighterJetEject({
     }
     raf = requestAnimationFrame(frame)
 
-    // Space moves the camera on: overhead → behind the jet → cockpit → overhead;
-    // arrows or WASD fly it, Shift fires the thrusters
     const held = heldRef.current
     held.clear()
     const sendKeys = () => {
@@ -461,21 +459,22 @@ export default function FighterJetEject({
         scene.selectNode()
         return
       }
-      if (e.code === 'KeyR' && plain) {
-        scene.roll()
+      if (e.code === 'Space' || e.key === ' ' || e.code === 'KeyR') {
+        if (e.metaKey || e.ctrlKey || e.altKey) return
+        e.preventDefault()
+        if (!e.repeat) scene.roll()
         return
       }
       if (e.code === 'KeyT' && plain) {
         runTutorialRef.current(!tutor.on)
         return
       }
-      if (e.code === 'Enter' && plain && tutor.on) {
+      if (e.code === 'KeyN' && plain && tutor.on) {
         tutor.skip()
         return
       }
-      if (e.code === 'Space' || e.key === ' ') {
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && plain) {
         e.preventDefault()
-        if (e.repeat) return
         cycleView(scene)
         return
       }
@@ -564,19 +563,19 @@ export default function FighterJetEject({
     steerRef.current = null
     const scene = sceneRef.current
     if (!scene) return
-    if (tap && !s.moved && performance.now() - s.t < 260) {
-      scene.press()
-      scene.release() // a press and release at once is a click: it rolls
-    }
+    if (tap && !s.moved && performance.now() - s.t < 260) scene.roll()
     scene.pointerLeave()
     const { pad, mouse, touch, keyboard } = triggersRef.current
     scene.setFire(pad || mouse || touch || keyboard)
   }
-  // the mouse's right button holds the cannon's trigger
   const fire = (on) => {
     const t = triggersRef.current
     t.mouse = on
     sceneRef.current?.setFire(on || t.pad || t.touch || t.keyboard)
+  }
+  const mouseButton = (button, pressed) => {
+    if (button === 0) fire(pressed)
+    if (button === 2 && pressed) sceneRef.current?.missile()
   }
   // … and on a touch screen, the Gun button does (held, like Boost); Missile sends one a tap
   const gunOn = (e) => {
@@ -653,14 +652,9 @@ export default function FighterJetEject({
       }
       onPointerMove={(e) => {
         if (locked) return
-        if (e.pointerType === 'mouse' && e.button === 2) {
-          fire(!!(e.buttons & 2))
-          return
-        }
-        if (e.pointerType === 'mouse' && e.button === 0) {
-          if (e.buttons & 1) sceneRef.current?.press()
-          else sceneRef.current?.release()
-          return
+        // 同时按左右键时，第二个键的按下或松开通过 pointermove 到达。
+        if (e.pointerType === 'mouse' && (e.button === 0 || e.button === 2)) {
+          mouseButton(e.button, !!(e.buttons & (e.button === 0 ? 1 : 2)))
         }
         if (byFinger(e)) {
           const s = steerRef.current
@@ -669,7 +663,7 @@ export default function FighterJetEject({
         }
         if (input.device === 'pad' || input.device === 'ps') return
         const [x, y] = toScene(e)
-        sceneRef.current?.pointerMove(x, y)
+        sceneRef.current?.pointerMove(x, y, e.pointerType)
       }}
       onPointerDown={(e) => {
         if (locked) return
@@ -684,9 +678,15 @@ export default function FighterJetEject({
             y: e.clientY,
             moved: false,
           }
-          sceneRef.current?.pointerMove(x, y)
-        } else if (e.button === 0) sceneRef.current?.press()
-        else if (e.button === 2) fire(true)
+          sceneRef.current?.pointerMove(x, y, e.pointerType)
+        } else {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId)
+          } catch {
+            // 快速点按时指针可能已经释放。
+          }
+          mouseButton(e.button, true)
+        }
         wrapRef.current?.focus({
           preventScroll: true,
         })
@@ -694,8 +694,7 @@ export default function FighterJetEject({
       onPointerUp={(e) => {
         if (locked) return
         if (byFinger(e)) endFinger(e, true)
-        else if (e.button === 0) sceneRef.current?.release()
-        else if (e.button === 2) fire(false)
+        else mouseButton(e.button, false)
       }}
       onPointerLeave={(e) => {
         if (byFinger(e)) endFinger(e, false)

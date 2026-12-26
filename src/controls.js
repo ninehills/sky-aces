@@ -194,7 +194,7 @@ export const sections = [
       },
       { prop: 'wingmen', control: 'slider', label: '僚机数量', min: 0, max: 2, step: 1, default: 0 },
       { prop: 'followPointer', control: 'switch', label: '跟随鼠标飞行', default: true },
-      { prop: 'invertY', control: 'switch', label: '向后拉杆爬升，向前推杆俯冲', default: true },
+      { prop: 'invertY', control: 'switch', label: '反向俯仰（键盘、手柄、触屏）', default: true },
       { prop: 'stunts', control: 'switch', label: '自动驾驶时翻滚', default: true },
     ],
   },
@@ -204,7 +204,7 @@ export const sections = [
       {
         prop: 'view',
         control: 'segmented',
-        label: '视角（空格切换）',
+        label: '视角（回车切换）',
         options: ['top', 'chase', 'cockpit'],
         default: 'chase',
       },

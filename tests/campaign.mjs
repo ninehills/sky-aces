@@ -164,10 +164,7 @@ function consecutiveRolls() {
       flight.roll()
       for (let next = 3; next <= capacity; next++) {
         advance(length - hz * 0.2)
-        for (let i = 0; i < 3; i++) {
-          flight.press()
-          flight.release()
-        }
+        for (let i = 0; i < 3; i++) flight.roll()
         assert.equal(flight.did.rolls, next - 1)
         advance(hz * 0.2)
         assert.equal(flight.did.rolls, next)
@@ -311,7 +308,7 @@ console.log('通过同航线击落后坠机位置、海面水环、陆地残迹�
 wingReports()
 console.log('通过僚机目视敌情、规避通报、重复合并和紧急告警优先级验证')
 consecutiveRolls()
-console.log('通过三种机型 60 / 120 Hz 提前输入、缓冲边界、单击与重复按键验证')
+console.log('通过三种机型 60 / 120 Hz 翻滚提前输入、缓冲边界与重复按键验证')
 maneuvers()
 console.log('通过手动与指令特技、动作完成提示、自动表演静默和战绩不变验证')
 damagedSortie()

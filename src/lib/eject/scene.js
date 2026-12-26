@@ -107,7 +107,6 @@ const LINES = 15 // length of the parachute's lines, in jet pixels
 const CHUTE = 1.15 // the size of the parachute against the jet (1 = a canopy 25 jet pixels across)
 const PILOT_SIZE = 0.27 // the size of one of the pilot's voxels, in jet pixels: he fits under the canopy, and is that size out of it too
 
-const HOLD = 0.2 // seconds: shorter is a click (roll), longer is a hold (thrusters)
 
 const TILT = 0.9 // how far the camera behind the jet looks up the sky in a vertical climb (and down in a dive), rad
 const TILT_IN = 1.2 // the steepest the cockpit's camera can look up or down, rad
@@ -226,8 +225,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let time = 0
   let introT = 0
   let spreadNow = p.spread
-  let holding = false
-  let holdT = 0
   const { input, pointerMove, setKeys } = createFlightControls()
   const flight = createFlightState()
   let focusAmount = 0
@@ -338,6 +335,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   const cases = new Float32Array(CASE_N * CASE_F).fill(-1e9)
   let caseHead = 0
   let firing = false // the trigger is held
+  let triggerTap = false
   const cannon = createMagazine(() => stats.ammo / stats.volleySize, () => has('rapid') || has('rounds'))
   const rails = createMagazine(() => stats.missiles, () => has('missiles'))
   const ammoOut = { rounds: 0, roundsMax: 0, gunLoad: 0, missiles: 0, missilesMax: 0, missileLoad: 0 }
@@ -637,7 +635,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     rails.refill()
   }
   /** the cannon's trigger is held and there is something for it to fire */
-  const shooting = () => firing && armed() && !cannon.load()
+  const shooting = () => (firing || triggerTap) && armed() && !cannon.load()
   function switchAircraft(previous) {
     hull = hull * stats.hp / previous.hp
     repairElapsed *= stats.repairInterval / previous.repairInterval
@@ -722,16 +720,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   function pointerLeave() {
     input.pointer = null
-    holding = false
-    firing = false
-  }
-  function press() {
-    holding = true
-    holdT = 0
-  }
-  function release() {
-    if (holding && holdT < HOLD) requestRoll()
-    holding = false
+    triggerTap = firing = false
   }
 
   function finishLoop(dir) {
@@ -1796,6 +1785,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         if (cannon.load()) sound('empty')
       }
     }
+    triggerTap = false
     gunDue = Math.max(0, gunDue - dt)
     firingGrid.prepare(foes, shotCount, sc, dt)
     let start = 0, removed = 0
@@ -2992,7 +2982,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (rollDenied) rollDenied = Math.max(0, rollDenied - real)
     introT += dt
     input.idle += dt
-    if (holding) holdT += dt
     if (!cockpit && W > 0) {
       cockpitDue -= dt
       if (cockpitDue <= 0) cockpitArt()
@@ -3000,9 +2989,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const introDone = introT > 1.9
     burn += ((introDone ? 1 : 0) - burn) * (1 - Math.exp(-dt * 5))
 
-    // holding down opens the thrusters: longer flames, more speed
-    const full = (holding && holdT >= HOLD) || input.boost
-    const demand = introDone && ej === EJ_FLY ? (full ? 1 : input.thrust) : 0
+    const demand = introDone && ej === EJ_FLY ? (input.boost ? 1 : input.thrust) : 0
     const thrust = afterburner.step(demand, real, stats.boostSeconds, !!drill || has('afterburn'))
     // (flying off with the pilot, the thrusters swell and die away again by themselves)
     if (kick > 0) kick = Math.max(0, kick - dt / 1.8)
@@ -3556,11 +3543,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     resize,
     pointerMove,
     pointerLeave,
-    press,
-    release,
     replayIntro,
     toggleView,
-    /** a roll, as a click gives (for a game controller's button) */
     roll: requestRoll,
     /** where everyone is, for a map or a test: the lead jet, each enemy (state 0 is flying), and the lock */
     get sight() { return currentSight() },
@@ -3661,7 +3645,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get transmission() { return radio.call },
     /** the cannon's trigger, held or let go */
     setFire(on) {
-      if (on && !firing && cannon.load() && armed()) sound('empty')
+      if (on && !firing && armed()) {
+        if (cannon.load()) sound('empty')
+        else triggerTap = true
+      }
       firing = on
     },
     /**

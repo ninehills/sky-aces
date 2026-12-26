@@ -17,17 +17,19 @@ function lessonsFor(input, params, model) {
   const pad = ps || input === 'pad'
   const touch = input === 'touch'
   const first = (pointer, finger, sony, other) => pad ? (ps ? sony : other) : touch ? finger : pointer
-  const pull = params.invertY
+  const pitch = params.invertY ? '向下 / 向上' : '向上 / 向下'
+  const keys = params.invertY ? 'S / W' : 'W / S'
+  const mouse = params.followPointer && params.view !== 'top'
   const fly = [
-    ['左右转向', first('移动鼠标，或按 A / D', '左右拖动', '左摇杆', '左摇杆')],
-    ['爬升 / 俯冲', (pull ? '向下 / 向上' : '向上 / 向下') + (pad || touch ? '' : pull ? '，或按 S / W' : '，或按 W / S')],
-    ['加力', '按住' + first('左键或 Shift', '加力', ' R2', ' RT') +
+    ['左右转向', first(params.followPointer ? '左右移动鼠标，或按 A / D' : 'A / D', '左右拖动', '左摇杆', '左摇杆')],
+    ['爬升 / 俯冲', pad || touch ? pitch : mouse ? '鼠标上移 / 下移，或按 ' + keys : keys],
+    ['加力', '按住' + first(' Shift', '加力', ' R2', ' RT') +
       (model.boostSeconds ? `，可持续 ${+model.boostSeconds.toFixed(2)} 秒，松开 ${REFILL_SECONDS} 秒回满` : '，不限时')],
-    ['切换视角', first('空格键', '视角', '△', 'Y')],
+    ['切换视角', first('回车键', '视角', '△', 'Y')],
   ]
   const capacity = Math.floor(model.mods.staminaMax / standardRoll.cost[model.type])
   const tricks = [
-    ['横滚', first('单击左键或按 R', '轻触画面或点翻滚', '×', 'A') + `。结束前 ${ROLL_BUFFER} 秒内再按一次可连续横滚`],
+    ['翻滚', first('空格键或 R', '轻触画面或点翻滚', '×', 'A') + `。结束前 ${ROLL_BUFFER} 秒内再按一次可连续翻滚`],
     ['翻滚体力', `本机满体力可连续翻滚 ${capacity} 次，每次消耗一格。结束 ${ROLL_REST} 秒后开始恢复，从空到满需要 ${+(ROLL_REFILL * model.mods.staminaMax / MAX_STAMINA).toFixed(1)} 秒。自动翻滚同样消耗体力。`],
     ['后空翻', '加力并持续最大角度爬升'],
     ['前空翻', '升到高处后加力，持续最大角度俯冲'],
@@ -39,7 +41,7 @@ function lessonsFor(input, params, model) {
   const sections = [['飞行', fly], ['特技', tricks]]
   if (!params.weapons) return sections
   const fight = [
-    [model.hasRails ? '机炮' : '前炮联射', '按住' + first('鼠标右键或 J', '机炮', ' □', ' X')],
+    [model.hasRails ? '机炮' : '前炮联射', '按住' + first('鼠标左键或 J', '机炮', ' □', ' X')],
   ]
   if (params.tacticalRadar) fight.push(['战术雷达', '机头朝上，全图搜索。空心红点为远处或云后敌机，进入视野后变实心。蓝色为友机，黄色尾迹为来袭导弹'])
   if (params.gunFocus) fight.push(['开火精瞄', '按住开火可放大视野，转向和俯仰灵敏度降至 40%'])
@@ -47,7 +49,7 @@ function lessonsFor(input, params, model) {
   if (params.aimAssist > 0) fight.push(['辅助瞄准', `仅修正玩家手动机炮，最大偏角 ${params.aimAssist}°`])
   if (model.hasRails) {
     fight.push(['锁定目标', `距离不超过 ${MISSILE_RANGE} 时，将敌机保持在正前方 ${+model.lockTime.toFixed(3)} 秒，等目标框变红`])
-    fight.push(['发射导弹', first('M', '导弹', '○', 'B')])
+    fight.push(['发射导弹', first('鼠标右键或 M', '导弹', '○', 'B')])
   } else {
     fight.push(['自动炮塔', '机头和两翼三门前炮同步向前射击。机尾和机腹独立防御，无导弹'])
   }
@@ -119,7 +121,7 @@ export function FlightHelp({ close, params, model }) {
               </dl>
             </section>
           ))}
-          {lessonFor === 'pointer' && <p>I 键查看操作说明，T 键开始或结束训练。</p>}
+          {lessonFor === 'pointer' && <p>I 键查看操作说明，T 键开始或结束训练，N 键跳过当前步骤。</p>}
           {lessonFor === 'touch' && <p>左侧拖动控制方向，右侧按住机炮或加力。</p>}
           {(lessonFor === 'pad' || lessonFor === 'ps') && <p>按 {buttonName(pad, 8)} 开始或结束训练，按 {buttonName(pad, 11)} 跳过当前步骤。上下移动左摇杆可滚动说明。</p>}
       </div>
@@ -141,7 +143,7 @@ export function TutorialCard({ step, flyer, invertY, skipStep }) {
           <>
             <span>{String(step.index + 1).padStart(2, '0')} / {step.count}</span>
             <button aria-label="跳过当前步骤" onClick={skipStep} {...capture}>
-              跳过{flyer === 'pointer' ? ' ENTER' : flyer === 'touch' ? '' : ' ' + buttonName(flyer, 11)}
+              跳过{flyer === 'pointer' ? ' N' : flyer === 'touch' ? '' : ' ' + buttonName(flyer, 11)}
             </button>
           </>
         )}
