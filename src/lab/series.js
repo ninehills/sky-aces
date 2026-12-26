@@ -1,18 +1,17 @@
 import { aircraft, lockTimes } from '../lib/aircraft.js'
 import { mulberry32 } from '../lib/eject/noise.js'
-
 import { changes, levels, oldCapacity, stock } from './tuning.js'
 
 export { levels }
 export const hz = 120
-export const modes = { solo: '单组试飞', roll: '翻滚对照', custom: '默认与自定', compare: '锁定对照', tactics: '战术对照' }
-export const variants = { old: '旧版次数', stock: '默认配置', custom: '当前配置' }
+export const modes = { solo: '单组试飞', roll: '翻滚对照', drones: '无人机导弹对照', custom: '默认与自定', compare: '锁定对照', tactics: '战术对照' }
+export const variants = { cannons: '无人机仅机炮', missiles: '无人机机炮与导弹', old: '旧版次数', stock: '默认配置', custom: '当前配置' }
 export const tactics = { previous: '原有战术', pursuit: '仅调追击', weapons: '仅调开火', current: '组合调整' }
 export const schemes = [0.45, 0.5, 0.55, 0.6].map(interceptor => ({ ...lockTimes, interceptor, ai: 'previous' }))
 export const strategies = Object.keys(tactics).map(ai => ai === 'current' ? lockTimes : { ...lockTimes, ai })
 
 export function selectedPlan(pairs) {
-  if (pairs.at(-1).variant === 'custom') return pairs.length - 1
+  if (pairs.at(-1).variant === 'custom' || pairs.at(-1).variant === 'missiles') return pairs.length - 1
   const chosen = pairs.findIndex(p => p.interceptor === lockTimes.interceptor && !p.ai)
   return chosen < 0 ? Math.max(0, pairs.findIndex(p => p.interceptor === lockTimes.interceptor)) : chosen
 }
@@ -30,6 +29,10 @@ export function experiments(mode, interceptor, values = stock, scenario = 'patro
   if (mode === 'tactics' || mode === 'compare') {
     const base = mode === 'tactics' ? strategies : schemes
     return base.map(p => setup(p, values))
+  }
+  if (mode === 'drones') {
+    if (scenario !== 'carrier') throw new RangeError('无人机导弹对照需要母舰专项')
+    return [setup(tuned, { ...values, droneMissiles: 'off' }, 'cannons'), setup(tuned, { ...values, droneMissiles: 'on' }, 'missiles')]
   }
   if (mode === 'roll') {
     const previous = { ...values }
@@ -71,7 +74,8 @@ export function summarize(results, pair, type, level) {
   return {
     count: group.length, survived, survival: survived / group.length,
     rolls: mean(r => r.rolls), refused: mean(r => r.refused), autoRolls: mean(r => r.autoRolls || 0),
-    nodes: mean(r => r.nodes || 0), droneShots: mean(r => r.droneShots || 0),
+    clean: mean(r => Number(r.cause === 'victory' && !r.deaths)), deaths: mean(r => r.deaths || 0),
+    samShots: mean(r => r.samShots || 0), nodes: mean(r => r.nodes || 0), droneShots: mean(r => r.droneShots || 0),
     seconds, fireRate: perMinute('enemyFire'), incomingRate: perMinute('incomingMissiles'),
     gunRate: perMinute('enemyRounds'), damageRate: perMinute('damage'),
     kills: mean(r => r.kills), rewards: mean(r => r.rewards.length),

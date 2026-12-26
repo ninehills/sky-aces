@@ -37,6 +37,8 @@ const controls = {
   gunTempo: ['机炮频率（%）', 100, 25, 250, 5],
   decision: ['决策频率（%）', 100, 25, 250, 5],
   lead: ['机炮提前量（%）', 100, 0, 150, 5],
+  droneMissiles: ['无人机导弹', 'on', toggle],
+  attempts: ['可用生命', 'five', { five: '五条命', one: '单条命' }],
   droneTempo: ['无人机导弹频率（%）', 100, 25, 250, 5],
   samTempo: ['防空导弹频率（%）', 100, 25, 250, 5],
   cannonTempo: ['防空炮频率（%）', 100, 25, 250, 5],
@@ -64,7 +66,7 @@ export const lists = {
   gun: ['boost', 'boostSeconds', 'aimAssist', 'reload', 'autoRepair', 'killRewards', 'allyDifficulty'],
   training: ['plan', 'pilotDelay', 'pilotError', 'rollLead', 'rollGap'],
   enemies: ['interceptors', 'enemies', 'bombers', 'missileTempo', 'gunTempo', 'decision', 'lead'],
-  carrier: ['droneTempo', 'samTempo', 'cannonTempo', 'droneLaunch', 'warning'],
+  carrier: ['attempts', 'droneMissiles', 'droneTempo', 'samTempo', 'cannonTempo', 'droneLaunch', 'warning'],
   map: ['terrain', 'weather', 'timeOfDay', 'clouds', 'seed'],
 }
 
@@ -128,7 +130,7 @@ function defenses(level, v) {
   const s = carrierSkills[level]
   const droneWarning = s.droneWarning * (v.warning / 100), warning = s.warning * (v.warning / 100)
   return {
-    ...s, droneWarning, warning, rest: s.rest / (v.cannonTempo / 100), drop: s.drop / (v.droneLaunch / 100),
+    ...s, droneMissiles: v.droneMissiles === 'on', droneWarning, warning, rest: s.rest / (v.cannonTempo / 100), drop: s.drop / (v.droneLaunch / 100),
     droneGap: Math.max(droneWarning + 0.25, s.droneGap / (v.droneTempo / 100)),
     cycle: s.cycle / (v.samTempo / 100), missileGap: Math.max(warning + 0.25, s.missileGap / (v.samTempo / 100)),
   }

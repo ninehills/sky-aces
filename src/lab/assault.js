@@ -1,7 +1,6 @@
 import { wrapAngle, clamp } from '../lib/eject/math.js'
 import { mulberry32 } from '../lib/eject/noise.js'
 import { CANNON_SPEED } from '../lib/gunnery.js'
-
 import { standardPilot } from './pilot.js'
 
 export function strikePilot(seed, { pilotDelay, pilotError, rollLead, rollGap } = standardPilot) {

@@ -58,7 +58,7 @@ export function PairSelection({ results, pairs, index, onChange }) {
   const varyTactics = pairs.some(p => p.ai !== pairs[0].ai)
   const rolled = pairs[0].variant === 'old'
   const variant = !!pairs[0].variant
-  const title = rolled ? '翻滚次数对照' : variant ? '默认与自定' : varyTactics ? '战术对照' : '截击机锁定对照'
+  const title = pairs[0].variant === 'cannons' ? '无人机导弹对照' : rolled ? '翻滚次数对照' : variant ? '默认与自定' : varyTactics ? '战术对照' : '截击机锁定对照'
   const label = p => rolled ? counts({ ...stock, ...p.changes }) : variant ? variants[p.variant] :
     varyTactics ? tactics[p.ai ?? 'current'] : p.interceptor.toFixed(2) + ' 秒'
   return <section className="lab-box pair-list">
@@ -94,6 +94,11 @@ function Group({ group, stats, onRound, round }) {
         battle ? [stats.nodes, '摧毁节点'] : [stats.launched, '发射导弹']].map(([v, label]) =>
         <span key={label}>{label}<b>{fmt(v)} / 局</b></span>)}
     </div>
+    {battle && <div className="stats rates">
+      {[[pct(stats.clean), '首命通关率'], [fmt(stats.deaths), '场均阵亡'], [fmt(stats.droneShots), '无人机导弹'],
+        [fmt(stats.samShots), '防空导弹']].map(([v, label]) =>
+        <span key={label}>{label}<b>{v}</b></span>)}
+    </div>}
     <div className="section-key">击落来源 · 每局平均</div>
     <div className="distribution">
       {[[stats.cannonKills,'机炮'], [stats.missileKills,'导弹'], [stats.allyKills,'友军'], [stats.bonusKills,'奖励']].map(([v, label]) =>
@@ -105,11 +110,11 @@ function Group({ group, stats, onRound, round }) {
       {!top.length && <small>本组尚未获得奖励</small>}
     </div>
     <div className="section-key">逐局记录 · {onRound ? '选择一行回放' : '停止或完成试飞后可回放'}</div>
-    <div className="log-row log-head"><span>局次</span><span>用时</span><span>击落</span><span>奖励</span><span>等级</span><span>经验</span><span>结局</span></div>
+    <div className="log-row log-head"><span>局次</span><span>用时</span><span>击落</span><span>奖励</span><span>{battle ? '阵亡' : '等级'}</span><span>{battle ? '节点' : '经验'}</span><span>结局</span></div>
     <div className="log">
       {group.map(r =>
         <button key={r.round} disabled={!onRound} className="log-row" onClick={() => onRound(r.round)} aria-pressed={round === r.round}>
-          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span><span>{r.rank}</span><span>{r.xp}</span>
+          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span><span>{battle ? r.deaths : r.rank}</span><span>{battle ? r.nodes : r.xp}</span>
           <span className={['survived','victory'].includes(r.cause) ? 'safe' : 'loss'}>{causes[r.cause]}</span>
         </button>)}
     </div>

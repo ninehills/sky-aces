@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
 import { indexOf } from '../src/lib/eject/world-grid.js'
-import { createCampaign } from '../src/lib/eject/scene.js'
+import { createCampaign, createScene } from '../src/lib/eject/scene.js'
 import { dogfight } from './encounter.mjs'
 import { generateClouds } from '../src/lib/weather/field.js'
 import { generateMap } from '../src/lib/eject/world.js'
@@ -47,6 +47,7 @@ function promotions(type) {
     assert.equal(f.victories, count)
     const hullTier = type !== 'bomber' || rank < 7 ? 0 : rank < 9 ? 1 : 2
     assert.equal(f.perks.hull ?? 0, hullTier)
+    if (type === 'interceptor') assert.equal(f.perks.stamina ?? 0, Number(rank >= 2) + Number(rank >= 5))
     assert.equal(f.hpMax, Math.round(model.hp * (1 + hullTier * 0.15)))
     assert.equal(f.hp, f.hpMax)
     assert.equal(scene.kills, 0)
@@ -66,7 +67,21 @@ function promotions(type) {
   assert.notEqual(fresh.serial, serial)
   const max = type === 'bomber' ? 23 : 7
   assert.deepEqual([fresh.leader, fresh.rank, fresh.victories, fresh.hpMax, fresh.hp], [true, 10, 0, max, max])
-  return causes
+}
+
+function longRangeAttack() {
+  const scene = createScene({ ...calm, interceptors: 1, killRewards: false }, undefined, undefined, map)
+  scene.resize(320, 180)
+  scene.setKeys(0, 0.001, false)
+  scene.setKeys(0, 0, false)
+  const { serial } = scene.radar.foes[0]
+  for (let i = 0; i < 60 * 20 && !scene.rescuing; i++) scene.step(1 / 60)
+  assert.ok(scene.rescuing)
+  const { cause, killer } = scene.score.banner
+  assert.equal(cause, 'missile')
+  assert.ok(scene.did.incomingMissiles > 0)
+  assert.deepEqual(killer, { type: 'interceptor', serial, rank: 1, leader: true, victories: 1 })
+  assert.equal(scene.command.xp, 6)
 }
 
 function wingLoss() {
@@ -302,7 +317,7 @@ console.log('通过手动与指令特技、动作完成提示、自动表演静�
 damagedSortie()
 console.log('通过同航线雷击受损前后的速度、转向、爬升和完整维修验证')
 wingLoss()
-const attacks = promotions('interceptor')
-assert.ok(attacks.has('missile'))
+promotions('interceptor')
+longRangeAttack()
 promotions('bomber')
 console.log('通过机炮、导弹、轰炸机炮塔击落玩家与僚机的归属，长机十级晋升、机体强化、编队重排和继任验证')

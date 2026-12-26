@@ -11,7 +11,7 @@ function deploy(carrier, drone, ctx) {
   j.roll = Math.sign(x) * Math.PI
   drone.serial = -(n + 10)
   drone.state = 0
-  drone.missiles = 1
+  drone.missiles = ctx.skill.droneMissiles === false ? 0 : 1
   drone.launched = 0
   drone.hp = drone.hpMax
   drone.ttl = 0
@@ -117,6 +117,7 @@ function flyDrone(drone, order, carrier, ctx) {
   const fx = Math.sin(j.yaw) * Math.cos(j.pitch), fy = -Math.cos(j.yaw) * Math.cos(j.pitch)
   fire(j.x + 6 * fx, j.y + 6 * fy, j.z, fx, fy, Math.sin(j.pitch), drone.serial, skill.spread)
   drone.fired++
+  carrier.droneRounds++
   j.flashL = ctx.time
   drone.burst = (drone.burst + 1) % skill.attack
   drone.cool = drone.burst ? 0.16 : skill.recover * (1 + 0.18 * drone.lane)

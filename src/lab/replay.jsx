@@ -56,12 +56,12 @@ export function Replay({ trial, close, connect }) {
         <div className="telemetry"><span>生命 {state.hp}</span><span>击落 {state.kills}</span>
           <span>{ranks[state.rank]} · {state.xp} XP</span>
           <span>体力 {state.stamina}/{state.staminaMax} · 可翻滚 {state.rolls} 次</span>
-          {state.nodes == null ? <span>长机 · {ranks[state.commander]}</span> : <span>剩余节点 {state.nodes}</span>}
+          {state.nodes == null ? <span>长机 · {ranks[state.commander]}</span> : <span>剩余节点 {state.nodes} · 阵亡 {state.losses}</span>}
           {state.refused > 0 && <span>体力不足 {state.refused} 次</span>}
           {state.award && <span>{effects[state.award]?.name ?? '超级全特效'}</span>}
         </div>}
       {ended && <b>{state.report.frame === trial.frame && state.report.kills === trial.kills && state.report.cause === trial.cause && state.report.rank === trial.rank && state.report.xp === trial.xp && state.report.commander === trial.commander &&
-        state.report.rolls === trial.rolls && state.report.refused === trial.refused && state.report.nodes === trial.nodes
+        state.report.rolls === trial.rolls && state.report.refused === trial.refused && state.report.nodes === trial.nodes && state.report.deaths === trial.deaths && state.report.droneShots === trial.droneShots
         ? '回放结束 · ' + causes[trial.cause] + ' · 击落 ' + trial.kills + ' 架' : '本次重放与样本有差异'}</b>}
     </div>
     <div className="playback">

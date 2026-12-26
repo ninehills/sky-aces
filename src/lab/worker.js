@@ -10,7 +10,7 @@ function render(steps) {
   self.postMessage({
     kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills: scene.rescuing ? scene.score.banner.total : scene.kills,
     stamina: Math.floor(stamina + 1e-7), staminaMax, rolls, refused: scene.did.rollDenied,
-    nodes: scene.boss?.remaining, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
+    nodes: scene.boss?.remaining, losses: replay.losses, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,
   }, [pixels.buffer])
   if (finished) clearInterval(timer)

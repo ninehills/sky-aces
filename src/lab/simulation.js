@@ -14,6 +14,8 @@ export function startTrial(trial) {
   const config = settingsFor(trial)
   const battle = pair.scenario === 'carrier'
   if (battle) config.campaign = bossPractice('carrier', plan)
+  const multi = battle && values.attempts === 'five'
+  const deaths = []
   let frame = 0, firstHit = null, firstKill = null, damage = 0, repaired = 0
   const rewards = [], promotions = []
   const choose = mulberry32(trialSeed ^ 0xa76d1f8b)
@@ -24,14 +26,16 @@ export function startTrial(trial) {
   })
   scene.resize(320, 180)
   const fly = (battle ? strikePilot : createPilot)(trialSeed, values)
-  const completed = () => scene.rescuing || scene.ended || frame >= duration * hz
+  const completeBattle = () => battle && (!config.campaign.encounter.body.hp || !scene.score.lives)
+  const completed = () => (!multi && scene.rescuing) || completeBattle() || scene.ended || frame >= duration * hz
 
   function advance(frames) {
     const end = Math.min(frame + frames, duration * hz)
     while (frame < end && !completed()) {
       if (scene.movie) scene.skipFilm()
       if (scene.ended) break
-      fly(scene, frame, hz)
+      const grounded = scene.rescuing
+      if (!grounded) fly(scene, frame, hz)
       const before = scene.hull
       scene.step(1 / hz)
       if (scene.promotion) {
@@ -41,6 +45,8 @@ export function startTrial(trial) {
       }
       frame++
       scene.takeSounds()
+      if (battle && !grounded && scene.rescuing) deaths.push({ frame, cause: scene.score.banner.cause })
+      if (battle && grounded) continue
       if (firstKill == null && scene.kills) firstKill = frame / hz
       const delta = (scene.rescuing ? 0 : scene.hull) - before
       if (firstHit == null && delta < 0) firstHit = frame / hz
@@ -51,12 +57,18 @@ export function startTrial(trial) {
   }
 
   function result() {
-    const report = scene.rescuing ? scene.score.banner : scene.sortie
+    const report = battle ? scene.match : scene.rescuing ? scene.score.banner : scene.sortie
+    const summary = battle ? {
+      deaths: deaths.length, lost: deaths, lives: (multi ? 5 : 1) - deaths.length,
+      droneRounds: scene.boss.droneRounds, deployed: scene.boss.deployed, carrierHp: scene.boss.hp,
+      samShots: scene.boss.nodes.reduce((n, node) => n + node.launched, 0),
+    } : null
+    const outcome = scene.match.victory ? 'victory' : deaths.length && (!multi || !scene.score.lives) ? deaths.at(-1).cause : 'timeout'
     const { total, missile, cannon, ally, bonus, hits, shots } = report
     const { enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds, launched } = scene.did
     return {
-      ...trial, frame, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank, promotions,
-      seconds: frame / hz, cause: report.cause ?? (scene.match.victory ? 'victory' : battle ? 'timeout' : 'survived'),
+      ...trial, ...summary, frame, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank, promotions,
+      seconds: frame / hz, cause: battle ? outcome : report.cause ?? 'survived',
       nodes: scene.match.nodes, droneShots: scene.boss?.droneShots ?? 0, autoRolls: scene.did.autoRolls,
       staminaMax: scene.ammo.staminaMax, stamina: scene.ammo.stamina,
       kills: total, rewards, missile, cannon, ally, bonus, shots, hits, damage, repaired,
@@ -66,7 +78,7 @@ export function startTrial(trial) {
     }
   }
 
-  return { advance, result, scene, get frame() { return frame } }
+  return { advance, result, scene, get losses() { return deaths.length }, get frame() { return frame } }
 }
 
 export function runTrial(trial) {
