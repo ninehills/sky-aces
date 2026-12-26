@@ -165,21 +165,27 @@ fn background(xy: vec2i, key: u32) -> vec3f {
   return mix(color, paint(273u), min(1.0, floor(fog * 10.0 + 0.5) * 0.1));
 }
 
-fn trailColor(xy: vec2i, key: u32, address: f32, depth: ptr<function, f32>) -> vec4f {
+fn trailColor(xy: vec2i, far: f32, address: f32, depth: ptr<function, f32>) -> vec4f {
   if (address == 0.0) { return vec4f(0); }
-  let row = u32(address) - 1u + 3u * u32(xy.y - i32(view.bounds.y));
-  let x = u32(xy.x);
-  if (x < rear[row] || x >= rear[row + 1u]) { return vec4f(0); }
-  let index = rear[row + 2u] + (x - rear[row]) * 2u;
-  if (key != 0u && rows[4097u - (key >> 8u)].x < bitcast<f32>(rear[index + 1u])) { return vec4f(0); }
+  let local = vec2u(xy - vec2i(view.bounds.xy));
+  let base = u32(address) - 1u;
+  let row = rear[base + local.y];
+  if (row == 0u) { return vec4f(0); }
+  let chunk = rear[base + row + (local.x >> 5u)];
+  if (chunk == 0u) { return vec4f(0); }
+  let mask = rear[base + chunk];
+  let bit = 1u << (local.x & 31u);
+  if ((mask & bit) == 0u) { return vec4f(0); }
+  let index = base + chunk + 1u + countOneBits(mask & (bit - 1u)) * 2u;
   let color = unpack4x8unorm(rear[index]);
   *depth = bitcast<f32>(rear[index + 1u]);
+  if (far < *depth) { return vec4f(0); }
   return color;
 }
 
-fn layerColor(air: Atmosphere, xy: vec2i, key: u32, address: f32, below: vec3f) -> vec3f {
+fn layerColor(air: Atmosphere, xy: vec2i, far: f32, address: f32, below: vec3f) -> vec3f {
   var depth = 0.0;
-  let layer = trailColor(xy, key, address, &depth);
+  let layer = trailColor(xy, far, address, &depth);
   if (layer.a < 0.001) { return below; }
   let tint = throughAir(air, depth, objectLight(air, layer.rgb / layer.a));
   return mix(below, tint, layer.a);
@@ -211,6 +217,35 @@ fn smokeColor(air: Atmosphere, xy: vec2i, far: f32, below: vec3f) -> vec3f {
   return mix(below, throughAir(air, depth / opacity, objectLight(air, tint)), opacity);
 }
 
+fn fireCloud(air: Atmosphere, xy: vec2i, far: f32, address: f32, below: vec3f) -> vec3f {
+  if (address == 0.0) { return below; }
+  let base = u32(address) - 1u;
+  let tile = vec2u(xy - vec2i(view.bounds.xy)) >> vec2u(5);
+  let cols = (u32(view.size.z) + 31u) >> 5u;
+  var at = rear[base + tile.y * cols + tile.x];
+  if (at == 0u) { return below; }
+  let mask = shieldScreen[(xy.y & 3) * 4 + (xy.x & 3)] * 0.025 + 0.6;
+  var rgb = vec3f(0.0);
+  var opacity = 0.0;
+  var depth = 0.0;
+  while (at != 0u && opacity < 0.996) {
+    let i = base + rear[base + at + 1u];
+    at = rear[base + at];
+    let delta = vec2f(xy) - bitcast<vec2f>(vec2u(rear[i], rear[i + 1u]));
+    let d = dot(delta, delta) * bitcast<f32>(rear[i + 3u]);
+    let z = bitcast<f32>(rear[i + 2u]);
+    let k = bitcast<f32>(rear[i + 4u]);
+    if (z > far || d > select(1.0, mask, k > 0.0)) { continue; }
+    let w = (1.0 - opacity) * abs(k);
+    rgb += unpack4x8unorm(u32(bitcast<f32>(rear[i + 5u]))).rgb * w;
+    opacity += w;
+    depth += z * w;
+  }
+  if (opacity < 0.001) { return below; }
+  let color = objectLight(air, rgb / opacity);
+  return mix(below, throughAir(air, depth / opacity, color), opacity);
+}
+
 fn visiblePart(at: vec2i) -> u32 {
   if (any(vec2u(at - vec2i(view.bounds.xy)) >= vec2u(view.size.zw))) { return 0u; }
   let mark = aircraftInk[rasterIndex(at)];
@@ -218,7 +253,7 @@ fn visiblePart(at: vec2i) -> u32 {
   return mark;
 }
 
-fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, key: u32, behind: vec3f) -> vec3f {
+fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, far: f32, behind: vec3f) -> vec3f {
   let mark = aircraftInk[at];
   let a = visiblePart(xy + vec2i(1, 0));
   let b = visiblePart(xy - vec2i(1, 0));
@@ -227,7 +262,7 @@ fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, key: u32, behind: vec3f) -
   let near = max(max(a, b), max(c, d));
   let id = max(mark, near) >> unitShift;
   if (id == 0u) { return behind; }
-  if (key != 0u && rows[4097u - (key >> 8u)].x < paintwork[id].depth - 1.0) { return behind; }
+  if (far < paintwork[id].depth - 1.0) { return behind; }
   let alpha = paintwork[id].opacity;
   let edge = unpack4x8unorm(paintwork[id].outline).rgb;
   if ((mark >> unitShift) != id) {
@@ -255,14 +290,20 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
     if (key != 0u) { dist = rows[4097u - (key >> 8u)].x; }
     let air = sampleAir(xy);
     var scene = air.vapor;
-    if (view.layer.y < 1.0) {
+    var material = 0u;
+    if (view.carrier.w > 0.0) { material = hullPixel(xy, &dist); }
+    if (material != 0u) {
+      scene = throughAir(air, dist, objectLight(air, unpack4x8unorm(material).rgb));
+    } else if (view.layer.y < 1.0) {
       let base = backgroundLight(air, dist, key == 0u, background(xy, key));
       scene = mix(throughAir(air, dist, base), air.vapor, view.layer.y * view.layer.y);
     }
     let plumes = smokeColor(air, xy, dist, scene);
-    let rearLayer = layerColor(air, xy, key, view.fx.z, plumes);
-    let model = aircraftColor(air, xy, at, key, rearLayer);
-    var front = layerColor(air, xy, key, view.fx.w, model);
+    let wreckage = fireCloud(air, xy, dist, view.smoke.y, plumes);
+    let rearLayer = layerColor(air, xy, dist, view.fx.z, wreckage);
+    let model = aircraftColor(air, xy, at, dist, rearLayer);
+    let blasts = fireCloud(air, xy, dist, view.smoke.z, model);
+    var front = layerColor(air, xy, dist, view.fx.w, blasts);
     if (view.shield.z > 0.0) { front = shieldLight(xy, front); }
     if (view.visor.x > 0.0) { front = shieldGlass(gid.xy, front); }
     col += front * (1.0 - fg.a);

@@ -11,6 +11,9 @@ import surface from './surface.wgsl?raw'
 import post from './post.wgsl?raw'
 import output from './present.wgsl?raw'
 import fleet from './fleet.wgsl?raw'
+import { carrierPipeline } from './carrier.js'
+import hull from './carrier.wgsl?raw'
+import hullLayer from './carrier-layer.wgsl?raw'
 import { JET_ENGINE_A, JET_ENGINE_R, JET_ENGINE_Y, JET_NOZZLE_K, JET_PIVOT_K } from '../jet-model.js'
 
 const engines = `
@@ -39,10 +42,11 @@ async function compile() {
   const shader = (label, code) => device.createShaderModule({ label, code })
   const land = shader('地形深度', view + world + landscape)
   const fleetShader = shader('飞机体素', view + engines + fleet)
+  const carrier = shader('空中母舰', view + hull)
   const cloud = shader('像素云团', view + clouds)
   const tones = 'const crt = array<u32, 6>(' + CRT.map(color => color + 'u').join(',') + ');\n'
   const scope = `const radarFocus: f32 = ${RADAR_FOCUS};\n`
-  const color = shader('地表与天空', view + world + air + tones + scope + panel + shield + surface)
+  const color = shader('地表与天空', view + world + air + tones + scope + panel + shield + hullLayer + surface)
   const effects = shader('光照与色彩', view + post)
   const show = shader('像素输出', output)
   const pipelines = {}
@@ -54,6 +58,7 @@ async function compile() {
   try {
     const jobs = [compute(land, 'landscape'), compute(fleetShader, 'aircraft'), compute(cloud, 'pixelClouds'), compute(color, 'composite')]
     for (const name of ['highlights', 'horizontal', 'vertical', 'finish']) jobs.push(compute(effects, name))
+    jobs.push(carrierPipeline(device, carrier).then(p => { pipelines.carrier = p }))
     jobs.push(device.createRenderPipelineAsync({
       layout: 'auto',
       vertex: { module: show, entryPoint: 'fullScreen' },
@@ -61,7 +66,7 @@ async function compile() {
     }).then(p => { pipelines.present = p }))
     await Promise.all(jobs)
   } catch (e) {
-    const info = await Promise.all([land, fleetShader, cloud, color, effects, show].map(module => module.getCompilationInfo()))
+    const info = await Promise.all([land, fleetShader, carrier, cloud, color, effects, show].map(module => module.getCompilationInfo()))
     const messages = info.flatMap(item => item.messages.filter(m => m.type === 'error').map(m => m.lineNum + ' ' + m.message))
     fail(messages.join('\n') || e.message)
     device.destroy()

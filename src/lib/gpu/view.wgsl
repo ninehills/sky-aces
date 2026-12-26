@@ -45,6 +45,9 @@ struct View {
   scan: vec4f,
   pane: vec4f,
   sheen: vec4f,
+  carrier: vec4f,
+  coating: vec4f,
+  sector: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

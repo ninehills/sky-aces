@@ -3,6 +3,7 @@ export const KEEL = 104
 export const NODES = [-224, -114, 0, 114, 224]
 const inner = NODES[3] / 2
 const outer = (NODES[3] + NODES[4]) / 2
+export const shieldBands = { inner, outer }
 export function shieldZone(x) {
   return x < -outer ? 0 : x < -inner ? 1 : x < inner ? 2 : x < outer ? 3 : 4
 }

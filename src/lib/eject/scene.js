@@ -2418,6 +2418,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const x0 = Math.max(worldLayer ? colLo : 0, Math.ceil(cx - r))
     const x1 = Math.min((worldLayer ? colHi : W) - 1, Math.floor(cx + r))
     if (x0 > x1) return
+    if (worldLayer && r >= 5 && worldLayer.burst(cx, cy, r, col, V - 1, k, ragged)) return
     const y0 = Math.max(worldLayer ? rowLo : 0, Math.ceil(cy - r))
     const y1 = Math.min((worldLayer ? rowHi : H) - 1, Math.floor(cy + r))
     const inv = 1 / (r * r)
@@ -3366,11 +3367,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function drawWorld(gpu, rolled, z0) {
     const frame = {
       W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
-      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, trails: gpu?.trails, barrier: gpu?.barrier,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, carrierBatch: gpu?.carrier, trails: gpu?.trails, barrier: gpu?.barrier,
     }
     projectFlash(frame, air)
     if (gpu) {
-      gpu.begin(frame, { p, time, introT, jets, wreck, scale: jetSize(), world, terrain, post, sunlight, air, clouds, rolled, vRoll, turnY })
+      gpu.begin(frame, { p, time, introT, jets, wreck, carrier, scale: jetSize(), world, terrain, post, sunlight, air, clouds, rolled, vRoll, turnY })
       if (!gpuLayers) {
         z0.fill(1e9)
         sheetZ.fill(1e9)

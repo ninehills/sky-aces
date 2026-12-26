@@ -40,6 +40,7 @@ function compare(scene, renderer) {
 async function run(driver, renderer, scene, count) {
   const queue = driver.device.queue
   const times = []
+  let simulation = 0, submission = 0, waiting = 0
   const frame = () => {
     simulate(scene, 1 / 120)
     scene.takeSounds()
@@ -53,16 +54,26 @@ async function run(driver, renderer, scene, count) {
   for (let i = 0; i < count; i++) {
     if (i === 60) scene.roll()
     const t = performance.now()
-    frame()
+    simulate(scene, 1 / 120)
+    scene.takeSounds()
+    const simulated = performance.now()
+    scene.render(renderer)
+    const sent = performance.now()
     await queue.onSubmittedWorkDone()
-    times.push(performance.now() - t)
+    const complete = performance.now()
+    simulation += simulated - t
+    submission += sent - simulated
+    waiting += complete - sent
+    times.push(complete - t)
   }
   const elapsed = performance.now() - started
   check(driver.healthy, '图形设备发生错误')
   times.sort((a, b) => a - b)
   const ms = p => +times[Math.ceil(times.length * p) - 1].toFixed(2)
   return {
-    fps: +(count * 1000 / elapsed).toFixed(2),
+    frames: count, fps: +(count * 1000 / elapsed).toFixed(2),
+    simulation: +(simulation / count).toFixed(4), submission: +(submission / count).toFixed(4),
+    waiting: +(waiting / count).toFixed(4), overBudget: times.filter(t => t > 1000 / 120).length,
     p50: ms(0.5), p95: ms(0.95), p99: ms(0.99), max: ms(1),
     long: times.filter(t => t > 1000 / 60).length,
   }

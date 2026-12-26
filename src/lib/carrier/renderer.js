@@ -55,7 +55,7 @@ function flames(frame, j, t, strength) {
 }
 
 export function createCarrierRenderer() {
-  const raster = createRaster()
+  let software
   const pivot = {}
   const moving = { stunt:-1, roll:0, pitch:0, yaw:0 }
 
@@ -71,6 +71,7 @@ export function createCarrierRenderer() {
       center.x - show < frame.W && center.y - show < frame.H && range < 4400
     if (!visible && !carrier.active) return
     models ??= carrierModels()
+    const raster = frame.carrierBatch ?? (software ??= createRaster())
     raster.begin(frame, sunlight, air)
     const falling = carrier.stage === 'fall'
     if (visible) {
