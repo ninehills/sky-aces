@@ -2,17 +2,23 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
+import { samples } from './scripts/samples.mjs'
 
-const license = import.meta.resolve('@fontsource/fusion-pixel-12px-proportional-sc/LICENSE')
-const fontLicense = {
-  name: 'font-license',
+const notices = {
+  'fusion-pixel-license': import.meta.resolve('@fontsource/fusion-pixel-12px-proportional-sc/LICENSE'),
+  'react-license': new URL('./node_modules/react/LICENSE', import.meta.url),
+  'sky-aces-license': new URL('./LICENSE', import.meta.url),
+}
+
+const licenses = {
+  name: 'offline-licenses',
   transformIndexHtml() {
-    return [{
+    return Object.entries(notices).map(([id, file]) => ({
       tag: 'script',
-      attrs: { type: 'text/plain', id: 'fusion-pixel-license' },
-      children: readFileSync(fileURLToPath(license), 'utf8'),
+      attrs: { type: 'text/plain', id },
+      children: readFileSync(fileURLToPath(file), 'utf8'),
       injectTo: 'head',
-    }]
+    }))
   },
 }
 
@@ -33,14 +39,14 @@ const sample = {
   resolveId(id) { if (id === 'virtual:arena-sample') return '\0arena-sample' },
   load(id) {
     if (id !== '\0arena-sample') return
-    const files = ['dist/arena.json', 'dist/arena-a.json', 'dist/arena-b.json', 'dist/arena-roll.json', 'dist/arena-drones.json']
+    const files = Object.values(samples)
     const batches = files.filter(existsSync).map(encodeResults)
     return 'export default ' + JSON.stringify(batches)
   },
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [fontLicense, sample, viteSingleFile()],
+  plugins: [licenses, sample, viteSingleFile()],
   build: {
     chunkSizeWarningLimit: 5500,
     ...(mode === 'lab' ? { outDir: 'dist/lab', rollupOptions: { input: 'lab.html' } } : { emptyOutDir: false }),

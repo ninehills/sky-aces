@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { share } from '../../project.json'
+import { repository } from '../../package.json'
 import { defaults, sections, tunable, optionLabels } from '../controls.js'
 import { aircraft, loadout, countAvailable, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
 import { NumberEntry } from './number-entry.jsx'
@@ -188,7 +190,8 @@ export function Controls({ selectedType, terrain, settings, update, reset, close
         <p className="empty">未找到匹配的参数</p>
         {!filter && <div className="credits">
           <a href="https://ui8.ai/forge" target="_blank" rel="noreferrer">UI8 Forge</a>
-          <a href="https://forge.ui8.ai/share/frag_1eb8944c-57b1-42ca-a909-5c2d7e517c24" target="_blank" rel="noreferrer">在线原版 ↗</a>
+          <a href={share} target="_blank" rel="noreferrer">原项目 ↗</a>
+          <a href={repository.url} target="_blank" rel="noreferrer">源代码 ↗</a>
         </div>}
       </div>
       <PanelPadHelp />

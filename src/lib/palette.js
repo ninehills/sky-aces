@@ -54,3 +54,23 @@ export function paintPalette([dim, palette, lit], colors, timeOfDay) {
     dim[index] = family < 3 && palette[index - 1] ? palette[index - 1] : palette[index]
   }
 }
+
+export function parseColor(str, fallback) {
+  if (!str) return fallback
+  let s = String(str).trim()
+  if (s[0] === '#') {
+    s = s.slice(1)
+    if (s.length === 3 || s.length === 4) s = s.split('').map((ch) => ch + ch).join('')
+    if (s.length >= 6) {
+      const n = parseInt(s.slice(0, 6), 16)
+      if (!isNaN(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+    }
+    return fallback
+  }
+  const m = s.match(/rgba?\(([^)]+)\)/)
+  if (m) {
+    const parts = m[1].split(/[ ,/]+/).map(parseFloat)
+    if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) return [parts[0], parts[1], parts[2]]
+  }
+  return fallback
+}

@@ -117,7 +117,7 @@
 .panel-title { gap: 8px; height: 54px }
 .panel-title span { color: var(--muted) }
 .groups { flex: 1; min-height: 0 }
-.credits { display: flex; justify-content: space-between; margin-top: 12px; padding: 10px; color: var(--muted); border-top: 2px solid var(--tile) }
+.credits { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; margin-top: 12px; padding: 10px; color: var(--muted); border-top: 2px solid var(--tile) }
 .credits a:hover { color: var(--cyan) }
 .panel-footer { padding: 8px 6px 8px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
 .panel-footer button { background: var(--tile); height: 36px; box-shadow: var(--bevel) }

@@ -1,13 +1,3 @@
-// Sprite-stack fighter scene — a small software renderer.
-//
-// Everything is drawn into one low-resolution pixel buffer, the way the technique works:
-//   · the jet is a stack of horizontal slices drawn 1 px apart, turned to any angle
-//   · the islands and the clouds are stacks too (a height per ground pixel)
-// The buffer is then shown scaled up with hard pixels.
-//
-// Two views share one camera: the overhead sprite-stack view, and a chase view from behind
-// the jet. The camera slides between them, so the switch is a single continuous move.
-
 import { JET_W, JET_L } from '../jet-model.js'
 import { drawSmoke, drawTrails, drawWake, traceWingtips, exhaustSmoke, SMOKE_N, SMOKE_F, WAKE_N, WAKE_F } from './flight-effects.js'
 import { PILOT_W, PILOT_L, PILOT_H, PILOT_PIVOT, PILOT_SILL, PILOT_RISER, PILOT_SEAT_BASE, decodePilot } from '../pilot-model.js'
@@ -16,7 +6,7 @@ import { createPost } from '../post.js'
 import { buildCockpit, drawCockpit } from '../cockpit.js'
 import { deploy, RETURN_DISTANCE } from './ingress.js'
 import { aircraft, byType, randomAircraft, newTurrets, initialRoster, lockTimes } from '../aircraft.js'
-import { newPalette, paintPalette, baseColors, pack, grade } from '../palette.js'
+import { newPalette, paintPalette, parseColor, baseColors, pack, grade } from '../palette.js'
 import { aircraftPlan } from '../airframes.js'
 import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { equipPilot, flyCombatJet, flyAllies, pilotStatus, reinforce } from '../computer-pilot.js'
@@ -119,28 +109,6 @@ const SILK = [pack(244, 244, 238), pack(206, 210, 220), pack(150, 156, 172)]
 const SPRAY = [pack(255, 255, 255), pack(206, 232, 250)]
 const DUST = pack(196, 180, 150)
 const BRASS = [pack(255, 240, 170), pack(232, 184, 78), pack(150, 106, 40)] // a spent case: its glint, its side, its shade
-// the light that falls into the cockpit
-
-
-export function parseColor(str, fallback) {
-  if (!str) return fallback
-  let s = String(str).trim()
-  if (s[0] === '#') {
-    s = s.slice(1)
-    if (s.length === 3 || s.length === 4) s = s.split('').map((ch) => ch + ch).join('')
-    if (s.length >= 6) {
-      const n = parseInt(s.slice(0, 6), 16)
-      if (!isNaN(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-    }
-    return fallback
-  }
-  const m = s.match(/rgba?\(([^)]+)\)/)
-  if (m) {
-    const parts = m[1].split(/[ ,/]+/).map(parseFloat)
-    if (parts.length >= 3 && !isNaN(parts[0]) && !isNaN(parts[1]) && !isNaN(parts[2])) return [parts[0], parts[1], parts[2]]
-  }
-  return fallback
-}
 
 export function createCampaign(lives = START_LIVES) {
   return { career: createCareer(), command: createCommand(), score: createScore(lives), encounter: null }

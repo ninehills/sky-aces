@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buttonName, useInput } from './input.jsx'
-import { gamepadFlight } from '../lib/gamepad-flight.js'
+import { bindFlightInput } from '../lib/flight-input.js'
 import { createScene } from '../lib/eject/scene.js'
 import { createFrameClock, simulate } from '../lib/frame-clock.js'
 import { createFlightOutput } from './flight-output.js'
@@ -17,19 +17,6 @@ import { MatchReadout, RankMeter, PromotionNotice } from './career.jsx'
 import { TouchControls } from './touch-controls.jsx'
 
 // keys that fly the jet: turn, climb / dive and the thrusters
-const FLY = {
-  ArrowLeft: 'left',
-  KeyA: 'left',
-  ArrowRight: 'right',
-  KeyD: 'right',
-  ArrowUp: 'up',
-  KeyW: 'up',
-  ArrowDown: 'down',
-  KeyS: 'down',
-  ShiftLeft: 'boost',
-  ShiftRight: 'boost',
-  TouchBoost: 'boost', // the on-screen Boost button counts as a key held down
-}
 function flightDescription(device, buttons, missiles, weapons) {
   if (buttons) return '像素空战。左侧拖动控制方向，右侧按住加力或机炮。'
   const pad = device === 'ps' || device === 'pad'
@@ -241,19 +228,26 @@ export default function FighterJetEject({
     layoutRef.current()
     let raf = 0
     const clock = createFrameClock()
-    const triggers = triggersRef.current // who is holding the cannon's trigger
-    triggers.pad = false
-    triggers.mouse = false
-    triggers.touch = false
-    triggers.keyboard = false
-    const pad = gamepadFlight(scene, triggers, () => sendKeys(), {
-      wake: () => wakeRef.current(),
-      pause: () => pauseFlight(true),
-      help: () => openIntelRef.current(true),
-      train: () => runTutorialRef.current(!tutor.on),
-      skip: () => { if (tutor.on) tutor.skip() },
-      view: () => cycleView(scene),
+    const flight = bindFlightInput({
+      scene, wrap, held: heldRef.current, triggers: triggersRef.current,
+      state: {
+        get panel() { return panelRef.current },
+        get help() { return intelRef.current },
+        get paused() { return pausedRef.current },
+        get blocked() { return blockedRef.current },
+      },
+      actions: {
+        wake: () => wakeRef.current(),
+        pause: () => pauseFlight(true),
+        togglePause: () => pauseFlight(!pausedRef.current),
+        help: () => openIntelRef.current(true),
+        closeHelp: () => openIntelRef.current(false),
+        train: () => runTutorialRef.current(!tutor.on),
+        skip: () => { if (tutor.on) tutor.skip() },
+        view: () => cycleView(scene),
+      },
     })
+    sendKeysRef.current = flight.sendKeys
     let lastCall = null
     let lastCareer = null
     let lastPromotion = 0
@@ -265,7 +259,7 @@ export default function FighterJetEject({
       raf = requestAnimationFrame(frame)
       if (!scene.width) return
       const controller = input.read(now)
-      pad.update(blockedRef.current ? null : controller, paramsRef.current)
+      flight.update(blockedRef.current ? null : controller, paramsRef.current)
       if (blockedRef.current && !needsFrame.current) {
         clock.reset()
         return
@@ -401,117 +395,10 @@ export default function FighterJetEject({
     }
     raf = requestAnimationFrame(frame)
 
-    const held = heldRef.current
-    held.clear()
-    const sendKeys = () => {
-      let turn = 0
-      let climb = 0
-      let boost = false
-      held.forEach((code) => {
-        const k = FLY[code]
-        if (k === 'left') turn -= 1
-        else if (k === 'right') turn += 1
-        else if (k === 'up') climb += 1
-        else if (k === 'down') climb -= 1
-        else if (k === 'boost') boost = true
-      })
-      scene.setKeys(turn + pad.axes.turn, climb + pad.axes.climb, boost, pad.axes.thrust)
-    }
-    sendKeysRef.current = sendKeys
-    const typing = (e) => {
-      const el = e.target
-      return !!el && el !== wrap && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(el.tagName) || el.isContentEditable)
-    }
-    const onKey = (e) => {
-      if (panelRef.current || e.target?.closest?.('aside')) return
-      const plain = !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey
-      // I opens intel; I or Escape shuts it (wherever the focus is); while it is open the keys that
-      // fly the jet do nothing
-      if (intelRef.current) {
-        if (plain && (e.code === 'Escape' || e.code === 'KeyI')) openIntelRef.current(false)
-        return
-      }
-      if (plain && (e.code === 'KeyP' || e.code === 'Escape' || pausedRef.current && e.code === 'Enter' && !typing(e))) {
-        e.preventDefault()
-        pauseFlight(!pausedRef.current)
-        return
-      }
-      if (pausedRef.current || scene.promotion || typing(e)) return
-      if (scene.movie) {
-        if (plain && (e.code === 'Enter' || e.code === 'Space')) {
-          e.preventDefault()
-          scene.skipFilm()
-        }
-        return
-      }
-      wakeRef.current()
-      pad.release()
-      if (e.code === 'KeyI' && plain) {
-        openIntelRef.current(true)
-        return
-      }
-      if (e.code === 'KeyJ' && plain) {
-        triggers.keyboard = true
-        scene.setFire(true)
-        return
-      }
-      if (e.code === 'KeyQ' && plain) {
-        scene.selectNode()
-        return
-      }
-      if (e.code === 'Space' || e.key === ' ' || e.code === 'KeyR') {
-        if (e.metaKey || e.ctrlKey || e.altKey) return
-        e.preventDefault()
-        if (!e.repeat) scene.roll()
-        return
-      }
-      if (e.code === 'KeyT' && plain) {
-        runTutorialRef.current(!tutor.on)
-        return
-      }
-      if (e.code === 'KeyN' && plain && tutor.on) {
-        tutor.skip()
-        return
-      }
-      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && plain) {
-        e.preventDefault()
-        cycleView(scene)
-        return
-      }
-      // F: a loop back over the top; G: forward and under (which wants height under the jet)
-      if ((e.code === 'KeyF' || e.code === 'KeyG') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        scene.loop(e.code === 'KeyG' ? -1 : 1)
-        return
-      }
-      if (e.code === 'KeyM' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        scene.missile() // (held, they go one after another)
-        return
-      }
-      if (FLY[e.code] && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (e.code.startsWith('Arrow')) e.preventDefault()
-        held.add(e.code)
-        sendKeys()
-      }
-    }
-    const onKeyUp = (e) => {
-      if (e.code === 'KeyJ') {
-        triggers.keyboard = false
-        scene.setFire(triggers.pad || triggers.mouse || triggers.touch)
-      }
-      if (held.delete(e.code)) sendKeys()
-    }
-    const onBlur = () => {
-      if (!blockedRef.current) pauseFlight(true)
-    }
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
     return () => {
       cancelAnimationFrame(raf)
       output.dispose()
-      window.removeEventListener('keydown', onKey)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
+      flight.dispose()
       document.removeEventListener('visibilitychange', onHide)
       noise.dispose()
       soundRef.current = null

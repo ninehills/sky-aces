@@ -1,20 +1,33 @@
 {
-  "name": "fighter-local",
+  "name": "sky-aces",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "description": "长空王牌 · 支持离线运行的像素空战游戏",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://ninehills.tech/sky-aces/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ninehills/sky-aces"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "preview": "vite preview --host 127.0.0.1",
     "build": "vite build",
     "build:lab": "vite build --mode lab",
-    "lab:data": "node tests/arena.mjs 40 60 854123 dist/arena.json && node tests/arena.mjs 40 60 854123 dist/arena-a.json compare && node tests/arena.mjs 40 60 854123 dist/arena-b.json tactics && node tests/arena.mjs 40 60 854123 dist/arena-roll.json roll && node tests/drone-balance.mjs 500 4 854123 dist/arena-drones.json",
+    "build:tests": "node scripts/browser-tests.mjs",
+    "build:all": "npm run build && npm run build:lab && npm run build:tests",
+    "lint": "eslint src tests scripts vite.config.js",
+    "test": "node scripts/verify.mjs",
+    "check": "npm run lint && npm test && npm run build:all",
     "lab": "node tests/arena.mjs",
+    "lab:data": "node scripts/lab-data.mjs",
     "lab:carrier": "node tests/carrier.mjs 20",
     "lab:missiles": "node tests/drone-balance.mjs",
-    "lab:campaign": "node tests/sorties.mjs",
-    "preview": "vite preview --host 127.0.0.1",
-    "lint": "eslint src tests",
-    "test": "node tests/flight.mjs && node tests/combat.mjs && node tests/rewards.mjs && node tests/squadron.mjs && node tests/environment.mjs && node tests/weather.mjs && node tests/campaign.mjs && node tests/progression.mjs && node tests/match.mjs && node tests/carrier.mjs && node tests/ai.mjs && node tests/engagement.mjs"
+    "lab:campaign": "node tests/sorties.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "5.3.1",

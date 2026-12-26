@@ -237,10 +237,15 @@ async function run() {
   $('[data-prop=initialWeather] button:last-child').click()
   await until(() => text('[data-prop=initialWeather] [aria-checked=true]') === '雷暴' && $('#clouds').valueAsNumber > 0, '选择初始雷暴后恢复云量')
 }
+const report = document.createElement('output')
+report.style.cssText = 'position:fixed;inset:10px auto auto 10px;padding:12px;background:#071123;color:#edfbff;z-index:9999'
+document.body.append(report)
 run().then(() => {
+  report.textContent = '操作验证通过，共 ' + checked.length + ' 项'
   document.body.dataset.checks = String(checked.length)
   document.body.dataset.status = 'pass'
 }, error => {
   document.body.dataset.error = error.message + '，前一步为' + checked.at(-1)
   document.body.dataset.status = 'fail'
+  report.textContent = '操作验证失败，' + document.body.dataset.error
 })
