@@ -23,7 +23,7 @@ function group(device, pipeline, entries) {
 
 function targets(driver, size, fixed) {
   const { device, pipelines } = driver
-  const { w, h, capacity } = size
+  const { w, h, capacity, width, height } = size
   const resources = []
   const memory = (label, bytes) => {
     const buffer = device.createBuffer({ label, size: bytes, usage: storage() })
@@ -37,10 +37,9 @@ function targets(driver, size, fixed) {
   }
   const hits = memory('地形深度', capacity * 4)
   const ink = memory('飞机深度与材质', capacity * 4)
-  const side = Math.ceil(Math.sqrt(capacity))
-  const blocks = Math.ceil(side / 32)
-  const trailWords = 2 * side * (1 + blocks * 66)
-  const cloudWords = 3 * blocks ** 2 + smokeWords + 2 * burstWords
+  const blocks = Math.ceil(width / 32)
+  const trailWords = 2 * height * (1 + blocks * 66)
+  const cloudWords = 3 * blocks * Math.ceil(height / 32) + smokeWords + 2 * burstWords
   const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, 4 * (trailWords + cloudWords)))
   const image = memory('前景、合成画面与座舱玻璃', w * h * 8)
   const foreground = createForeground(device, image, w, h)
@@ -53,26 +52,39 @@ function targets(driver, size, fixed) {
   const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
   const bank = memory('云层遮挡与雨幕', capacity * 8)
   const clouds = cloudJobs(device, memory, capacity)
-  const hull = hullSurface(device, size.battle ? Math.ceil(Math.hypot(w, 2 * h) + 8) : 1)
-  resources.push(hull)
+  let hull = hullSurface(device, 1, 1)
   const raw = [fixed.view, fixed.depths, ...fixed.maps.views.slice(0, 3), hits]
   const passes = []
   function compute(key, bindings, x, y) {
     const pipeline = pipelines[key]
-    passes.push({ key, pipeline, group: group(device, pipeline, bindings), x, y })
+    const pass = { key, pipeline, group: group(device, pipeline, bindings), x, y }
+    passes.push(pass)
+    return pass
   }
   const hx = Math.ceil(w / 16), hy = Math.ceil(h / 16)
   compute('landscape', [raw[0], raw[1], raw[2], raw[3], null, hits], 0, 0)
   compute('aircraft', [fixed.view, ...fixed.fleet.geometry, ink], 0, 1)
   compute('pixelClouds', [fixed.view, clouds.parts, clouds.jobs, bank, fixed.maps.views[6]], 0, 1)
-  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), null, image, ink,
-    fixed.fleet.colors, rear, bank, panel.image, hull.texture], Math.ceil(w / 8), Math.ceil(h / 8))
+  const compositeInputs = texture => [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), null, image, ink,
+    fixed.fleet.colors, rear, bank, panel.image, texture]
+  const composite = compute('composite', compositeInputs(hull.texture), Math.ceil(w / 8), Math.ceil(h / 8))
+  function carrierSurface() {
+    if (hull.pass) return hull
+    hull.destroy()
+    hull = hullSurface(device, width, height)
+    composite.group = group(device, composite.pipeline, compositeInputs(hull.texture))
+    return hull
+  }
   compute('highlights', [fixed.view, image, fixed.hot, glow], hx, hy)
   compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
   const output = group(device, pipelines.present, [result.createView(), device.createSampler()])
-  return { ...size, hull, bank, clouds, hits, ink, rear, panel, image, foreground, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
+  function dispose() {
+    hull.destroy()
+    for (const item of resources) item.destroy()
+  }
+  return { ...size, carrierSurface, bank, clouds, hits, ink, rear, panel, image, foreground, passes, output, dispose }
 }
 
 export function createRenderer(driver, canvas) {
@@ -105,13 +117,13 @@ export function createRenderer(driver, canvas) {
   function begin(frame, state) {
     const { frameW: w, frameH: h, colLo, colHi, rowLo, rowHi } = frame
     const area = (colHi - colLo) * (rowHi - rowLo)
-    if (!target || target.w !== w || target.h !== h || target.capacity < area || state.carrier && !target.battle) {
-      const max = Math.floor(device.limits.maxStorageBufferBindingSize / 8)
-      const capacity = Math.min(max, Math.ceil(Math.hypot(w, 2 * h) + 8) ** 2)
-      if (area > capacity) throw new RangeError('画面超出设备缓冲区容量')
+    if (!target || target.w !== w || target.h !== h || target.width < frame.W || target.height < frame.H) {
+      const width = frame.W, height = frame.H
+      const capacity = Math.min(Math.floor(device.limits.maxStorageBufferBindingSize / 8), width * height)
       target?.dispose()
-      target = targets(driver, { w, h, capacity, battle: !!state.carrier }, fixed)
+      target = targets(driver, { w, h, width, height, capacity }, fixed)
     }
+    if (area > target.capacity) throw new RangeError('画面超出设备缓冲区容量')
     fixed.fleet.reset()
     carrier.reset()
     fixed.trails.reset(frame)
@@ -174,7 +186,7 @@ export function createRenderer(driver, canvas) {
     queue.writeBuffer(fixed.view, 0, view)
     queue.writeBuffer(fixed.depths, 0, depths, 0, count * 4)
     const encoder = device.createCommandEncoder()
-    carrier.draw(encoder, target.hull)
+    if (carrier.active) carrier.draw(encoder, target.carrierSurface())
     target.foreground.send(encoder, fb)
     encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
     encoder.clearBuffer(target.bank, 0, view[2] * view[3] * (view[154] > 0 ? 8 : 4))

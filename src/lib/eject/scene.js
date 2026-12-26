@@ -222,7 +222,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let H = 0
   let fb = new Uint32Array(0)
   let bytes = new Uint8ClampedArray(0)
-  let jetMask = new Uint8Array(0)
   let time = 0
   let introT = 0
   let spreadNow = p.spread
@@ -246,7 +245,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   // the cockpit view is drawn on a larger square sheet and then turned (the horizon rolls)
   let sheetSide = 0
   let sheet = new Uint32Array(0)
-  let sheetMask = new Uint8Array(0)
   let sheetColY = new Int32Array(0)
   let sheetZ = new Float32Array(0)
   let pivotY = 0 // the screen row the cockpit view rolls about
@@ -260,8 +258,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let rowHi = 0
   let frameW = 0
   let frameH = 0 // height of the frame on screen (H is the sheet's while the world is drawn on it)
-  let backdrop = new Uint32Array(0) // what was behind a jet, kept while it fades in or out
-  let sheetBackdrop = new Uint32Array(0)
 
   // the view: 0 = overhead, 1 = behind the jet, 2 = in the cockpit, and anywhere between while it moves
   const viewIndex = (v) => (v === 'cockpit' ? 2 : v === 'chase' ? 1 : 0)
@@ -707,7 +703,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const buf = new ArrayBuffer(W * H * 4)
     fb = new Uint32Array(buf)
     bytes = new Uint8ClampedArray(buf)
-    jetMask = new Uint8Array(W * H)
     colY = new Int32Array(W)
     zbuf = new Float32Array(W * H)
     gpuLayers = false
@@ -716,12 +711,11 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     cockpit = null
     cockpitDue = 0.3
     sheetSide = (Math.ceil(Math.sqrt((W / 2) * (W / 2) + H * H)) + 2) * 2 // (it may be turned about any row)
-    sheet = new Uint32Array(sheetSide * sheetSide)
-    sheetMask = new Uint8Array(sheetSide * sheetSide)
-    sheetColY = new Int32Array(sheetSide)
-    sheetZ = new Float32Array(sheetSide * sheetSide)
-    backdrop = new Uint32Array(W * H)
-    sheetBackdrop = new Uint32Array(sheetSide * sheetSide)
+    if (sheetColY.length !== sheetSide) {
+      sheet = new Uint32Array(0)
+      sheetColY = new Int32Array(0)
+      sheetZ = new Float32Array(0)
+    }
     updateView()
   }
 
@@ -3370,7 +3364,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function drawWorld(gpu, rolled, z0) {
     const frame = {
       W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
-      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, carrierBatch: gpu?.carrier, trails: gpu?.trails, barrier: gpu?.barrier,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, fleet: gpu?.fleet, carrierBatch: gpu?.carrier, trails: gpu?.trails, barrier: gpu?.barrier,
     }
     projectFlash(frame, air)
     if (gpu) {
@@ -3445,18 +3439,20 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const h0 = H
     const f0 = fb
     const c0 = colY
-    const m0 = jetMask
     const z0 = zbuf
-    const b0 = backdrop
     const y0 = vCy
     if (rolled) {
+      if (!sheet.length) {
+        sheet = new Uint32Array(sheetSide * sheetSide)
+        sheetColY = new Int32Array(sheetSide)
+        sheetZ = new Float32Array(sheetSide * sheetSide)
+        if (gpuLayers && gpu) sheetZ.fill(1e9)
+      }
       W = sheetSide
       H = sheetSide
       fb = sheet
       colY = sheetColY
-      jetMask = sheetMask
       zbuf = sheetZ
-      backdrop = sheetBackdrop
       const half = sheetSide >> 1
       vCx = half
       turnY = clamp(Math.round(pivotY * vK + y0 * (1 - vK)), 0, h0)
@@ -3486,9 +3482,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         H = h0
         fb = f0
         colY = c0
-        jetMask = m0
         zbuf = z0
-        backdrop = b0
         vCx = W >> 1
         vCy = y0
       }

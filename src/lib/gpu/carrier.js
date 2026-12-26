@@ -23,17 +23,17 @@ export function carrierPipeline(device, module) {
   })
 }
 
-export function hullSurface(device, side) {
-  const size = [side, side]
+export function hullSurface(device, width, height) {
+  const size = [width, height]
   const image = device.createTexture({
     label: '母舰外壳与视距', size, format: 'rg32uint',
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
   })
   const texture = image.createView()
-  const depth = side > 1 && device.createTexture({
+  const depth = width > 1 && device.createTexture({
     label: '母舰深度', size, format: 'depth24plus', usage: GPUTextureUsage.RENDER_ATTACHMENT,
   })
-  const pass = side > 1 && {
+  const pass = width > 1 && {
     colorAttachments: [{ view: texture, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard' },
   }

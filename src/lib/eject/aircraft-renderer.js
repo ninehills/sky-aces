@@ -154,8 +154,10 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)
   }
 
+  let jetMask = new Uint8Array(0)
+  let backdrop = new Uint32Array(0)
   function drawJet(frame, state, j, index, fade) {
-    const { W, H, fb, zbuf, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, jetMask, backdrop } = frame
+    const { W, H, fb, zbuf, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK } = frame
     const { p, time, outlineCol, introT, spreadNow, burn, scale: sc,
       boarding, climbTilt, flameBend, cockpit } = state
     if (j.type && j.type !== 'fighter') {
@@ -188,6 +190,10 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     const cW = j.z - cam.alt
     if (fade < 0.004) return
     const fading = fade < 1
+    if (!frame.fleet || openCanopy) {
+      if (jetMask.length < W * H) jetMask = new Uint8Array(W * H)
+      if (fading && backdrop.length < W * H) backdrop = new Uint32Array(W * H)
+    }
     const _bg = backdrop
     const den0 = 1 + q * cV
     if (den0 < 0.2) return
