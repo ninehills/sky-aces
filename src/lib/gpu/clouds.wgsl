@@ -8,7 +8,7 @@ struct Billow {
 }
 
 @group(0) @binding(1) var<storage, read> billows: array<Billow>;
-@group(0) @binding(2) var<storage, read> tiles: array<u32>;
+@group(0) @binding(2) var<storage, read> tiles: array<vec2u>;
 @group(0) @binding(3) var<storage, read_write> front: array<atomic<u32>>;
 @group(0) @binding(4) var wake: texture_2d<u32>;
 
@@ -65,10 +65,10 @@ fn rainShaft(pixel: vec2i, bank: Billow, side: f32, up: f32, q: f32) {
 fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) thread: vec3u) {
   let tile = job.x + job.y * 65535u;
   if (tile >= u32(view.storm.w)) { return; }
-  let index = tile * 3u;
-  let pixel = vec2i(thread.xy + vec2u(tiles[index + 1u], tiles[index + 2u]));
+  let task = tiles[tile];
+  let pixel = vec2i(thread.xy + vec2u(task.y & 65535u, task.y >> 16u));
   if (any(pixel >= vec2i(view.bounds.xy + view.size.zw))) { return; }
-  let bank = billows[tiles[index]];
+  let bank = billows[task.x];
   let q = view.lens.y;
   let r = bank.radius;
   let side = (f32(pixel.x) - view.bounds.z) / view.lens.x;
@@ -79,12 +79,14 @@ fn pixelClouds(@builtin(workgroup_id) job: vec3u, @builtin(local_invocation_id) 
   let delta = vec3f(side * q, 1.0, (up * q - view.lens.z) * factor);
   let a = dot(delta, delta);
   let b = dot(origin, delta);
+  let length2 = dot(origin, origin);
+  if (b * b < a * (length2 - r * r * 1.16)) { return; }
   let face = vec2f(side * (1.0 + q * bank.center.y) - bank.center.x, up * (1.0 + q * bank.center.y) - bank.center.z - view.lens.z * bank.center.y);
   let big = fleck(vec2i(floor(face / vec2f(8.0, 4.0))));
   let small = fleck(vec2i(floor(face / vec2f(3.0, 1.6))));
   let grit = fleck(vec2i(floor(face / vec2f(1.6, 0.8))));
   let broken = big * 0.16 + small * 0.095 + grit * 0.055;
-  let disc = b * b - a * (dot(origin, origin) - r * r * (1.0 + broken));
+  let disc = b * b - a * (length2 - r * r * (1.0 + broken));
   if (disc <= 0.0) { return; }
   let root = sqrt(disc);
   let clip = select(-18.0 - 46.0 * view.flight.y, up - 21.0, q < 0.00001);

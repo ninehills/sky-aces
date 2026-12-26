@@ -63,6 +63,9 @@ fn aircraftColor(point: vec4f, grade: f32) -> u32 {
 }
 
 fn jetSlice(id: u32, point: vec4f) {
+  let lidUp = parts[id].up.w > 0.0;
+  let inkIndex = u32(point.w) & 127u;
+  if (lidUp && inkIndex > 32u && inkIndex <= 48u) { return; }
   let grid = parts[id].grid;
   let layer = parts[id].layers[u32(point.z)];
   let p = parts[id].base.xyz + point.x * parts[id].right.xyz + point.y * parts[id].forward.xyz

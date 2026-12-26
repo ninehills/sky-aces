@@ -259,14 +259,17 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
       let base = backgroundLight(air, dist, key == 0u, background(xy, key));
       scene = mix(throughAir(air, dist, base), air.vapor, view.layer.y * view.layer.y);
     }
-    let rearLayer = layerColor(air, xy, key, view.fx.z, scene);
-    let plumes = smokeColor(air, xy, dist, rearLayer);
-    let model = aircraftColor(air, xy, at, key, plumes);
+    let plumes = smokeColor(air, xy, dist, scene);
+    let rearLayer = layerColor(air, xy, key, view.fx.z, plumes);
+    let model = aircraftColor(air, xy, at, key, rearLayer);
     var front = layerColor(air, xy, key, view.fx.w, model);
     if (view.shield.z > 0.0) { front = shieldLight(xy, front); }
     if (view.visor.x > 0.0) { front = shieldGlass(gid.xy, front); }
     col += front * (1.0 - fg.a);
   }
-  col = mix(col, vec3f(1.0, 0.957, 0.839), min(1.0, view.fx.x) * (150.0 / 256.0));
+  if (view.fx.x > 0.01) {
+    let k = floor(min(1.0, view.fx.x) * 150.0 + 0.5) / 256.0;
+    col = floor(mix(round(col * 255.0), vec3f(255, 244, 214), k)) / 255.0;
+  }
   picture[index] = pack4x8unorm(vec4f(col, 1.0));
 }

@@ -10,6 +10,9 @@
 .flight-screen > canvas:not([hidden]) {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none;
 }
+.flight-screen[data-graphics="webgpu"] :is(.ordnance, .radar, .reward-rack, .flight-status, .performance) {
+  will-change: transform;
+}
 .pixel-box {
   border: 2px solid var(--ink); background: #11253eea;
   box-shadow: inset 0 2px #47658a, inset 0 -2px #0d1a30, var(--shadow);

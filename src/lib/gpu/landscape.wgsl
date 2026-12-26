@@ -18,17 +18,18 @@ fn landscape(@builtin(global_invocation_id) gid: vec3u) {
   let pos = worldPoint(f32(x), far);
   let uv = terrainPoint(pos);
   let key = (4097u - i) << 8u;
+  var h1 = altitude(uv);
+  var top = lineAt(far, h1);
+  var wall = lineAt(near, h1);
+  if (min(top, wall) >= i32(view.bounds.y + view.size.w)) { return; }
   let prev = terrainPoint(worldPoint(f32(x), near));
   var h0 = altitude(prev);
-  var h1 = altitude(uv);
   if (h0 > 11 && material(prev) == 43u) { h0 = 11; }
   var stop = lineAt(near, h0);
   if (i == 1u) { stop = i32(view.bounds.y + view.size.w); }
-  var top = lineAt(far, h1);
-  var wall = lineAt(near, h1);
   if (min(top, wall) >= stop) { return; }
   var part = 0u;
-  if (material(uv) == 43u) {
+  if (h1 > 0 && material(uv) == 43u) {
     h1 = min(11, h1 - 1);
     let deck = lineAt(far, h1);
     stripe(x, min(top, wall), min(stop, select(wall + 1, deck, (uv.x & 7) == 0)), key | 5u);

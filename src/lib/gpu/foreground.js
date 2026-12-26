@@ -1,40 +1,59 @@
-const block = 16
-
-export function createForeground(width, height) {
+export function createForeground(device, image, width, height) {
   const pixels = width * height
-  const blocks = Math.ceil(pixels / block)
-  const data = new Uint32Array(2 * blocks * (block + 1))
-  let cursor = blocks
+  const bytes = image.size
+  const pool = []
+  const buffers = []
+  let active, pending, data, count
+  let closed = false
 
-  function collect(source, size, header) {
-    const aligned = size - size % block
-    for (let i = 0; i < aligned; i += block) {
-      const mask = source[i] | source[i + 1] | source[i + 2] | source[i + 3]
-        | source[i + 4] | source[i + 5] | source[i + 6] | source[i + 7]
-        | source[i + 8] | source[i + 9] | source[i + 10] | source[i + 11]
-        | source[i + 12] | source[i + 13] | source[i + 14] | source[i + 15]
-      if (!mask) {
-        data[header++] = 0
-        continue
-      }
-      data[header++] = pixels + cursor
-      for (let j = i; j < i + block; j++) data[cursor++] = source[j]
+  function begin() {
+    if (active) return
+    if (!pool.length && buffers.length < 3 && bytes <= 16 * 1024 * 1024) {
+      const buffer = device.createBuffer({
+        label: '前景传输', size: bytes, usage: GPUBufferUsage.MAP_WRITE | GPUBufferUsage.COPY_SRC, mappedAtCreation: true,
+      })
+      buffers.push(buffer)
+      pool.push(buffer)
     }
-    if (aligned === size) return
-    data[header] = pixels + cursor
-    for (let j = aligned; j < size; j++) data[cursor++] = source[j]
+    active = pool.pop()
+    count = pixels
+    if (active) data = new Uint32Array(active.getMappedRange())
   }
 
   function glass(source, rows) {
-    cursor = 2 * blocks
-    collect(source, rows * width, blocks)
+    begin()
+    if (active) {
+      data.set(source.subarray(0, rows * width), pixels)
+      count += rows * width
+    } else device.queue.writeBuffer(image, pixels * 4, source, 0, rows * width)
   }
 
-  function send(queue, buffer, source) {
-    collect(source, pixels, 0)
-    queue.writeBuffer(buffer, pixels * 4, data, 0, cursor)
-    cursor = blocks
+  function send(encoder, source) {
+    begin()
+    if (!active) {
+      device.queue.writeBuffer(image, 0, source, 0, pixels)
+      return
+    }
+    data.set(source.subarray(0, pixels))
+    active.unmap()
+    encoder.copyBufferToBuffer(active, 0, image, 0, count * 4)
+    pending = active
+    active = data = null
   }
 
-  return { glass, send, bytes: pixels * 4 + data.byteLength }
+  function recycle() {
+    if (!pending) return
+    const buffer = pending
+    pending = null
+    buffer.mapAsync(GPUMapMode.WRITE).then(() => {
+      if (!closed) pool.push(buffer)
+    }).catch(() => {})
+  }
+
+  function destroy() {
+    closed = true
+    for (const buffer of buffers) buffer.destroy()
+  }
+
+  return { glass, send, recycle, destroy }
 }

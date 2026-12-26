@@ -163,7 +163,8 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
       return
     }
     if (j.away) return
-    const lidUp = !j.glass || j.lid > 0 // the canopy is off or open: its glass is not in its usual place
+    const openCanopy = j.glass && j.lid > 0
+    const lidUp = !j.glass || openCanopy
     const c = vCos
     const s = vSin
     const q = vQ
@@ -235,10 +236,11 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
         }
       }
     }
-    if (nOff > 16 && !lidUp) {
+    if (nOff > 16) {
       const right = (JET_W - 1) / 2
       const forward = Math.max(PIV_K, JET_L - 1 - PIV_K)
-      const up = Math.max(PIV_Y, JET_H - 1 - PIV_Y) * spreadNow
+      const extension = openCanopy ? lidB1 - lidB0 : 0
+      const up = Math.max(PIV_Y, JET_H - 1 - PIV_Y + extension) * spreadNow
       const nearest = den0 - q * (Math.abs(rV) * right + Math.abs(fV) * forward + Math.abs(uV) * up)
       const limit = 0.49999 * Math.max(0.2, nearest) / den0
       nOff = compactSamples(offX, offY, nOff, limit)
@@ -382,71 +384,71 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
         flameOut.count++
       }
     }
-    if (frame.fleet && !lidUp) {
+    if (frame.fleet) {
       frame.fleet.jet(model, {
         center: [cU, cV, cW], across: [rU, rV, rW], forward: [fU, fV, fW], up: [uU, uV, uW],
-        grade: j.condition.grade, palL, palR, outline: outlineCol, fade, order: sliceOrder, drop: dropOf, spread: spreadNow, m0, sc,
+        lidUp, grade: j.condition.grade, palL, palR, outline: outlineCol, fade, order: sliceOrder, drop: dropOf, spread: spreadNow, m0, sc,
         nOff, offX, offY, flameLen: flameOn && !smooth ? flameLen : 0, flameWide, flamePal, bend, arch, boost, behind, puy,
       })
-      if (flameOn && smooth) smoothFlames()
-      return
-    }
-    for (let n = 0; n < JET_H; n++) {
-      const y = sliceOrder[n]
-      const cnt = sliceC[y].length
-      if (cnt === 0) continue
-      const drop = dropOf(y)
-      if (drop !== drop) continue
-      const hgt = (y - PIV_Y) * spreadNow
-      const bU = cU + hgt * uU
-      const bV = cV + hgt * uV
-      const bW = cW + hgt * uW
-      const A = sliceA[y]
-      const B = sliceB[y]
-      const C = sliceC[y]
-      for (let v = 0; v < cnt; v++) {
-        const a = A[v]
-        const b = B[v]
-        if (lidUp && (C[v] - 1) >> 4 === 2) continue
-        const V = bV + a * rV + b * fV
-        const den = 1 + q * V
-        if (den < 0.2) continue
-        const m = S / den
-        const ink = j.condition.grade ? scarInk(C[v], model.scars[y][v], a, j.condition.grade) : C[v]
-        const col = a < 0 ? palL[ink] : palR[ink]
-        const px = vCx + m * (bU + a * rU + b * fU)
-        const py = vCy - m * (bW + a * rW + b * fW + tn * V) + drop
-        const k = m / m0
-        let x = 0
-        let yy = 0
-        for (let o = 0; o < nOff; o++) {
-          x = Math.floor(px + 0.5 + offX[o] * k)
-          yy = Math.floor(py + 0.5 + offY[o] * k)
-          if ((x >>> 0) >= W || (yy >>> 0) >= H) continue
-          const at = yy * W + x
-          if (_zb[at] < V - 1) continue // a hill or a cloud is in front
-          if (fading && _mk[at] === 0) _bg[at] = _fb[at]
-          _fb[at] = col
-          _mk[at] = 1
-        }
-        if (x < x0) x0 = x
-        if (x > x1) x1 = x
-        if (yy < y0) y0 = yy
-        if (yy > y1) y1 = yy
-      }
-      if (flameOn && !smooth && !behind) flames(y, bU, bV, bW, drop)
-    }
-    if (flameOn && smooth) smoothFlames()
-    if (flameOn && !smooth && behind) {
-      for (let y = 0; y < JET_H; y++) {
+    } else {
+      for (let n = 0; n < JET_H; n++) {
+        const y = sliceOrder[n]
+        const cnt = sliceC[y].length
+        if (cnt === 0) continue
         const drop = dropOf(y)
         if (drop !== drop) continue
         const hgt = (y - PIV_Y) * spreadNow
-        flames(y, cU + hgt * uU, cV + hgt * uV, cW + hgt * uW, drop)
+        const bU = cU + hgt * uU
+        const bV = cV + hgt * uV
+        const bW = cW + hgt * uW
+        const A = sliceA[y]
+        const B = sliceB[y]
+        const C = sliceC[y]
+        for (let v = 0; v < cnt; v++) {
+          const a = A[v]
+          const b = B[v]
+          if (lidUp && (C[v] - 1) >> 4 === 2) continue
+          const V = bV + a * rV + b * fV
+          const den = 1 + q * V
+          if (den < 0.2) continue
+          const m = S / den
+          const ink = j.condition.grade ? scarInk(C[v], model.scars[y][v], a, j.condition.grade) : C[v]
+          const col = a < 0 ? palL[ink] : palR[ink]
+          const px = vCx + m * (bU + a * rU + b * fU)
+          const py = vCy - m * (bW + a * rW + b * fW + tn * V) + drop
+          const k = m / m0
+          let x = 0
+          let yy = 0
+          for (let o = 0; o < nOff; o++) {
+            x = Math.floor(px + 0.5 + offX[o] * k)
+            yy = Math.floor(py + 0.5 + offY[o] * k)
+            if ((x >>> 0) >= W || (yy >>> 0) >= H) continue
+            const at = yy * W + x
+            if (_zb[at] < V - 1) continue // a hill or a cloud is in front
+            if (fading && _mk[at] === 0) _bg[at] = _fb[at]
+            _fb[at] = col
+            _mk[at] = 1
+          }
+          if (x < x0) x0 = x
+          if (x > x1) x1 = x
+          if (yy < y0) y0 = yy
+          if (yy > y1) y1 = yy
+        }
+        if (flameOn && !smooth && !behind) flames(y, bU, bV, bW, drop)
+      }
+      if (flameOn && !smooth && behind) {
+        for (let y = 0; y < JET_H; y++) {
+          const drop = dropOf(y)
+          if (drop !== drop) continue
+          const hgt = (y - PIV_Y) * spreadNow
+          flames(y, cU + hgt * uU, cV + hgt * uV, cW + hgt * uW, drop)
+        }
       }
     }
+    if (flameOn && smooth) smoothFlames()
+    if (frame.fleet && !openCanopy) return
     // the canopy standing open: its glass, swung up about its back edge
-    if (j.glass && j.lid > 0) {
+    if (openCanopy) {
       const th = j.lid * 1.15
       const ct = Math.cos(th)
       const st = Math.sin(th)

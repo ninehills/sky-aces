@@ -37,8 +37,9 @@ function targets(driver, size, fixed) {
   const hits = memory('地形深度', capacity * 4)
   const ink = memory('飞机深度与材质', capacity * 4)
   const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, (capacity + 2 * Math.ceil(Math.sqrt(capacity))) * 16 + 4 * (Math.ceil(Math.sqrt(capacity) / 32) ** 2 + smokeWords)))
-  const foreground = createForeground(w, h)
-  const image = memory('前景、合成画面与座舱玻璃', foreground.bytes)
+  const image = memory('前景、合成画面与座舱玻璃', w * h * 8)
+  const foreground = createForeground(device, image, w, h)
+  resources.push(foreground)
   const half = ((w + 1) >> 1) * ((h + 1) >> 1)
   const glow = memory('高光', half * 16)
   const temp = memory('模糊缓存', half * 16)
@@ -63,7 +64,7 @@ function targets(driver, size, fixed) {
   compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
-  const output = group(device, pipelines.present, [result.createView()])
+  const output = group(device, pipelines.present, [result.createView(), device.createSampler()])
   return { ...size, bank, clouds, hits, ink, rear, panel, image, foreground, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
 }
 
@@ -72,7 +73,7 @@ export function createRenderer(driver, canvas) {
   const { queue } = device
   const ctx = canvas.getContext('webgpu')
   if (!ctx) return null
-  ctx.configure({ device, format, alphaMode: 'opaque' })
+  ctx.configure({ device, format, alphaMode: 'premultiplied' })
   const data = createProjection()
   const colors = new Uint32Array(336)
   const upload = (label, size) => device.createBuffer({ label, size, usage: storage() })
@@ -156,14 +157,14 @@ export function createRenderer(driver, canvas) {
   }
 
   function present(fb, look) {
-    const { passes, output, hits, ink, image } = target
+    const { passes, output, hits, ink } = target
     passes[1].x = fixed.fleet.flush()
     const { view, depths } = data
     view.set([look.bloom, look.vivid, look.vignette, look.grain, look.flash, ++frames % 65536], 44)
     queue.writeBuffer(fixed.view, 0, view)
     queue.writeBuffer(fixed.depths, 0, depths, 0, count * 4)
-    target.foreground.send(queue, image, fb)
     const encoder = device.createCommandEncoder()
+    target.foreground.send(encoder, fb)
     encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
     encoder.clearBuffer(target.bank, 0, view[2] * view[3] * (view[154] > 0 ? 8 : 4))
     encoder.clearBuffer(ink, 0, view[2] * view[3] * 4)
@@ -187,6 +188,7 @@ export function createRenderer(driver, canvas) {
     render.draw(3)
     render.end()
     queue.submit([encoder.finish()])
+    target.foreground.recycle()
   }
 
   function dispose() {

@@ -120,6 +120,7 @@ export function createFleet(device) {
     data.set(across, i + 4)
     data.set(forward, i + 8)
     data.set(up, i + 12)
+    data[i + 15] = Number(options.lidUp)
     data[i + 19] = sc
     data.set([offsets * 0.5, nOff, 1 / m0, spread], i + 24)
     data.set([flameLen, flameWide, bend, arch, boost, JET_PIVOT_Y, puy, Number(behind)], i + 28)

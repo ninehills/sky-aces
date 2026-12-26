@@ -1,9 +1,6 @@
 fn foregroundColor(index: u32, layer: u32) -> vec4f {
   let pixels = u32(view.size.x) * u32(view.size.y);
-  let first = pixels + layer * ((pixels + 15u) >> 4u);
-  let offset = picture[first + (index >> 4u)];
-  if (offset == 0u) { return vec4f(0); }
-  return unpack4x8unorm(picture[offset + (index & 15u)]);
+  return unpack4x8unorm(picture[index + layer * pixels]);
 }
 
 @group(0) @binding(16) var cockpit: texture_2d_array<f32>;

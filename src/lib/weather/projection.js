@@ -105,12 +105,13 @@ export function createWeatherMap() {
 export function cloudJobs(device, allocate, capacity) {
   const size = 1600
   const descriptors = new Float32Array(size * stride)
-  const tiles = new Uint32Array(3 * Math.ceil(capacity / 16))
+  const limit = Math.ceil(capacity / 16)
+  const tiles = new Uint32Array(2 * limit)
   const parts = allocate('像素云轮廓', descriptors.byteLength)
   const jobs = allocate('云团绘制区域', tiles.byteLength)
   let n, k
   function emit(x0, y0, x1, y1, x, y, z, radius, height, alpha, storm, skirt) {
-    if (n >= size || k * 3 >= tiles.length) return
+    if (n >= size || k >= limit) return
     const p = n * stride
     descriptors[p] = x
     descriptors[p + 1] = y
@@ -122,10 +123,9 @@ export function cloudJobs(device, allocate, capacity) {
     descriptors[p + 7] = skirt
     for (let j = y0; j < y1; j += 16) {
       for (let i = x0; i < x1; i += 16) {
-        if (k * 3 >= tiles.length) break
-        tiles[k * 3] = n
-        tiles[k * 3 + 1] = i
-        tiles[k * 3 + 2] = j
+        if (k >= limit) break
+        tiles[k * 2] = n
+        tiles[k * 2 + 1] = i | (j << 16)
         k++
       }
     }
@@ -136,7 +136,7 @@ export function cloudJobs(device, allocate, capacity) {
     projectClouds(frame, state.air, state.clouds, emit)
     if (!k) return 0
     device.queue.writeBuffer(parts, 0, descriptors, 0, n * stride)
-    device.queue.writeBuffer(jobs, 0, tiles, 0, k * 3)
+    device.queue.writeBuffer(jobs, 0, tiles, 0, k * 2)
     return k
   }
   return { jobs, parts, prepare }

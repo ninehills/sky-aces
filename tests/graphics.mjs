@@ -5,6 +5,7 @@ import { generateMap } from '../src/lib/eject/world.js'
 import { prepareGraphics } from '../src/lib/gpu/device.js'
 import { createRenderer } from '../src/lib/gpu/renderer.js'
 import { simulate } from '../src/lib/frame-clock.js'
+import { dogfight } from './encounter.mjs'
 
 const canvas = document.querySelector('canvas')
 const report = document.querySelector('#report')
@@ -132,6 +133,29 @@ function compareSkies(renderer, base, map) {
   return frames
 }
 
+function compareRescue(renderer, base, map) {
+  const scene = createScene({ ...base, playerType: 'fighter', view: 'top', weather: 'clear', timeOfDay: 'day',
+    intro: false, enemies: 0, interceptors: 0, bombers: 0, stunts: false, grain: 0, crash: true }, undefined, undefined, map)
+  scene.resize(tile.width, tile.height)
+  scene.setKeys(0, 1, false)
+  for (let i = 0; i < 1800 && !scene.rescuing; i++) simulate(scene, 1 / 120)
+  check(scene.rescuing, '战斗机未弹射')
+  scene.setKeys(0, 0, false)
+  const frames = []
+  for (let i = 0; i < 2400 && scene.rescuing; i++) {
+    simulate(scene, 1 / 120)
+    if (i % (scene.did.out ? 24 : 6) !== 0) continue
+    try {
+      frames.push(compare(scene, renderer))
+    } catch (error) {
+      throw new Error('弹射后第 ' + i + ' 帧 ' + error.message)
+    }
+  }
+  check(!scene.rescuing, '飞行员未回舱')
+  frames.push(compare(scene, renderer))
+  return frames
+}
+
 function compareCabin(renderer, base, map) {
   const scene = createScene({ ...base, playerType: 'bomber', weather: 'rain', timeOfDay: 'sunset',
     view: 'chase', intro: false, enemies: 0, interceptors: 0, bombers: 0, stunts: false, grain: 0 }, undefined, undefined, map)
@@ -159,7 +183,7 @@ async function verify() {
   check(driver?.healthy, '当前环境无法初始化 WebGPU')
   const renderer = createRenderer(driver, canvas)
   const count = 360
-  const lines = ['3840 × 2160 / 640 × 360　逐帧等待 GPU 完成　每组 ' + count + ' 帧']
+  const lines = ['3840 × 2160 / 640 × 360　近距离编队　逐帧等待 GPU 完成　每组 ' + count + ' 帧']
   const results = []
   const base = { ...defaults, terrain: 'city', enemies: 4, interceptors: 3, bombers: 3 }
   const map = generateMap(base)
@@ -167,7 +191,7 @@ async function verify() {
     for (const playerType of ['fighter', 'interceptor', 'bomber']) {
       for (const view of ['chase', 'cockpit', 'top']) {
         const params = { ...base, playerType, view }
-        const scene = createScene({ ...params, grain: 0 }, undefined, undefined, map)
+        const scene = dogfight({ ...params, grain: 0 }, undefined, undefined, map)
         scene.resize(tile.width, tile.height)
         for (let step = 0; step < 65; step++) simulate(scene, 1 / 120)
         check(scene.radar.foes.length === 10, '敌机编队数量错误')
@@ -183,6 +207,8 @@ async function verify() {
     }
     const comparison = compareWeather(renderer)
     const cabin = compareCabin(renderer, base, map)
+    const rescue = compareRescue(renderer, base, map)
+    lines.push('战斗机弹射回舱对照 ' + rescue.length + ' 帧　最大平均通道误差 ' + Math.max(...rescue))
     const skies = compareSkies(renderer, base, map)
     lines.push('七种天气爬升对照 ' + skies.length + ' 帧　最大平均通道误差 ' + Math.max(...skies))
     lines.push('进出座舱和滚转对照 ' + cabin.length + ' 帧　最大平均通道误差 ' + Math.max(...cabin))

@@ -1,4 +1,5 @@
 @group(0) @binding(0) var pixels: texture_2d<f32>;
+@group(0) @binding(1) var nearest: sampler;
 
 struct Vertex {
   @builtin(position) position: vec4f,
@@ -16,5 +17,5 @@ fn fullScreen(@builtin(vertex_index) vertex: u32) -> Vertex {
 
 @fragment
 fn present(in: Vertex) -> @location(0) vec4f {
-  return textureLoad(pixels, vec2i(in.uv * vec2f(textureDimensions(pixels))), 0);
+  return textureSampleLevel(pixels, nearest, in.uv, 0.0);
 }
