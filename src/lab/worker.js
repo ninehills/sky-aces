@@ -7,8 +7,9 @@ function render(steps) {
   const { scene, frame } = replay
   const { stamina, staminaMax, rolls } = scene.ammo
   const pixels = scene.render().slice()
+  const kills = scene.match.total
   self.postMessage({
-    kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills: scene.rescuing ? scene.score.banner.total : scene.kills,
+    kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills,
     stamina: Math.floor(stamina + 1e-7), staminaMax, rolls, refused: scene.did.rollDenied,
     nodes: scene.boss?.remaining, losses: replay.losses, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,

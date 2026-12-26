@@ -8,7 +8,7 @@ import { causes, effects } from './export.js'
 
 const stages = Object.keys(levels)
 const fmt = n => n.toFixed(1)
-const pct = n => Math.round(n * 100) + '%'
+const pct = n => Math.round(n * 1000) / 10 + '%'
 function Plane({ type, values }) {
   const v = key => values[type + '_' + key]
   return <div className="plane"><AircraftPreview type={type}/><span>{byType[type].label}
@@ -75,6 +75,38 @@ export function PairSelection({ results, pairs, index, onChange }) {
   </section>
 }
 
+const pageLength = 25
+const success = r => r.cause === 'survived' || r.cause === 'victory'
+
+function FlightLog({ group, battle, onRound, round }) {
+  const [page, setPage] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const failures = group.filter(r => !success(r))
+  const rows = failed ? failures : group
+  const pages = Math.ceil(rows.length / pageLength)
+  const first = page * pageLength
+  return <>
+    <div className="section-key">逐局记录 · {onRound ? '选择一行回放' : '停止或完成试飞后可回放'}</div>
+    <div className="tabs log-controls">
+      <button aria-pressed={failed} disabled={!failures.length} onClick={() => {
+        setFailed(!failed)
+        setPage(0)
+      }}>{battle ? '未通关' : '未存活'} {failures.length} 局</button>
+      <button disabled={!page} onClick={() => setPage(page - 1)}>上一页</button>
+      <span>{page + 1} / {pages}</span>
+      <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
+    </div>
+    <div className="log-row log-head"><span>局次</span><span>用时</span><span>击落</span><span>奖励</span><span>{battle ? '阵亡' : '等级'}</span><span>{battle ? '节点' : '经验'}</span><span>结局</span></div>
+    <div className="log" key={page + '/' + failed}>
+      {rows.slice(first, first + pageLength).map(r =>
+        <button key={r.round} disabled={!onRound} className="log-row" onClick={() => onRound(r.round)} aria-pressed={round === r.round}>
+          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span><span>{battle ? r.deaths : r.rank}</span><span>{battle ? r.nodes : r.xp}</span>
+          <span className={success(r) ? 'safe' : 'loss'}>{causes[r.cause]}</span>
+        </button>)}
+    </div>
+  </>
+}
+
 function Group({ group, stats, onRound, round }) {
   const battle = group[0].pair.scenario === 'carrier'
   const totals = new Map()
@@ -109,15 +141,7 @@ function Group({ group, stats, onRound, round }) {
       {top.map(([id, count]) => <span key={id}><PixelIcon name={id} scale={1}/>{effects[id].name} × {count}</span>)}
       {!top.length && <small>本组尚未获得奖励</small>}
     </div>
-    <div className="section-key">逐局记录 · {onRound ? '选择一行回放' : '停止或完成试飞后可回放'}</div>
-    <div className="log-row log-head"><span>局次</span><span>用时</span><span>击落</span><span>奖励</span><span>{battle ? '阵亡' : '等级'}</span><span>{battle ? '节点' : '经验'}</span><span>结局</span></div>
-    <div className="log">
-      {group.map(r =>
-        <button key={r.round} disabled={!onRound} className="log-row" onClick={() => onRound(r.round)} aria-pressed={round === r.round}>
-          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span><span>{battle ? r.deaths : r.rank}</span><span>{battle ? r.nodes : r.xp}</span>
-          <span className={['survived','victory'].includes(r.cause) ? 'safe' : 'loss'}>{causes[r.cause]}</span>
-        </button>)}
-    </div>
+    <FlightLog group={group} battle={battle} onRound={onRound} round={round}/>
   </>
 }
 
@@ -129,7 +153,7 @@ export function Detail({ pair, selected, results, round, onRound }) {
     <header><h2><PixelIcon name="medal"/>{byType[type].label} <b data-level={level}>{levels[level]}</b></h2>
       <small>{stats ? stats.survived + ' / ' + stats.count + (pair.scenario === 'carrier' ? ' 获胜' : ' 存活') : '等待试飞'}</small>
     </header>
-    {stats ? <Group group={group} stats={stats} round={round} onRound={onRound}/> :
+    {stats ? <Group key={type + level} group={group} stats={stats} round={round} onRound={onRound}/> :
       <p className="empty">完成试飞后显示击落来源、随机奖励和逐局记录</p>}
   </section>
 }

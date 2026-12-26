@@ -59,7 +59,7 @@ export function startTrial(trial) {
   function result() {
     const report = battle ? scene.match : scene.rescuing ? scene.score.banner : scene.sortie
     const summary = battle ? {
-      deaths: deaths.length, lost: deaths, lives: (multi ? 5 : 1) - deaths.length,
+      counters: scene.counters, deaths: deaths.length, lost: deaths, lives: (multi ? 5 : 1) - deaths.length,
       droneRounds: scene.boss.droneRounds, deployed: scene.boss.deployed, carrierHp: scene.boss.hp,
       samShots: scene.boss.nodes.reduce((n, node) => n + node.launched, 0),
     } : null

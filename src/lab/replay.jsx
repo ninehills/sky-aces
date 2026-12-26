@@ -61,7 +61,7 @@ export function Replay({ trial, close, connect }) {
           {state.award && <span>{effects[state.award]?.name ?? '超级全特效'}</span>}
         </div>}
       {ended && <b>{state.report.frame === trial.frame && state.report.kills === trial.kills && state.report.cause === trial.cause && state.report.rank === trial.rank && state.report.xp === trial.xp && state.report.commander === trial.commander &&
-        state.report.rolls === trial.rolls && state.report.refused === trial.refused && state.report.nodes === trial.nodes && state.report.deaths === trial.deaths && state.report.droneShots === trial.droneShots
+        state.report.rolls === trial.rolls && state.report.refused === trial.refused && state.report.nodes === trial.nodes && state.report.deaths === trial.deaths && state.report.droneShots === trial.droneShots && (trial.counters == null || state.report.counters === trial.counters)
         ? '回放结束 · ' + causes[trial.cause] + ' · 击落 ' + trial.kills + ' 架' : '本次重放与样本有差异'}</b>}
     </div>
     <div className="playback">
@@ -71,7 +71,7 @@ export function Replay({ trial, close, connect }) {
       </button>
       <span className="bar"><i style={{width: Math.min(100, head / trial.frame * 100) + '%'}}/></span>
       <span>{time(head)} / {time(trial.frame)}</span>
-      <div className="tabs">{[1, 2, 4].map(v => <button key={v} aria-pressed={speed === v}
+      <div className="tabs">{[1, 2, 4, 8].map(v => <button key={v} aria-pressed={speed === v}
         onClick={() => { setSpeed(v); worker.current.postMessage({ kind: 'speed', speed: v }) }}>{v}×</button>)}</div>
     </div>
     {!!trial.promotions?.length && <div className="history"><span>晋升记录</span>

@@ -38,6 +38,9 @@
 .matrix button { min-width: 0 }
 .run-line { flex-wrap: wrap }
 .run-line span:last-child { line-height: 19px }
+.log-controls { margin: 0 8px 8px; align-items: center; flex-wrap: wrap }
+.log-controls button:first-child { margin-right: auto }
+.log-controls span { min-width: 48px; text-align: center }
 .log-row { grid-template-columns: .75fr 1.5fr repeat(4, .95fr) 1.4fr }
 @media (max-width: 1120px) {
   .setup .test-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
@@ -63,4 +66,27 @@
   .setup .group-tabs { gap: 4px }
   .run-actions button { min-width: 0 }
   .run-line span:last-child { overflow-wrap: anywhere }
+}
+.drone-report { margin-bottom: 18px }
+.drone-report header { flex-wrap: wrap }
+.match-grid { padding: 10px 14px }
+.match-row {
+  display: grid; grid-template-columns: 1.15fr 2fr 2fr 1fr; gap: 6px; align-items: center; padding-block: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.match-row b { display: inline-block; margin-right: 12px }
+.match-row > span:last-child { text-align: right }
+.match-row button { display: flex; align-items: center; justify-content: space-between; position: relative; gap: 3px; min-width: 0; padding: 4px 8px; background: #0a162a; border-color: #274460 }
+.match-row button[aria-pressed=true] { border-color: var(--amber); color: white }
+.match-row i { position: absolute; inset: 0 auto 0 0; background: #23516e }
+.match-row button:nth-of-type(2) i { background: #175357 }
+.match-row button>*:not(i) { position: relative; color: var(--light) }
+.match-row button small { opacity: 0.85 }
+.match-row.headings { text-align: center; color: var(--muted) }
+.match-row.headings span:first-child { text-align: left }
+@media (max-width: 660px) {
+  .match-grid { padding-inline: 9px }
+  .match-row { grid-template-columns: 1.1fr 1.2fr 1.2fr 1fr; font-size: 12px; gap: 4px }
+  .match-row b { display: block; margin-right: 0 }
+  .match-row button { padding: 4px; flex-direction: column }
 }

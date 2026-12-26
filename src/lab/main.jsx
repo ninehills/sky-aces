@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { useCallback, useReducer, useRef, useState } from 'react'
 import { PixelIcon } from '../components/pixel-icon.jsx'
 import { lockTimes } from '../lib/aircraft.js'
+import { DroneReport } from './drone-report.jsx'
 import { Detail, PairSelection, Results } from './results.jsx'
 import { Setup } from './setup.jsx'
 import { Replay } from './replay.jsx'
@@ -14,13 +15,24 @@ import '../styles/foundation.css'
 import './lab.css'
 import './tuning.css'
 
-const initial = samples[0] ?? { config: { seed: 20261226, rounds: 12, duration: 60, pairs: [lockTimes] }, results: [] }
+function readSample({ config, keys, records }) {
+  const results = JSON.parse(records).map(row => {
+    const r = {}
+    for (let i = 0; i < keys.length; i++) r[keys[i]] = row[i]
+    r.pair = config.pairs[r.pair]
+    return r
+  })
+  return { config, results }
+}
+
+const first = Math.max(0, samples.findIndex(s => s.config.mode === location.hash.slice(1)))
+const initial = samples.length ? readSample(samples[first]) : { config: { seed: 20261226, rounds: 12, duration: 60, pairs: [lockTimes] }, results: [] }
 const labels = { waiting: '等待试飞', sample: '随附实测', running: '试飞中', completed: '试飞完成', stopped: '已停止', error: '试飞中断' }
 
 function App() {
   const [data, setData] = useState(initial)
   const [state, setState] = useState(samples.length ? 'sample' : 'waiting')
-  const [batch, setBatch] = useState(0)
+  const [batch, setBatch] = useState(first)
   const [version, resetSetup] = useReducer(n => n + 1, 0)
   const [issue, setIssue] = useState('')
   const [selected, setSelected] = useState({ type: 'fighter', level: 'medium' })
@@ -60,7 +72,7 @@ function App() {
   }
 
   function restore(index) {
-    const source = samples[index] ?? initial
+    const source = index === first ? initial : readSample(samples[index])
     setData(source)
     setBatch(index)
     resetSetup()
@@ -90,9 +102,9 @@ function App() {
     </div>
     {samples.length > 1 && <div className="batches tabs" aria-label="随附试飞数据">
       <span>版本实测</span>
-      {samples.map(({ config: c, results }, index) =>
+      {samples.map(({ config: c, count }, index) =>
         <button type="button" key={c.mode} disabled={running} aria-pressed={state === 'sample' && batch === index}
-          onClick={() => restore(index)}>{c.mode === 'solo' ? '默认配置' : modes[c.mode]} · {results.length} 局</button>)}
+          onClick={() => restore(index)}>{c.mode === 'solo' ? '默认配置' : modes[c.mode]} · {count} 局</button>)}
     </div>}
     <Setup key={version} defaults={(samples[batch] ?? initial).config} start={start} running={running} stop={stop} restore={() => restore(0)}/>
     <div className="run-line">
@@ -101,6 +113,8 @@ function App() {
       <span>{scenarios[pair.scenario ?? 'patrol']} · {variants[pair.variant] ?? tactics[pair.ai ?? 'current']}　种子 {config.seed}　时限 {config.duration} 秒　翻滚 {counts(active)}　锁定 {pair.fighter.toFixed(2)} / {pair.interceptor.toFixed(2)} 秒</span>
     </div>
     {issue && <p className="failure" role="alert">{issue}</p>}
+    {config.mode === 'drones' && <DroneReport config={config} results={results} scheme={scheme}
+      selected={selected} inspect={(type, level, group) => { setSelected({ type, level }); setScheme(group) }}/>}
     <div className="columns">
       <div>
         <Results results={results} pair={pair} selected={selected} choose={setSelected} duration={config.duration}/>
@@ -113,7 +127,7 @@ function App() {
           <p>翻滚对照只替换三种飞机的连续翻滚次数。默认与自定对照使用同一试飞种子。锁定对照保留原有战术，战术对照固定截击机锁定时间为 0.50 秒。战斗机固定为 0.80 秒。</p>
         </details>
       </div>
-      <Detail pair={pair} selected={selected} results={results} round={replay?.round} onRound={running ? null : open}/>
+      <Detail key={batch + '/' + scheme} pair={pair} selected={selected} results={results} round={replay?.round} onRound={running ? null : open}/>
     </div>
     {replay && <Replay trial={replay} close={() => setReplay(null)} connect={connect}/>}
   </main>
