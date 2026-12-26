@@ -37,6 +37,14 @@ struct View {
   glass: vec4f,
   mapOffset: vec4f,
   skyLayer: vec4f,
+  shield: vec4f,
+  shieldSun: vec4f,
+  shieldHit: vec4f,
+  visor: vec4f,
+  scope: vec4f,
+  scan: vec4f,
+  pane: vec4f,
+  sheen: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

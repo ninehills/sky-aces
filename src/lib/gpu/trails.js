@@ -46,6 +46,16 @@ export function createTrails() {
     depth[y * stride + x] = distance
   }
 
+  function span(x0, x1, y, distance) {
+    const start = Math.max(offset, x0)
+    const end = Math.min(offset + width, x1)
+    if (start >= end || y < lo || y >= hi) return
+    active = true
+    if (start < left[y]) left[y] = start
+    if (end > right[y]) right[y] = end
+    depth.fill(distance, y * stride + start, y * stride + end)
+  }
+
   function upload(queue, buffer, fb) {
     if (!active) return 0
     const header = (hi - lo) * 3
@@ -82,5 +92,5 @@ export function createTrails() {
   function plumes(queue, buffer, view) {
     base = smoke.upload(queue, buffer, view)
   }
-  return { reset, pixel, upload, plumes, smoke: smoke.add }
+  return { reset, pixel, span, upload, plumes, smoke: smoke.add }
 }

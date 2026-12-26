@@ -3,6 +3,7 @@ import { cloudJobs } from '../weather/projection.js'
 import { cloudPalette } from '../weather/palette.js'
 import { smokeWords } from './plumes.js'
 import { createTrails } from './trails.js'
+import { createForeground } from './foreground.js'
 import { createPanel } from './panel.js'
 import { createFleet } from './fleet.js'
 import { createMaps, createProjection } from './maps.js'
@@ -36,13 +37,13 @@ function targets(driver, size, fixed) {
   const hits = memory('地形深度', capacity * 4)
   const ink = memory('飞机深度与材质', capacity * 4)
   const rear = memory('航迹与烟尘', Math.min(device.limits.maxStorageBufferBindingSize, (capacity + 2 * Math.ceil(Math.sqrt(capacity))) * 16 + 4 * (Math.ceil(Math.sqrt(capacity) / 32) ** 2 + smokeWords)))
-  const image = memory('合成画面', w * h * 4)
+  const foreground = createForeground(w, h)
+  const image = memory('前景、合成画面与座舱玻璃', foreground.bytes)
   const half = ((w + 1) >> 1) * ((h + 1) >> 1)
   const glow = memory('高光', half * 16)
   const temp = memory('模糊缓存', half * 16)
   const panel = createPanel(device, w, h)
   resources.push(panel.texture)
-  const overlay = surface('前景', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST)
   const result = surface('最终色彩', GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING)
   const bank = memory('云层遮挡与雨幕', capacity * 8)
   const clouds = cloudJobs(device, memory, capacity)
@@ -56,14 +57,14 @@ function targets(driver, size, fixed) {
   compute('landscape', [raw[0], raw[1], raw[2], raw[3], null, hits], 0, 0)
   compute('aircraft', [fixed.view, ...fixed.fleet.geometry, ink], 0, 1)
   compute('pixelClouds', [fixed.view, clouds.parts, clouds.jobs, bank, fixed.maps.views[6]], 0, 1)
-  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), overlay.createView(), image, ink,
+  compute('composite', [...raw, fixed.palette, ...fixed.maps.views.slice(3, 6), null, image, ink,
     fixed.fleet.colors, rear, bank, panel.image], Math.ceil(w / 8), Math.ceil(h / 8))
   compute('highlights', [fixed.view, image, fixed.hot, glow], hx, hy)
   compute('horizontal', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('vertical', [fixed.view, null, null, glow, temp], Math.ceil(w / 32), Math.ceil(h / 8))
   compute('finish', [fixed.view, image, null, glow, null, result.createView()], Math.ceil(w / 8), Math.ceil(h / 8))
   const output = group(device, pipelines.present, [result.createView()])
-  return { ...size, bank, clouds, hits, ink, rear, panel, overlay, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
+  return { ...size, bank, clouds, hits, ink, rear, panel, image, foreground, passes, output, dispose: () => resources.forEach(r => r.destroy()) }
 }
 
 export function createRenderer(driver, canvas) {
@@ -134,17 +135,34 @@ export function createRenderer(driver, canvas) {
   }
 
   function panel(fb, art, positions, light, clear) {
-    target.panel.paint(data.view, fb, art, positions, light, clear)
+    target.panel.paint(data.view, fb, art, positions, light, clear, target.foreground)
   }
 
-  function present(bytes, look) {
-    const { w, h, passes, output, hits, ink, overlay } = target
+  function scope(x, y, width, height, zoom) {
+    data.view.set([x, y, width, height, zoom], 172)
+  }
+
+  function pane(...geometry) {
+    data.view.set(geometry, 180)
+  }
+
+  function barrier(parameters) {
+    data.view.set(parameters, 156)
+  }
+
+  function visor(fade, pulse) {
+    data.view[168] = fade
+    data.view[169] = pulse
+  }
+
+  function present(fb, look) {
+    const { passes, output, hits, ink, image } = target
     passes[1].x = fixed.fleet.flush()
     const { view, depths } = data
     view.set([look.bloom, look.vivid, look.vignette, look.grain, look.flash, ++frames % 65536], 44)
     queue.writeBuffer(fixed.view, 0, view)
     queue.writeBuffer(fixed.depths, 0, depths, 0, count * 4)
-    queue.writeTexture({ texture: overlay }, bytes, { bytesPerRow: w * 4 }, [w, h])
+    target.foreground.send(queue, image, fb)
     const encoder = device.createCommandEncoder()
     encoder.clearBuffer(hits, 0, view[2] * view[3] * 4)
     encoder.clearBuffer(target.bank, 0, view[2] * view[3] * (view[154] > 0 ? 8 : 4))
@@ -178,5 +196,5 @@ export function createRenderer(driver, canvas) {
     fixed.fleet.dispose()
     for (const resource of [fixed.view, fixed.palette, fixed.hot, fixed.depths]) resource.destroy()
   }
-  return { begin, backdrop, weapons, panel, present, dispose, fleet: fixed.fleet, trails: fixed.trails, get healthy() { return driver.healthy } }
+  return { begin, backdrop, weapons, panel, scope, pane, barrier, visor, present, dispose, fleet: fixed.fleet, trails: fixed.trails, get healthy() { return driver.healthy } }
 }

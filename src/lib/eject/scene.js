@@ -22,6 +22,7 @@ import { equipPilot, flyCombatJet, flyAllies, pilotStatus, reinforce } from '../
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
 import { exhaustGlow } from './exhaust.js'
 import { createAfterburner } from './afterburner.js'
+import { createFiringGrid } from './firing-grid.js'
 import { createMagazine } from './magazine.js'
 import { drawRadar } from './radar.js'
 import { visibility, vaporMotion } from '../weather/vapor.js'
@@ -316,6 +317,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   let debrisHead = 0
   // the cannon and the missiles
   let shots = new Float64Array(128 * SHOT_F)
+  const firingGrid = createFiringGrid()
   let shotCount = 0
   let shotSerial = 0
   // the spent cases the guns throw out: they fall away behind and below, turning over
@@ -1657,15 +1659,20 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       }
     }
     gunDue = Math.max(0, gunDue - dt)
-    let live = 0
+    firingGrid.prepare(foes, shotCount, sc, dt)
+    let start = 0, removed = 0
     for (let i = 0; i < shotCount; i++) {
-      const src = i * SHOT_F
-      const age = time - shots[src + 6]
-      if (age >= SHOT_LIFE + dt) continue
-      const o = live++ * SHOT_F
-      if (o !== src) shots.copyWithin(o, src, src + SHOT_F)
+      const o = i * SHOT_F
+      const age = time - shots[o + 6]
+      if (age >= SHOT_LIFE + dt) {
+        if (removed && start < i) shots.copyWithin((start - removed) * SHOT_F, start * SHOT_F, o)
+        start = i + 1
+        removed++
+        continue
+      }
       if (age <= 0) continue
       const delta = Math.min(dt, age) - Math.max(0, age - SHOT_LIFE)
+      const fromX = shots[o], fromY = shots[o + 1]
       shots[o] += shots[o + 3] * delta
       shots[o + 1] += shots[o + 4] * delta
       shots[o + 2] += shots[o + 5] * delta
@@ -1685,7 +1692,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
           continue
         }
       } else if (owner === PLAYER || owner === ALLY) {
-        for (let n = 0; n < foes.length; n++) {
+        let mask = firingGrid.candidates(fromX, fromY, shots[o], shots[o + 1])
+        while (mask) {
+          const n = 31 - Math.clz32(mask & -mask)
+          mask &= mask - 1
           const f = foes[n]
           if (f.state !== 0 || !roundHits(shots, o, f.j, f.vz, delta, sc, f.type, axes)) continue
           hitFoe(n, shots[o + 8], owner === ALLY ? 'ally' : 'cannon')
@@ -1701,7 +1711,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         shots[o + 6] = -1e9
       }
     }
-    shotCount = live
+    if (removed && start < shotCount) shots.copyWithin((start - removed) * SHOT_F, start * SHOT_F, shotCount * SHOT_F)
+    shotCount -= removed
     for (let i = 0; i < CASE_N; i++) {
       const o = i * CASE_F
       const age = time - cases[o + 6]
@@ -2201,6 +2212,18 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   /** a filled box */
   function box(x0, y0, x1, y1, col, V) {
+    if (worldLayer) {
+      const left = Math.max(x0, colLo), right = Math.min(x1, colHi)
+      if (left >= right) return
+      const bottom = Math.min(y1, rowHi)
+      for (let y = Math.max(y0, rowLo); y < bottom; y++) {
+        const at = y * W
+        if (right - left > 6) fb.fill(col, at + left, at + right)
+        else for (let i = at + left; i < at + right; i++) fb[i] = col
+        worldLayer.span(left, right, y, V - 1)
+      }
+      return
+    }
     if (x0 < 0) x0 = 0
     if (y0 < 0) y0 = 0
     if (x1 > W) x1 = W
@@ -2210,21 +2233,40 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       for (let x = x0; x < x1; x++, o++) {
         if (zbuf[o] < V - 1) continue
         fb[o] = col
-        worldLayer?.pixel(x, y, V - 1)
       }
     }
   }
   /** a disc; k is its strength out of 256, and ragged breaks its edge up into pixels */
   function ball(cx, cy, r, col, V, k, ragged) {
     if (r < 0.5 || k <= 0) return
-    const x0 = Math.max(0, Math.floor(cx - r))
-    const x1 = Math.min(W - 1, Math.ceil(cx + r))
-    const y0 = Math.max(0, Math.floor(cy - r))
-    const y1 = Math.min(H - 1, Math.ceil(cy + r))
+    const x0 = Math.max(worldLayer ? colLo : 0, Math.ceil(cx - r))
+    const x1 = Math.min((worldLayer ? colHi : W) - 1, Math.floor(cx + r))
+    if (x0 > x1) return
+    const y0 = Math.max(worldLayer ? rowLo : 0, Math.ceil(cy - r))
+    const y1 = Math.min((worldLayer ? rowHi : H) - 1, Math.floor(cy + r))
     const inv = 1 / (r * r)
     for (let y = y0; y <= y1; y++) {
+      const dy = (y - cy) * (y - cy)
+      let start = 0, end = -1
+      if (worldLayer && r > 8) {
+        const reach = Math.sqrt(Math.max(0, (ragged ? 0.6 : 1) * r * r - dy))
+        if (reach > 3) {
+          start = Math.max(x0, Math.ceil(cx - reach))
+          end = Math.min(x1, Math.floor(cx + reach))
+          if (end >= start) {
+            const row = y * W
+            if (k >= 256) fb.fill(col, row + start, row + end + 1)
+            else for (let i = row + start; i <= row + end; i++) fb[i] = blend(fb[i], col, k)
+            worldLayer.span(start, end + 1, y, V - 1)
+          }
+        }
+      }
       for (let x = x0; x <= x1; x++) {
-        const d2 = ((x - cx) * (x - cx) + (y - cy) * (y - cy)) * inv
+        if (x === start && end >= start) {
+          x = end
+          continue
+        }
+        const d2 = ((x - cx) * (x - cx) + dy) * inv
         if (d2 > 1) continue
         const at = y * W + x
         if (zbuf[at] < V - 1) continue
@@ -2236,6 +2278,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
   /** a line one pixel wide */
   function thread(xa, ya, xb, yb, col, V, k) {
+    const left = worldLayer ? colLo : 0, right = worldLayer ? colHi : W
+    const top = worldLayer ? rowLo : 0, bottom = worldLayer ? rowHi : H
+    if (Math.max(xa, xb) < left - 0.5 || Math.min(xa, xb) >= right - 0.5 ||
+        Math.max(ya, yb) < top - 0.5 || Math.min(ya, yb) >= bottom - 0.5) return
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(xb - xa), Math.abs(yb - ya))))
     for (let i = 0; i <= n; i++) {
       const x = Math.round(xa + ((xb - xa) * i) / n)
@@ -2535,6 +2581,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const tx = projected.x
       const ty = projected.y
       if (!project(shots[o], shots[o + 1], shots[o + 2])) continue
+      if ((tx < colLo - 1.5 && projected.x < colLo - 1.5) || (tx >= colHi && projected.x >= colHi) ||
+          (ty < rowLo - 0.5 && projected.y < rowLo - 0.5) || (ty >= rowHi && projected.y >= rowHi)) continue
       const k = age > SHOT_LIFE - 0.2 ? Math.round(256 * ((SHOT_LIFE - age) / 0.2)) : 256
       const theirs = shots[o + 7] === ENEMY
       const mine = shots[o + 8] > 1 ? HEAVY_TRACER : has('rapid') ? RAPID_TRACER : FIRE
@@ -3018,6 +3066,8 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const sunSide = (-sunlight.sunX * cs - sunlight.sunY * sn) / sl
     drawCockpit(fb, cockpitArt(), {
       panel: gpu?.panel,
+      scope: gpu?.scope,
+      pane: gpu?.pane,
       clear: clean && air.rainHere < 0.015 && !effects.onGlass && Math.abs(lead.condition.grade) < 2,
       time,
       inPlace,
@@ -3077,7 +3127,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function drawWorld(gpu, rolled, z0) {
     const frame = {
       W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
-      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, trails: gpu?.trails,
+      cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, jetMask, backdrop, fleet: gpu?.fleet, trails: gpu?.trails, barrier: gpu?.barrier,
     }
     projectFlash(frame, air)
     if (gpu) {
@@ -3213,7 +3263,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     drawRain(fb, W, H, air, speedNow, vYaw, vRoll, vC + vK, vK)
     if (rolled) {
-      if (vK > 0.5 && ej === EJ_FLY) effects.cockpit({ W, H, fb }, cockpitIn())
+      if (vK > 0.5 && ej === EJ_FLY) effects.cockpit({ W, H, fb, visor: gpu?.visor }, cockpitIn())
       drawCockpitView(gpu, cockpitSheet)
     }
     if (p.weapons && ej === EJ_FLY && time - impact.time < 0.62) drawDamage({ W, H, vYaw, vK, thread }, impact, time)
@@ -3226,7 +3276,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     look.vignette = p.vignette + 0.6 * slowAmt
     look.grain = p.grain
     look.flash = flash * clamp(p.flash, 0, 1)
-    if (gpu) gpu.present(bytes, look)
+    if (gpu) gpu.present(fb, look)
     else post.apply(fb, W, H, look)
     return bytes
   }

@@ -41,22 +41,25 @@ function radarGrid(r) {
 
 function drawRadar(v, art, live) {
   const r = art.radar
-  const { mask, angles } = r.grid ??= radarGrid(r)
   const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1)
   const zoom = 9 / art.s
   const sweep = (live.time * 1.6) % (Math.PI * 2)
-  for (let y = 0, i = 0; y < r.h; y++) {
-    const ahead = ((r.h >> 1) - y) * zoom
-    for (let x = 0; x < r.w; x++, i++) {
-      const m = live.land((x - (r.w >> 1)) * zoom, ahead)
-      let tone = m >= 3 ? 4 : m === 2 ? 3 : m === 1 ? 1 : y & 1
-      if (mask[i] && m < 2) tone = 2
-      else if (mask[i] === 2) tone = 4
-      let da = sweep - angles[i]
-      if (da < 0) da += Math.PI * 2
-      if (da < 0.12) tone = 5
-      else if (da < 0.7) tone++
-      v.put(r.x + x, r.y + y, CRT[tone])
+  if (live.scope) live.scope(r.x + v.ox, r.y + v.oy, r.w, r.h, zoom)
+  else {
+    const { mask, angles } = r.grid ??= radarGrid(r)
+    for (let y = 0, i = 0; y < r.h; y++) {
+      const ahead = ((r.h >> 1) - y) * zoom
+      for (let x = 0; x < r.w; x++, i++) {
+        const m = live.land((x - (r.w >> 1)) * zoom, ahead)
+        let tone = m >= 3 ? 4 : m === 2 ? 3 : m === 1 ? 1 : y & 1
+        if (mask[i] && m < 2) tone = 2
+        else if (mask[i] === 2) tone = 4
+        let da = sweep - angles[i]
+        if (da < 0) da += Math.PI * 2
+        if (da < 0.12) tone = 5
+        else if (da < 0.7) tone++
+        v.put(r.x + x, r.y + y, CRT[tone])
+      }
     }
   }
   for (let i = 0; i + 1 < live.blips.length; i += 2) {

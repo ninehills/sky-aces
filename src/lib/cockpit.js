@@ -175,6 +175,7 @@ function drawHud(fb, art, live, gx, gy) {
   const edge = (y) => halfBot + ((halfTop - halfBot) * (bot - y)) / Math.max(1, bot - top)
   const sheenLeft = R(4), sheenRight = R(10)
   const mist = (10 * k) >> 8, shine = (30 * k) >> 8
+  live.pane?.(cx + gx, top, bot, halfTop, halfBot, sheenLeft, sheenRight, k)
   for (let y = Math.max(0, top); y < Math.min(H, bot); y++) {
     const h = Math.round(edge(y))
     const xa = Math.max(0, cx + gx - h)
@@ -183,9 +184,11 @@ function drawHud(fb, art, live, gx, gy) {
     const drift = (y - top) * 0.12
     const a = Math.min(end, start + sheenLeft + Math.floor(drift) + 1)
     const b = Math.min(end, start + sheenRight + Math.ceil(drift))
-    glassStrip(fb, start, a, mist)
-    glassStrip(fb, a, b, shine)
-    glassStrip(fb, b, end, mist)
+    if (!live.pane) {
+      glassStrip(fb, start, a, mist)
+      glassStrip(fb, a, b, shine)
+      glassStrip(fb, b, end, mist)
+    }
     // its polished edges
     if (xa > 0) fb[y * W + xa] = mix(fb[y * W + xa], y - top < (bot - top) * 0.5 ? GLINT : B[6], (150 * k) >> 8)
     if (xb < W - 1) fb[y * W + xb] = mix(fb[y * W + xb], B[5], (120 * k) >> 8)

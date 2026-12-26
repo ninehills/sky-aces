@@ -196,7 +196,7 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     const cx = vCx + m0 * cU
     const cy = vCy - m0 * (cW + tn * cV)
     const far = JET_L * sc * m0 + 40
-    if (cx < -far || cy < -far - H || cx > W + far || cy > H + far) return
+    if (cx < frame.colLo - far || cy < frame.rowLo - far || cx > frame.colHi + far || cy > frame.rowHi + far + (introT < 2 ? H : 0)) return
     // screen steps for one voxel along the wing and along the fuselage, at the jet's centre
     const prx = m0 * rU
     const pry = -m0 * (rW + tn * rV)

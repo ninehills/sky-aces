@@ -1,9 +1,11 @@
+import { CRT } from '../cockpit-art.js'
 import view from './view.wgsl?raw'
 import world from './world.wgsl?raw'
 import landscape from './landscape.wgsl?raw'
 import clouds from './clouds.wgsl?raw'
 import air from './atmosphere.wgsl?raw'
 import panel from './panel.wgsl?raw'
+import shield from './shield.wgsl?raw'
 import surface from './surface.wgsl?raw'
 import post from './post.wgsl?raw'
 import output from './present.wgsl?raw'
@@ -37,7 +39,8 @@ async function compile() {
   const land = shader('地形深度', view + world + landscape)
   const fleetShader = shader('飞机体素', view + engines + fleet)
   const cloud = shader('像素云团', view + clouds)
-  const color = shader('地表与天空', view + world + air + panel + surface)
+  const tones = 'const crt = array<u32, 6>(' + CRT.map(color => color + 'u').join(',') + ');\n'
+  const color = shader('地表与天空', view + world + air + tones + panel + shield + surface)
   const effects = shader('光照与色彩', view + post)
   const show = shader('像素输出', output)
   const pipelines = {}

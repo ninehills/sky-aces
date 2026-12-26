@@ -225,6 +225,6 @@ export function createRewardEffects(bonuses) {
   return {
     step, activate, heal, reset, draw, cockpit,
     hit(direction) { bearing = direction; impact = 0 },
-    get onGlass() { return healAge < 1.9 || has('immune') || has('shield') || has('armor') },
+    get onGlass() { return healAge < 1.9 || (!has('immune') && (has('shield') || has('armor'))) },
   }
 }

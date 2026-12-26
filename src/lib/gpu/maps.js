@@ -98,7 +98,7 @@ function shadows(view, originX, originY, frame, state) {
 }
 
 export function createProjection() {
-  const view = new Float32Array(156)
+  const view = new Float32Array(188)
   const depths = new Float32Array(MAX_ROWS * 4)
   function prepare(frame, state) {
     const { world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
@@ -117,6 +117,11 @@ export function createProjection() {
     const sy = depth > 0.28 ? horizon - focal * tilt / depth : -1e6
     const radius = Math.min(w, h * 1.8) * (moon ? 0.029 : 0.024 + warm * 0.014)
     const mountain = world.skyline(cam.x, cam.y)
+    view[158] = view[168] = view[174] = view[187] = 0
+    if (frame.vK > 0.5) {
+      const { x, y, yaw } = state.jets[0]
+      view.set([x % N, y % N, yaw], 177)
+    }
     view.set([world.offset.x, world.offset.y, N - 1, 0], 148)
     view.set([air.deck, air.ceiling, air.showers, visibility * air.direct], 152)
     const bx = wrap(cam.x), by = wrap(cam.y)

@@ -3,7 +3,6 @@
 @group(0) @binding(7) var noise: texture_2d<u32>;
 @group(0) @binding(8) var skyline: texture_2d<u32>;
 @group(0) @binding(9) var silhouettes: texture_2d<u32>;
-@group(0) @binding(10) var foreground: texture_2d<f32>;
 @group(0) @binding(11) var<storage, read_write> picture: array<u32>;
 
 struct Livery {
@@ -248,7 +247,8 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
   let xy = unroll(gid.xy);
   let at = rasterIndex(xy);
   let key = hits[at];
-  let fg = cockpitLayer(vec2i(gid.xy), textureLoad(foreground, vec2i(gid.xy), 0));
+  let index = gid.x + gid.y * u32(view.size.x);
+  let fg = cockpitLayer(vec2i(gid.xy), foregroundColor(index, 0u));
   var col = fg.rgb;
   if (fg.a < 1.0) {
     var dist = 1e9;
@@ -262,9 +262,11 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
     let rearLayer = layerColor(air, xy, key, view.fx.z, scene);
     let plumes = smokeColor(air, xy, dist, rearLayer);
     let model = aircraftColor(air, xy, at, key, plumes);
-    let front = layerColor(air, xy, key, view.fx.w, model);
+    var front = layerColor(air, xy, key, view.fx.w, model);
+    if (view.shield.z > 0.0) { front = shieldLight(xy, front); }
+    if (view.visor.x > 0.0) { front = shieldGlass(gid.xy, front); }
     col += front * (1.0 - fg.a);
   }
   col = mix(col, vec3f(1.0, 0.957, 0.839), min(1.0, view.fx.x) * (150.0 / 256.0));
-  picture[gid.x + gid.y * u32(view.size.x)] = pack4x8unorm(vec4f(col, 1.0));
+  picture[index] = pack4x8unorm(vec4f(col, 1.0));
 }

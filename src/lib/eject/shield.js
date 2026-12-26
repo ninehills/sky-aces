@@ -21,6 +21,7 @@ export function drawBarrier(frame, center, radius, light, fade, impact, bearing)
   const wave = flash ? Math.cos(impact * 6.8) : 0
   const dx = Math.sin(bearing) * vCos + Math.cos(bearing) * vSin
   const dy = Math.sin(bearing) * vSin - Math.cos(bearing) * vCos
+  if (frame.barrier) return frame.barrier([cx, cy, r, fade, lx, ly, sheen, 0, dx, dy, wave, flash])
   const lo = Math.max(-r, -cy), hi = Math.min(r, H - 1 - cy)
   for (let j = lo; j <= hi; j++) {
     const ny = j * inv
@@ -72,8 +73,9 @@ export function drawBarrier(frame, center, radius, light, fade, impact, bearing)
   }
 }
 
-export function cockpitBarrier({ W, H, fb }, fade, impact) {
+export function cockpitBarrier({ W, H, fb, visor }, fade, impact) {
   const bright = Math.max(0, 1 - impact * 2.2)
+  if (visor) return visor(fade, bright)
   const bottom = Math.round(H * 0.73)
   for (let y = 0; y < bottom; y++) {
     const curve = Math.max(0, 1 - y / (H * 0.46))

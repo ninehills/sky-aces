@@ -3,7 +3,7 @@ import { padding } from '../cockpit-art.js'
 export function createPanel(device, w, h) {
   const aw = w + 2 * padding(h), ah = h + 2 * padding(h)
   const texture = device.createTexture({
-    label: '座舱框架、仪表板与舷窗', size: [aw, ah, 5], format: 'rgba8unorm',
+    label: '座舱框架、仪表板与舷窗', size: [aw, ah, 4], format: 'rgba8unorm',
     usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
   })
   let cached
@@ -18,7 +18,7 @@ export function createPanel(device, w, h) {
     }
   }
 
-  function paint(view, fb, art, positions, light, clear) {
+  function paint(view, fb, art, positions, light, clear, foreground) {
     upload(art)
     let cursor = 124
     for (const o of positions) {
@@ -37,8 +37,7 @@ export function createPanel(device, w, h) {
     const stop = Math.min(w, art.cx + span)
     const end = clear ? Math.min(h, Math.ceil(173 * art.s) + art.pad) : h
     view.set([start, stop, end, art.panelTop], 56)
-    device.queue.writeTexture({ texture, origin: [start, 0, 4] }, fb,
-      { offset: start * 4, bytesPerRow: w * 4 }, [stop - start, end])
+    foreground.glass(fb, end)
     fb.fill(0)
   }
   return { texture, image, paint }

@@ -228,6 +228,10 @@ function intersects(x, y, z, dx, dy, dz, width, length, height) {
   return (wx + vx * t) ** 2 + (wy + vy * t) ** 2 + (wz + vz * t) ** 2 <= 1
 }
 
+export function shotBounds(type, scale) {
+  return (type === 'bomber' ? 50 : type === 'interceptor' ? 32 : 10) * scale + 2
+}
+
 export function roundHits(shots, o, jet, climb, dt, scale, type, axes) {
   const x = shots[o] - jet.x,
     y = shots[o + 1] - jet.y,
@@ -235,7 +239,7 @@ export function roundHits(shots, o, jet, climb, dt, scale, type, axes) {
   const dx = (jet.vx - shots[o + 3]) * dt,
     dy = (jet.vy - shots[o + 4]) * dt,
     dz = (climb - shots[o + 5]) * dt
-  const bound = (type === 'bomber' ? 50 : type === 'interceptor' ? 32 : 10) * scale + 2
+  const bound = shotBounds(type, scale)
   if (Math.abs(x) > bound + Math.abs(dx) || Math.abs(y) > bound + Math.abs(dy) || Math.abs(z) > bound + Math.abs(dz))
     return false
   if (type === 'fighter' || type === 'player') {
