@@ -4,9 +4,10 @@ import { lockTimes } from '../src/lib/aircraft.js'
 import { runTrial } from '../src/lab/simulation.js'
 import { schedule, experiments, summarize, levels, modes } from '../src/lab/series.js'
 
-const [count = '12', duration = '60', seed = '7531', out = 'dist/arena.json', mode = 'solo'] = process.argv.slice(2)
+const [count = '12', duration = '60', seed = '7531', out = 'dist/arena.json', mode = 'solo', scenario = 'patrol'] = process.argv.slice(2)
 if (!Object.hasOwn(modes, mode)) throw Error('未知试飞方式')
-const config = { mode, rounds: Number(count), duration: Number(duration), seed: Number(seed), pairs: experiments(mode, lockTimes.interceptor) }
+if (!['patrol', 'carrier'].includes(scenario)) throw Error('未知场景')
+const config = { mode, scenario, rounds: Number(count), duration: Number(duration), seed: Number(seed), pairs: experiments(mode, lockTimes.interceptor, undefined, scenario) }
 if (![config.rounds, config.duration, config.seed].every(Number.isSafeInteger) || config.rounds < 1 || config.duration < 1) throw Error('试飞参数无效')
 mkdirSync(dirname(out), { recursive: true })
 const results = []
@@ -24,6 +25,6 @@ for (const pair of config.pairs) {
       const r = summarize(results, pair, type, level)
       return [r.survived, r.seconds.toFixed(1), r.kills.toFixed(2), r.rewards.toFixed(2)].join('/')
     })
-    console.log(pair.ai ?? 'current', pair.fighter, pair.interceptor, type, ...values)
+    console.log(pair.variant ?? pair.ai ?? 'current', pair.fighter, pair.interceptor, type, ...values)
   }
 }

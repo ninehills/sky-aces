@@ -22,7 +22,7 @@ import { createAircraftRenderer, FLAME_F } from './aircraft-renderer.js'
 import { equipPilot, flyCombatJet, flyAllies, pilotStatus, reinforce } from '../computer-pilot.js'
 import { createRewards, randomReward, RAPID_RATE } from '../rewards.js'
 import { exhaustGlow } from './exhaust.js'
-import { canRoll, spendStamina, recoverStamina, rattle, REJECTION_TIME } from './roll.js'
+import { standardRoll, setStaminaLimit, canRoll, spendStamina, recoverStamina, rattle, REJECTION_TIME } from './roll.js'
 import { createAfterburner } from './afterburner.js'
 import { createFiringGrid } from './firing-grid.js'
 import { createMagazine } from './magazine.js'
@@ -148,6 +148,7 @@ export function createCampaign(lives = START_LIVES) {
 
 export function createScene(initial, chooseReward = randomReward, chooseAircraft = randomAircraft, initialMap = null, place = deploy) {
   let p = { ...initial }
+  const rolls = initial.rollProfile ?? standardRoll
   const campaign = initial.campaign ?? createCampaign()
   const { career, command, score } = campaign
   let carrier = null, drawCarrier = null
@@ -564,6 +565,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   function configurePlayer(jet) {
     rollBuffer = rollDenied = 0
+    setStaminaLimit(jet, stats.mods.staminaMax)
     jet.type = stats.type
     jet.turrets = stats.type === 'bomber' ? newTurrets() : []
     for (const turret of jet.turrets) turret.manual = !!turret.mount.forward
@@ -574,7 +576,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     storm.reset(p.seed)
     clouds.align(spawn, yaw)
     const altitude = Math.max(p.altitude, groundAt(spawn.x, spawn.y) + clamp(p.clearance, 2, 60))
-    jets = [makeJet(spawn.x, spawn.y, altitude, yaw)]
+    jets = [makeJet(spawn.x, spawn.y, altitude, yaw, rolls)]
     configurePlayer(jets[0])
     cam.x = follow.x = spawn.x
     cam.y = follow.y = spawn.y
@@ -617,7 +619,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       const j = makeJet(
         lead.x + Math.cos(lead.yaw) * side * formX() - Math.sin(lead.yaw) * formY(),
         lead.y + Math.sin(lead.yaw) * side * formX() + Math.cos(lead.yaw) * formY(),
-        lead.z, lead.yaw,
+        lead.z, lead.yaw, rolls,
       )
       jets.push(j)
     }
@@ -1110,7 +1112,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   }
 
   function newFoe(type, slot, first) {
-    const j = makeJet(0, 0, 0, 0)
+    const j = makeJet(0, 0, 0, 0, rolls)
     j.foe = true
     const f = { type, j, slot, wob: slot * 2.4 + 0.7 }
     placeFoe(f, first)
@@ -1540,7 +1542,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
 
   function stepCarrier(dt, active, targets) {
     stepEncounter(carrier, {
-      dt, time, active, targets, player, groundAt, clouds, ceiling: p.ceiling, difficulty: p.enemyDifficulty,
+      dt, time, active, targets, player, groundAt, clouds, ceiling: p.ceiling, difficulty: p.enemyDifficulty, skill: p.carrierTactics,
       fire: enemyRound, launch: defenseMissile, blast: blastAt, smoke: addSmoke, sound, soundAt,
     })
     syncEncounter()
@@ -2076,7 +2078,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     wreckVz = Math.min(flight.climbV, -34)
     burning = false
     // a new jet is already on its way; it takes its place in the scene once the parachute is open
-    const fresh = makeJet(old.x + N * 2, old.y, old.z, old.yaw)
+    const fresh = makeJet(old.x + N * 2, old.y, old.z, old.yaw, rolls)
     configurePlayer(fresh)
     fresh.away = true
     fresh.lid = 1
@@ -2934,6 +2936,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (!pending() || !career.promote(key)) return false
     if (key === 'life') score.addLife()
     stats = upgradedLoadout(stats.type, p, career.mods)
+    setStaminaLimit(jets[0], stats.mods.staminaMax)
     hull = stats.hp
     condition(jets[0].condition, hull, stats.hp, 1)
     repairElapsed = 0
@@ -3643,7 +3646,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
      */
     get ammo() {
       const t = reloadTime()
+      ammoOut.staminaMax = jets[0].staminaMax
       ammoOut.stamina = jets[0].stamina
+      ammoOut.rolls = Math.floor((jets[0].stamina + 1e-7) / rolls.cost[stats.type])
+      ammoOut.cost = rolls.cost[stats.type]
       ammoOut.denied = rollDenied > 0
       ammoOut.boostReserve = afterburner.reserve
       ammoOut.boostFree = !!drill || !p.boostSeconds || has('afterburn')

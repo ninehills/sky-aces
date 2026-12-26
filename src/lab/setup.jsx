@@ -1,56 +1,73 @@
 import { useState } from 'react'
-import { lockTimes } from '../lib/aircraft.js'
+import { byType, lockTimes } from '../lib/aircraft.js'
 import { PixelIcon } from '../components/pixel-icon.jsx'
-import { hz, experiments, modes, selectedPlan, tactics } from './series.js'
+import { experiments, modes, levels, runCount } from './series.js'
+import { fieldSpecs, stock, scenarios, testTypes, invalid, counts } from './tuning.js'
+import { Select, Numeric, Parameters } from './parameter-fields.jsx'
+
+const aircraftOptions = { '': '全部机型', ...Object.fromEntries(testTypes.map(type => [type, byType[type].label])) }
+const levelsOptions = { '': '全部难度', ...levels }
+const comparison = {
+  compare: '截击机锁定时间 0.45 / 0.50 / 0.55 / 0.60 秒，战斗机固定 0.80 秒。',
+  tactics: '分别测试原有战术、追击调整、开火调整与两项同时调整。',
+  custom: '使用相同试飞种子，对照默认设置与当前设置。',
+  roll: '仅比较初始翻滚次数。截击机 / 战斗机 / 轰炸机',
+}
 
 export function Setup({ defaults, start, stop, running, restore }) {
   const [mode, setMode] = useState(defaults.mode ?? 'solo')
-  const [values, setValues] = useState({
-    seed: defaults.seed, rounds: defaults.rounds, duration: defaults.duration, interceptor: lockTimes.interceptor,
+  const [scenario, setScenario] = useState(defaults.scenario ?? 'patrol')
+  const [values, edit] = useState(stock)
+  const [run, update] = useState({
+    rounds: defaults.rounds, duration: defaults.duration, seed: defaults.seed,
+    interceptor: lockTimes.interceptor, type: '', level: '',
   })
-  const pairs = experiments(mode, +values.interceptor)
-
-  function field(key, label, min, max, step) {
-    return <label>{label}
-      <input type="number" inputMode={step === 1 ? 'numeric' : 'decimal'} min={min} max={max} step={step} required
-        value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })}/>
-    </label>
+  const battle = scenario === 'carrier'
+  const pairs = experiments(mode, run.interceptor, values, scenario)
+  const config = { mode, seed: run.seed, rounds: run.rounds, duration: run.duration, pairs, type: run.type, level: run.level, scenario }
+  const warning = invalid(values, scenario)
+  const changed = Object.keys(pairs.at(-1).changes ?? {}).length
+  const same = (mode === 'custom' && !changed && run.interceptor === lockTimes.interceptor)
+    || (mode === 'roll' && counts(values) === '4 / 3 / 2')
+  const alert = warning || (same ? '两组参数相同，请先调整。' : '')
+  const change = key => value => update({ ...run, [key]: value })
+  function selectScenario(value) {
+    if (value === 'carrier' && (mode === 'compare' || mode === 'tactics')) setMode('solo')
+    setScenario(value)
   }
-
   function submit(event) {
     event.preventDefault()
-    if (running) return
-    start({ mode, rounds: +values.rounds, duration: +values.duration, seed: +values.seed, pairs })
+    if (!running && !alert) start(config)
   }
 
   return <form className="lab-box setup" onSubmit={submit}>
     <header><h2><PixelIcon name="panel"/>试飞参数</h2>
       <div className="tabs">
-        {Object.entries(modes).map(([key, label]) => <button key={key} type="button" disabled={running}
-          aria-pressed={mode === key} onClick={() => setMode(key)}>{label}</button>)}
+        {Object.entries(modes).filter(([key]) => !battle || !['compare','tactics'].includes(key)).map(([key, label]) =>
+          <button key={key} type="button" disabled={running} aria-pressed={mode === key}
+            onClick={() => setMode(key)}>{label}</button>)}
       </div>
     </header>
-    <div className="fields">
-      <fieldset disabled={running}>
-        {field('seed', '随机种子', 0, 4294967295, 1)}
-        {field('rounds', '每格局数', 1, 200, 1)}
-        {field('duration', '每局时限（秒）', 10, 240, 1)}
-        {mode === 'solo' ? <>
-          <label>战斗机锁定（固定）<input readOnly value={lockTimes.fighter.toFixed(2) + ' 秒'}/></label>
-          {field('interceptor', '截击机锁定（秒）', 0.05, lockTimes.fighter - 0.01, 0.01)}
-        </> : <div className="scheme-key">
-          {mode === 'compare' ? '截击机锁定 · 战斗机固定 ' + lockTimes.fighter.toFixed(2) + ' 秒' : '战术对照 · 锁定时间固定'}
-          <div>{pairs.map((s, i) => <span key={i} className={i === selectedPlan(pairs) ? 'current' : ''}>
-            {mode === 'tactics' ? tactics[s.ai ?? 'current'] : s.interceptor.toFixed(2) + ' 秒'}
-          </span>)}</div>
-        </div>}
-      </fieldset>
+    <fieldset className="test-grid" disabled={running}>
+      <Select label="场景" value={scenario} options={scenarios} change={selectScenario}/>
+      <Select label="玩家机型" value={run.type} options={aircraftOptions} change={change('type')}/>
+      <Select label="敌军难度" value={run.level} options={levelsOptions} change={change('level')}/>
+      <Numeric label="试飞种子" min={0} max={4294967295} step={1} value={run.seed} change={change('seed')}/>
+      <Numeric label="每格局数" min={1} max={200} step={1} value={run.rounds} change={change('rounds')}/>
+      <Numeric label="每局时限（秒）" min={10} max={600} step={1} value={run.duration} change={change('duration')}/>
+      {mode === 'compare' || mode === 'tactics' ? <label>截击机锁定（秒）<input readOnly value={mode === 'compare' ? '四组对照' : '0.50'}/></label> :
+        <Numeric label="截击机锁定（秒）" min={0.05} max={lockTimes.fighter - 0.01} step={0.01} value={run.interceptor} change={change('interceptor')}/>}
+    </fieldset>
+    <Parameters values={values} edit={edit} running={running} battle={battle}/>
+    <div className="notes run-actions">
+      {alert ? <strong role="alert">{alert}</strong> : <span>{comparison[mode] ??
+        [fieldSpecs.terrain[2][values.terrain], fieldSpecs.weather[2][values.weather], battle ? '上将开局' : '初始敌机 ' + (values.interceptors + values.enemies + values.bombers) + ' 架',
+          values.autoRepair === 'on' ? '自动回血' : '关闭回血', values.killRewards === 'on' ? '随机奖励' : '关闭奖励', '战斗机锁定 0.80 秒'].join(' · ')}
+        {mode === 'roll' && <b>　4 / 3 / 2 → {counts(values)}</b>}
+      </span>}
+      <button type="button" disabled={running} onClick={restore}>恢复默认</button>
       {running ? <button key="stop" type="button" className="stop" onClick={stop}><PixelIcon name="pause"/>停止试飞</button> :
-        <button key="start" type="submit" className="primary"><PixelIcon name="play"/>开始 {Math.max(0, Math.min(+values.rounds, 200)) * 9 * pairs.length} 局</button>}
-    </div>
-    <div className="notes">
-      <span>晴天 · 海洋 · 每局 3 架敌机起步 · 友军中等 · 击落随机奖励 · 每秒模拟 {hz} 步</span>
-      <button type="button" disabled={running} onClick={restore}>恢复版本默认值</button>
+        <button key="start" type="submit" className="primary" disabled={!!alert}><PixelIcon name="play"/>开始 {Math.max(0, runCount(config))} 局</button>}
     </div>
   </form>
 }

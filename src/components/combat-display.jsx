@@ -2,7 +2,7 @@ import { buttonName, PadKey, useInput } from './input.jsx'
 import { byType } from '../lib/aircraft.js'
 import { RewardDisplay } from './reward-display.jsx'
 import { PixelIcon } from './pixel-icon.jsx'
-import { MAX_STAMINA, ROLL_COST } from '../lib/eject/roll.js'
+import { MAX_STAMINA } from '../lib/eject/roll.js'
 import { COMBO_WINDOW } from '../lib/eject/score.js'
 
 const stuntNames = { back: '后空翻', front: '前空翻', rollRight: '右滚转', rollLeft: '左滚转' }
@@ -39,18 +39,20 @@ export function BoostReadout({ ammo }) {
 }
 
 export function RollReadout({ ammo }) {
-  const { type, stamina, denied } = ammo
-  const cost = ROLL_COST[type]
-  const capacity = MAX_STAMINA / cost
-  const ready = Math.floor(stamina / cost)
+  const { stamina, staminaMax, cost, rolls, denied } = ammo
+  const slots = staminaMax / cost
   return (
-    <span className="roll-meter" data-low={!ready} data-denied={denied} role="meter" aria-label="翻滚体力"
-      aria-valuenow={stamina} aria-valuemin={0} aria-valuemax={MAX_STAMINA}
-      aria-valuetext={denied ? '体力不足' : '可翻滚 ' + ready + ' 次'}>
-      {Array.from({ length: capacity }, (_, i) => {
-        const fraction = Math.max(0, Math.min(1, stamina / cost - i))
-        return <i key={i}><b data-ready={i < ready} style={{ width: (fraction * 100) + '%' }} /></i>
+    <span className="roll-meter" data-low={!rolls} data-denied={denied} role="meter" aria-label="翻滚体力"
+      aria-valuenow={stamina} aria-valuemin={0} aria-valuemax={staminaMax}
+      aria-valuetext={denied ? '体力不足' : '可翻滚 ' + rolls + ' 次'}>
+      {Array.from({ length: Math.ceil(slots) }, (_, i) => {
+        const size = Math.min(1, slots - i)
+        const fill = Math.max(0, Math.min(1, (stamina / cost - i) / size))
+        return <i key={i} data-extra={i * cost >= MAX_STAMINA} style={{ flexGrow: size }}>
+          <b data-ready={i < rolls} style={{ width: (fill * 100) + '%' }} />
+        </i>
       })}
+      <em>{rolls}</em>
       {denied && <strong role="status">体力不足</strong>}
     </span>
   )

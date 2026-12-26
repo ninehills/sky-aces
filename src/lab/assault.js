@@ -2,17 +2,19 @@ import { wrapAngle, clamp } from '../lib/eject/math.js'
 import { mulberry32 } from '../lib/eject/noise.js'
 import { CANNON_SPEED } from '../lib/gunnery.js'
 
-export function strikePilot(seed) {
+import { standardPilot } from './pilot.js'
+
+export function strikePilot(seed, { pilotDelay, pilotError, rollLead, rollGap } = standardPilot) {
   const random = mulberry32(seed ^ 0x482a635d)
   let next = 0, launch = 0, roll = 0, extend = 0
   let current = -1, course = 0
   const phase = 7 * random()
-  const reaction = 0.3 + random() * 0.22
-  const turnError = 0.014 + random() * 0.047
+  const reaction = (0.3 + random() * 0.22) * (rollLead / 100)
+  const turnError = (0.014 + random() * 0.047) * (pilotError / 100)
   return function attack(scene, frame, hz) {
     const t = frame / hz
     if (t < next || scene.rescuing) return
-    next = t + 0.09 + random() * 0.1
+    next = t + (0.09 + random() * 0.1) * (pilotDelay / 100)
     const { me, foes, locked, lock } = scene.radar
     const { stage, remaining, selected } = scene.boss
     if (stage === 'withdraw') {
@@ -22,7 +24,7 @@ export function strikePilot(seed) {
     if (stage === 'fall' || stage === 'victory') return
     if (scene.threat < reaction && t >= roll) {
       scene.roll()
-      roll = t + 1.22
+      roll = t + 1.22 * (rollGap / 100)
     }
     const dx = f => f.x - me.x
     const dy = f => f.y - me.y

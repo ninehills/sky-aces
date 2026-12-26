@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "build:lab": "vite build --mode lab",
-    "lab:data": "node tests/arena.mjs 40 60 854123 dist/arena.json && node tests/arena.mjs 40 60 854123 dist/arena-a.json compare && node tests/arena.mjs 40 60 854123 dist/arena-b.json tactics",
+    "lab:data": "node tests/arena.mjs 40 60 854123 dist/arena.json && node tests/arena.mjs 40 60 854123 dist/arena-a.json compare && node tests/arena.mjs 40 60 854123 dist/arena-b.json tactics && node tests/arena.mjs 40 60 854123 dist/arena-roll.json roll",
     "lab": "node tests/arena.mjs",
     "lab:carrier": "node tests/carrier.mjs 20",
     "lab:campaign": "node tests/sorties.mjs",

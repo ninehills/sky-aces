@@ -7,7 +7,7 @@ import { createFlightOutput } from './flight-output.js'
 import { capture, Command, PauseMenu } from './menus.jsx'
 import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
-import { MAX_STAMINA } from '../lib/eject/roll.js'
+import { MAX_STAMINA, standardRoll } from '../lib/eject/roll.js'
 import { CarrierHud } from './carrier-hud.jsx'
 import { FlightInstruments } from './flight-instruments.jsx'
 import { CombatDisplay } from './combat-display.jsx'
@@ -96,7 +96,8 @@ export default function FighterJetEject({
     missiles: 0,
     missilesMax: 0,
     missileLoad: 0,
-    boostLevel: 12, boostFree: false, boosting: false, stamina: MAX_STAMINA, denied: false,
+    boostLevel: 12, boostFree: false, boosting: false, stamina: MAX_STAMINA, staminaMax: MAX_STAMINA, denied: false,
+    rolls: standardRoll.capacity.fighter, cost: standardRoll.cost.fighter,
   })
   useEffect(() => { onAircraftChange(ammo.type) }, [ammo.type, onAircraftChange])
   const ammoRef = useRef('')
@@ -332,7 +333,7 @@ export default function FighterJetEject({
         const focused = scene.magnification > 1.02
         const boostLevel = Math.ceil(a.boostReserve * 12 - 1e-8)
         const stamina = Math.floor(a.stamina + 1e-7)
-        const sig = `${stamina}|${a.denied}|${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}|${a.boostFree}|${boostLevel}|${a.boosting}`
+        const sig = `${stamina}|${a.staminaMax}|${a.rolls}|${a.denied}|${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}|${a.boostFree}|${boostLevel}|${a.boosting}`
         if (sig !== ammoRef.current) {
           ammoRef.current = sig
           setAmmo({
@@ -346,6 +347,7 @@ export default function FighterJetEject({
             missilesMax: a.missilesMax,
             missileLoad: ml,
             boostLevel, boostFree: a.boostFree, boosting: a.boosting, stamina, denied: a.denied,
+            staminaMax: a.staminaMax, rolls: a.rolls, cost: a.cost,
           })
         }
       }

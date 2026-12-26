@@ -136,7 +136,7 @@ function consecutiveRolls() {
         for (let i = 0; i < frames; i++) flight.step(1 / hz)
       }
       const length = hz * 0.85
-      const capacity = { interceptor: 4, fighter: 3, bomber: 2 }[playerType]
+      const capacity = { interceptor: 5, fighter: 4, bomber: 3 }[playerType]
       const cost = 120 / capacity
       assert.equal(flight.ammo.stamina, 120)
       flight.roll()

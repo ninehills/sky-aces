@@ -1,4 +1,4 @@
-import { choices, modifiers, baseline, passiveTimers } from './perks.js'
+import { promotionOptions, modifiers, baseline, passiveTimers } from './perks.js'
 
 export const ranks = ['飞行学员', '少尉', '中尉', '上尉', '少校', '中校', '上校', '大校', '少将', '中将', '上将']
 export const MAX_RANK = ranks.length - 1
@@ -57,7 +57,7 @@ export function createCareer(initialXP = 0) {
 
   function promote(key) {
     const next = pending()
-    if (!next || !choices[next].includes(key)) return false
+    if (!next || !promotionOptions(next, levels).includes(key)) return false
     rank = next
     last = key
     if (key === 'life') return true
@@ -74,7 +74,7 @@ export function createCareer(initialXP = 0) {
     if (hud && hud.xp === xp && hud.rank === rank && hud.roll === roll && hud.heal === heal) return hud
     const current = threshold(rank)
     const next = rank < MAX_RANK ? threshold(rank + 1) : cap
-    hud = { xp, rank, levels, current, next, roll, heal, last, pending: pending() }
+    hud = { xp, rank, levels, current, next, roll, heal, last, pending: pending(), options: promotionOptions(pending(), levels) }
     return hud
   }
 

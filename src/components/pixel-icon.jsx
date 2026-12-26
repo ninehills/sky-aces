@@ -38,6 +38,7 @@ const controls = {
   kills: '18 7e db 99 99 db 7e 18',
   gun: '00 00 03 3f 7e f0 c0 00',
   view: '00 3c 66 db db 66 3c 00',
+  stamina: '3fc 402 8b1 9b1 bb1 bb1 bb1 bb1 b81 801 402 3fc',
   loop: '3c 66 c3 03 6b 7e 78 60',
   boost: '00 88 cc 66 33 66 cc 88',
   key: '00 fe 82 aa 82 ba 82 fe',

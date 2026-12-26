@@ -1,6 +1,8 @@
 import { wrapAngle } from '../lib/eject/math.js'
 import { mulberry32 } from '../lib/eject/noise.js'
 
+export const standardPilot = { pilotDelay: 100, pilotError: 100, rollLead: 100, rollGap: 100 }
+
 function chooseTarget({ me, foes }) {
   let best = Infinity
   let turn = 0, climb = 0, distance = Infinity
@@ -19,12 +21,12 @@ function chooseTarget({ me, foes }) {
   return { turn, climb, distance }
 }
 
-export function createPilot(seed) {
+export function createPilot(seed, { pilotDelay, pilotError, rollLead, rollGap } = standardPilot) {
   const random = mulberry32(seed ^ 0x764e2d31)
-  const delay = 8 + Math.floor(random() * 8)
+  const delay = Math.max(1, Math.round((8 + Math.floor(random() * 8)) * (pilotDelay / 100)))
   const phase = random() * Math.PI * 2
-  const reaction = 0.25 + random() * 0.36
-  const error = 0.045 + random() * 0.12
+  const reaction = (0.25 + random() * 0.36) * (rollLead / 100)
+  const error = (0.045 + random() * 0.12) * (pilotError / 100)
   let nextRoll = 0, nextLaunch = 0
 
   return function fly(scene, frame, hz) {
@@ -34,7 +36,7 @@ export function createPilot(seed) {
     const { turn, climb, distance } = chooseTarget(radar)
     if (scene.threat < reaction && t >= nextRoll) {
       scene.roll()
-      nextRoll = t + 1.24
+      nextRoll = t + 1.24 * (rollGap / 100)
     }
     if (scene.counterOpen || (radar.locked && t >= nextLaunch)) {
       scene.missile()

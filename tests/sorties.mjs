@@ -4,7 +4,7 @@ import { defaults } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { generateMap } from '../src/lib/eject/world.js'
 import { mulberry32 } from '../src/lib/eject/noise.js'
-import { balanced } from '../src/lib/perks.js'
+import { balanced, endurance } from '../src/lib/perks.js'
 import { createPilot } from '../src/lab/pilot.js'
 import { strikePilot } from '../src/lab/assault.js'
 import { hz } from '../src/lab/series.js'
@@ -14,7 +14,7 @@ const settings = {
   killRewards: true, autoRepair: true, allyDifficulty: 'medium',
 }
 
-function play({ type, level, seed, reserves }, map) {
+function play({ type, level, seed, reserves, stamina }, map) {
   const fly = createPilot(seed)
   const attack = strikePilot(seed)
   const choose = stream => pool => pool[Math.floor(stream() * pool.length)]
@@ -41,7 +41,7 @@ function play({ type, level, seed, reserves }, map) {
     if (scene.promotion) {
       const rank = scene.promotion
       grades.push(Math.round(scene.combatSeconds))
-      const choice = reserves && [3, 6, 9].includes(rank) ? 'life' : balanced[rank - 1]
+      const choice = reserves && [3, 6, 9].includes(rank) ? 'life' : (stamina ? endurance : balanced)[rank - 1]
       assert.ok(scene.promote(choice))
       if (scene.boss) {
         inFinale = true
@@ -55,7 +55,7 @@ function play({ type, level, seed, reserves }, map) {
   assert.equal(result.lives + deaths.length, result.extraLives + 5)
   assert.ok(result.lives <= 8 && result.lives >= 0)
   return {
-    type, level, seed, reserves, rank: result.rank, xp: scene.career.xp, kills: result.total,
+    type, level, seed, reserves, stamina, rank: result.rank, xp: scene.career.xp, kills: result.total,
     peak, score: result.points, seconds: result.seconds, win: result.victory, ended: scene.ended,
     startLives, lives: result.lives, grades, deaths, rolls: scene.did.rolls, refused: scene.did.rollDenied,
     auto: scene.did.autoRolls, evades: scene.evades, missiles: scene.did.incomingMissiles,
@@ -77,7 +77,10 @@ if (!isMainThread) {
     const seed = Math.floor(rng() * 2 ** 32)
     for (const type of ['fighter', 'interceptor', 'bomber', 'random']) {
       for (const level of ['easy', 'medium', 'hard']) {
-        for (const reserves of [false, true]) jobs.push({ type, level, seed, reserves })
+        for (const reserves of [false, true]) {
+          jobs.push({ type, level, seed, reserves, stamina: false })
+          if (process.argv.includes('--stamina')) jobs.push({ type, level, seed, reserves, stamina: true })
+        }
       }
     }
   }

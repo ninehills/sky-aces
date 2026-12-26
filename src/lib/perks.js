@@ -1,24 +1,34 @@
 import { byType, loadout } from './aircraft.js'
+import { staminaLimit, setStaminaLimit } from './eject/roll.js'
 
-export const choices = [
+const choices = [
   [],
   ['rate', 'reload', 'speed'],
-  ['precision', 'turn', 'boost'],
+  ['precision', 'turn', 'stamina'],
   ['reload', 'speed', 'payload', 'life'],
   ['rate', 'lock', 'turn'],
-  ['precision', 'reload', 'payload'],
+  ['precision', 'stamina', 'payload'],
   ['boost', 'lock', 'speed', 'life'],
   ['hull', 'payload', 'turn'],
-  ['roll', 'precision', 'boost'],
+  ['roll', 'precision', 'stamina'],
   ['recovery', 'hull', 'lock', 'life'],
   ['recovery', 'roll', 'rate'],
 ]
 
+export function promotionOptions(rank, levels) {
+  if (rank === 2 && !levels.speed) return ['boost', 'turn', 'stamina']
+  if (rank === 5 && (levels.reload || 0) > (levels.precision || 0)) return ['reload', 'stamina', 'payload']
+  if (rank === 8 && (levels.boost || 0) > (levels.precision || 0)) return ['roll', 'boost', 'stamina']
+  return choices[rank]
+}
+
 export const balanced = ['rate', 'turn', 'reload', 'rate', 'payload', 'lock', 'hull', 'roll', 'recovery', 'recovery']
+
+export const endurance = balanced.map((key, i) => choices[i + 1].includes('stamina') ? 'stamina' : key)
 
 const tactics = {
   fighter: ['rate', 'turn', 'reload', 'rate', 'precision', 'lock', 'hull', 'roll', 'recovery', 'rate'],
-  interceptor: ['speed', 'turn', 'payload', 'lock', 'payload', 'lock', 'turn', 'roll', 'lock', 'roll'],
+  interceptor: ['speed', 'stamina', 'payload', 'lock', 'stamina', 'lock', 'turn', 'roll', 'lock', 'roll'],
   bomber: ['reload', 'precision', 'payload', 'turn', 'payload', 'boost', 'hull', 'precision', 'hull', 'recovery'],
 }
 
@@ -30,12 +40,12 @@ export const ROLL_WARNING = 0.2
 export const passiveNames = {
   rate: '机炮射速', reload: '装填时间', speed: '巡航提速', precision: '机炮散布',
   payload: '额外挂载', turn: '灵活转向', lock: '锁定时间', boost: '加力续航',
-  life: '备用战机', hull: '机体强化', roll: '自动翻滚', recovery: '击杀回血',
+  stamina: '翻滚体力', life: '备用战机', hull: '机体强化', roll: '自动翻滚', recovery: '击杀回血',
 }
 
 const glyphs = {
   rate: 'rapid', reload: 'reload', speed: 'speed', precision: 'precision', payload: 'missiles',
-  turn: 'agility', lock: 'lock', boost: 'afterburn', life: 'life', hull: 'hull', roll: 'loop', recovery: 'repair',
+  turn: 'agility', lock: 'lock', boost: 'afterburn', stamina: 'stamina', life: 'life', hull: 'hull', roll: 'loop', recovery: 'repair',
 }
 
 export function perkName(key, type, ai = false) {
@@ -54,6 +64,7 @@ export function perkIcon(key, type) {
 
 export function modifiers(levels) {
   return {
+    staminaMax: staminaLimit(levels.stamina || 0),
     rate: 1 + (levels.rate || 0) * 0.1,
     reload: 1 - (levels.reload || 0) * 0.15,
     rest: 1 - (levels.reload || 0) * 0.08,
@@ -108,6 +119,7 @@ export function trainPilot(pilot, rank) {
     const delta = perks.mods.payload - pilot.mods.payload
     pilot.missiles = Math.max(0, pilot.missiles + delta)
   }
+  setStaminaLimit(pilot.j, perks.mods.staminaMax)
   pilot.mods = perks.mods
   pilot.tiers = perks.tiers
   pilot.rank = rank

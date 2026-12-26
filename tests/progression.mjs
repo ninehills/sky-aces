@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { aircraft } from '../src/lib/aircraft.js'
-import { balanced } from '../src/lib/perks.js'
+import { balanced, endurance } from '../src/lib/perks.js'
 import { createScene, createCampaign } from '../src/lib/eject/scene.js'
 import { mulberry32 } from '../src/lib/eject/noise.js'
 import { createPilot } from '../src/lab/pilot.js'
@@ -180,6 +180,57 @@ function switches() {
   console.log('通过三机型被动换算、自动翻滚冷却、训练隔离、弹射保留和自定义编队上限验证')
 }
 
+function staminaCampaign() {
+  const counts = { interceptor: [5, 6, 8, 9], fighter: [4, 5, 6, 7], bomber: [3, 3, 4, 5] }
+  for (const [playerType, ready] of Object.entries(counts)) {
+    const campaign = createCampaign()
+    const scene = createScene({ ...quiet, campaign, playerType })
+    scene.resize(320, 180)
+    scene.setKeys(0, 0.001, false)
+    const cost = 120 / ready[0]
+    let tier = 0
+    for (let i = 0; i < 8; i++) {
+      for (let j = 0; j < 120 && !scene.promotion; j++) campaign.career.kill('fighter')
+      const card = endurance[i]
+      const drawn = [2, 5, 8].includes(i + 1)
+      assert.equal(scene.career.options.includes('stamina'), drawn)
+      assert.equal(scene.career.options.filter(key => key !== 'life').length, 3)
+      if (drawn) tier++
+      else assert.equal(scene.promote('stamina'), false)
+      assert.ok(scene.promote(card))
+      assert.equal(scene.career.levels.stamina ?? 0, tier)
+      assert.equal(scene.ammo.cost, cost)
+      assert.equal(scene.ammo.staminaMax, 120 + 36 * tier)
+      assert.equal(scene.ammo.stamina, scene.ammo.staminaMax)
+      assert.equal(scene.ammo.rolls, ready[tier])
+    }
+    for (let i = 0; i < ready[3]; i++) {
+      scene.roll()
+      tick(scene, hz * 0.85)
+      assert.equal(scene.ammo.stamina, 228 - cost * (i + 1))
+    }
+    scene.roll()
+    assert.equal(scene.ammo.denied, true)
+    assert.equal(scene.did.rolls, ready[3])
+    tick(scene, hz * 0.35 + 2 * hz)
+    assert.ok(Math.abs(scene.ammo.stamina - (228 - cost * ready[3] + 30)) < 1e-6)
+    scene.setParams({ ...quiet, playerType: 'interceptor' })
+    assert.equal(scene.ammo.staminaMax, 228)
+    scene.setKeys(0, 1, false)
+    for (let frame = 0; frame < 18 * hz && !scene.rescuing; frame++) scene.step(1 / hz)
+    assert.ok(scene.rescuing)
+    for (let frame = 0; frame < 60 * hz && scene.rescuing; frame++) scene.step(1 / hz)
+    assert.ok(!scene.rescuing)
+    assert.equal(scene.ammo.stamina, 228)
+    assert.equal(scene.career.levels.stamina, 3)
+    scene.drill('target')
+    assert.equal(scene.ammo.staminaMax, 120)
+    scene.drill('')
+    assert.equal(scene.ammo.staminaMax, 228)
+  }
+  console.log('通过三级翻滚体力晋升、零头保留、恢复速率、换机继承与训练隔离验证')
+}
+
 function slowRoll(press) {
   const scene = createScene({ ...quiet, slowMo: 1.3 })
   scene.resize(320, 180)
@@ -209,4 +260,5 @@ assert.equal(slowRoll(end - 25).rolls, 1)
 assert.equal(slowRoll(end - 20).rolls, 2)
 console.log('通过慢动作期间横滚预输入的实际时间边界验证')
 switches()
+staminaCampaign()
 fullCampaign()

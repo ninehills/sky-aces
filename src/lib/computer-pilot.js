@@ -49,7 +49,7 @@ export function reinforce(allies, type, me, groundAt, rank) {
   const ahead = [55, 80, 118][slot]
   const x = me.x + Math.cos(me.yaw) * side + Math.sin(me.yaw) * ahead
   const y = me.y + Math.sin(me.yaw) * side - Math.cos(me.yaw) * ahead
-  const j = makeJet(x, y, Math.max(groundAt(x, y) + 40, me.z + 8 + slot * 6), me.yaw)
+  const j = makeJet(x, y, Math.max(groundAt(x, y) + 40, me.z + 8 + slot * 6), me.yaw, me.rollProfile)
   const ally = { type, j, slot, wob: 2.1 + slot * 2.4, friendly: true }
   equipPilot(ally, 0)
   trainPilot(ally, rank)

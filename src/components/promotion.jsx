@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAX_ENEMIES, MAX_RANK, PROTECTION, ranks } from '../lib/career.js'
-import { choices, modifiers, perkName, tiers, upgradedLoadout } from '../lib/perks.js'
+import { modifiers, perkName, tiers, upgradedLoadout } from '../lib/perks.js'
+import { MAX_STAMINA } from '../lib/eject/roll.js'
 import { defensiveFire } from '../lib/gunnery.js'
 import { initialRoster } from '../lib/aircraft.js'
 import { PadKey, useControllerLayer, useInput } from './input.jsx'
@@ -33,6 +34,7 @@ function compare(id, a, b) {
       ? [percent(mods.tracking), '机尾、机腹跟踪提速']
       : [percent(mods.lock), change(a.lockTime, b.lockTime, '秒')]
     case 'hull': return [percent(mods.hull), '生命上限　' + change(a.hp, b.hp, '')]
+    case 'stamina': return [percent(mods.staminaMax / MAX_STAMINA), '体力上限　' + change(a.mods.staminaMax, mods.staminaMax, '')]
     case 'roll': return [mods.roll + ' 秒', '冷却后自动躲避来弹']
     case 'recovery': return ['+1 生命', '亲自击落 · 冷却 ' + mods.recovery + ' 秒']
   }
@@ -66,7 +68,7 @@ export function Promotion({ rank, career, lives, type, params, noise, promote, p
   const readyAt = useRef(0)
   const rack = useRef(null)
   const keys = useRef(null)
-  const options = choices[rank]
+  const options = career.options
   const count = options.length
   const moveBy = dir => select((index + dir + count) % count)
   const before = upgradedLoadout(type, params, modifiers(career.levels))

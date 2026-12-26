@@ -5,10 +5,12 @@ let replay, timer, speed = 1
 function render(steps) {
   const finished = replay.advance(steps)
   const { scene, frame } = replay
+  const { stamina, staminaMax, rolls } = scene.ammo
   const pixels = scene.render().slice()
   self.postMessage({
     kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills: scene.rescuing ? scene.score.banner.total : scene.kills,
-    rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
+    stamina: Math.floor(stamina + 1e-7), staminaMax, rolls, refused: scene.did.rollDenied,
+    nodes: scene.boss?.remaining, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,
   }, [pixels.buffer])
   if (finished) clearInterval(timer)
@@ -23,7 +25,15 @@ self.onmessage = ({ data }) => {
   if (data.kind === 'run') {
     clearInterval(timer)
     replay = null
-    for (const trial of schedule(data.config)) self.postMessage({ kind: 'result', result: runTrial(trial) })
+    let results = [], sentAt = -Infinity
+    for (const trial of schedule(data.config)) {
+      results.push(runTrial(trial))
+      if (performance.now() - sentAt < 140) continue
+      self.postMessage({ kind: 'results', results })
+      results = []
+      sentAt = performance.now()
+    }
+    if (results.length) self.postMessage({ kind: 'results', results })
     self.postMessage({ kind: 'complete' })
   } else if (data.kind === 'open') {
     clearInterval(timer)

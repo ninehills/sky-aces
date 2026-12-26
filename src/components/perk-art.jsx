@@ -119,6 +119,18 @@ function paintBadge(context, key, type) {
       arc(23, roll ? 11 : 16, roll ? 0 : 0.3, roll ? 2.65 : 1.35, color, 1)
       for (let i = 0; i < 7; i++) box(55 - i, y - 4 + i, i * 2 + 1, 1, color)
     } else spark(46, 7, 3, hot ? gold : ice)
+  } else if (key === 'stamina') {
+    arc(23, 13, 0.22, tau - 0.66, '#6247a6', 3)
+    arc(23, 13, 0.26, tau - 0.92, '#e1c6ff', 1)
+    box(14, 11, 35, 17, ink)
+    box(16, 13, 31, 13, dark)
+    for (let i = 0; i < 5; i++) {
+      box(17 + i * 6, 14, 5, 11, i < 3 ? '#af83ff' : cyan)
+      box(17 + i * 6, 14, 5, 2, i < 3 ? '#ebdbff' : white)
+    }
+    plus(49, 11, 7, ink)
+    plus(49, 11, 5, gold)
+    spark(11, 29, 3, ice)
   } else if (key === 'hull') {
     for (let i = -16; i <= 16; i++) {
       const top = 2 + Math.floor(Math.abs(i) / 3), bottom = 37 - Math.floor(Math.abs(i) * 0.55) - Math.max(0, Math.abs(i) - 12)

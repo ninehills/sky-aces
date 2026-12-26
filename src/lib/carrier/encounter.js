@@ -154,7 +154,7 @@ export function stepEncounter(carrier, ctx) {
   if (carrier.stage === 'withdraw') return withdraw(carrier, ctx)
   if (carrier.stage === 'fall') return fall(carrier, ctx)
   if (carrier.stage === 'victory') return
-  ctx.skill = tactics[ctx.difficulty]
+  ctx.skill ??= tactics[ctx.difficulty]
   navigate(carrier, ctx)
   defend(carrier, ctx)
   stepDrones(carrier, ctx)

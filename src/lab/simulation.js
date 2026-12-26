@@ -1,19 +1,19 @@
-import { balanced } from '../lib/perks.js'
-import { defaults } from '../controls.js'
+import { balanced, endurance } from '../lib/perks.js'
+import { bossPractice } from '../lib/carrier/practice.js'
+import { strikePilot } from './assault.js'
 import { createScene } from '../lib/eject/scene.js'
 import { mulberry32 } from '../lib/eject/noise.js'
 import { createPilot } from './pilot.js'
 import { hz } from './series.js'
-import { combatProfile } from './tactics.js'
+import { settingsFor, stock } from './tuning.js'
 
 export function startTrial(trial) {
-  const { type, level, trialSeed, duration, pair } = trial
-  const config = {
-    ...defaults, terrain: 'ocean', weather: 'clear', timeOfDay: 'day', clouds: 0,
-    followPointer: false, playerType: type, enemyDifficulty: level, allyDifficulty: 'medium',
-    enemyTactics: combatProfile(level, pair.ai), allyTactics: combatProfile('medium', pair.ai),
-    ingressSeed: trialSeed, killRewards: true, autoRepair: true, lockTimes: pair,
-  }
+  const { trialSeed, duration, pair } = trial
+  const values = { ...stock, ...pair.changes }
+  const plan = values.plan === 'endurance' ? endurance : balanced
+  const config = settingsFor(trial)
+  const battle = pair.scenario === 'carrier'
+  if (battle) config.campaign = bossPractice('carrier', plan)
   let frame = 0, firstHit = null, firstKill = null, damage = 0, repaired = 0
   const rewards = [], promotions = []
   const choose = mulberry32(trialSeed ^ 0xa76d1f8b)
@@ -23,17 +23,19 @@ export function startTrial(trial) {
     return effect
   })
   scene.resize(320, 180)
-  const fly = createPilot(trialSeed)
-  const completed = () => scene.rescuing || frame >= duration * hz
+  const fly = (battle ? strikePilot : createPilot)(trialSeed, values)
+  const completed = () => scene.rescuing || scene.ended || frame >= duration * hz
 
   function advance(frames) {
     const end = Math.min(frame + frames, duration * hz)
-    while (frame < end && !scene.rescuing) {
+    while (frame < end && !completed()) {
+      if (scene.movie) scene.skipFilm()
+      if (scene.ended) break
       fly(scene, frame, hz)
       const before = scene.hull
       scene.step(1 / hz)
       if (scene.promotion) {
-        const id = balanced[scene.promotion - 1]
+        const id = plan[scene.promotion - 1]
         scene.promote(id)
         promotions.push({ frame: frame + 1, id })
       }
@@ -54,7 +56,9 @@ export function startTrial(trial) {
     const { enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds, launched } = scene.did
     return {
       ...trial, frame, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank, promotions,
-      seconds: frame / hz, cause: report.cause ?? 'survived',
+      seconds: frame / hz, cause: report.cause ?? (scene.match.victory ? 'victory' : battle ? 'timeout' : 'survived'),
+      nodes: scene.match.nodes, droneShots: scene.boss?.droneShots ?? 0, autoRolls: scene.did.autoRolls,
+      staminaMax: scene.ammo.staminaMax, stamina: scene.ammo.stamina,
       kills: total, rewards, missile, cannon, ally, bonus, shots, hits, damage, repaired,
       firstHit, firstKill, enemyFire: enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds,
       rolls: scene.did.rolls, refused: scene.did.rollDenied,

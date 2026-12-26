@@ -6,6 +6,8 @@
 .roll-meter i { background: #374467; flex: 1; min-width: 0; box-shadow: inset 0 -2px #1c2848 }
 .roll-meter b { display: block; height: 100%; background: #8c7cf1; box-shadow: inset 0 2px #ffffff30, inset 0 -2px #16153957 }
 .roll-meter b[data-ready=true] { background: #baa1ff }
+.roll-meter i[data-extra=true] b[data-ready=true] { background: #88f6ff }
+.roll-meter em { min-width: 7px; text-align: right; font: inherit; font-style: normal; line-height: 9px; color: #eee5ff; margin-left: 2px }
 .roll-meter[data-low=true] b { background: #ff9a69 }
 .roll-meter[data-denied=true] i { outline: 1px solid #ff6b54; background: #81273a }
 .roll-meter strong {

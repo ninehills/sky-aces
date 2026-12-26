@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
-import { MAX_STAMINA, ROLL_COST, ROLL_REST, ROLL_REFILL } from '../lib/eject/roll.js'
+import { MAX_STAMINA, standardRoll, ROLL_REST, ROLL_REFILL } from '../lib/eject/roll.js'
 import { ROLL_BUFFER } from '../lib/eject/kinematics.js'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
 import { NODE_POINTS, CARRIER_POINTS, NODE_ORDER, DRONE_LIMIT, DRONE_STOCK } from '../lib/carrier/layout.js'
@@ -25,9 +25,10 @@ function lessonsFor(input, params, model) {
       (model.boostSeconds ? `，可持续 ${+model.boostSeconds.toFixed(2)} 秒，松开 ${REFILL_SECONDS} 秒回满` : '，不限时')],
     ['切换视角', first('空格键', '视角', '△', 'Y')],
   ]
+  const capacity = Math.floor(model.mods.staminaMax / standardRoll.cost[model.type])
   const tricks = [
     ['横滚', first('单击左键或按 R', '轻触画面或点翻滚', '×', 'A') + `。结束前 ${ROLL_BUFFER} 秒内再按一次可连续横滚`],
-    ['翻滚体力', `本机满体力可连续翻滚 ${MAX_STAMINA / ROLL_COST[model.type]} 次，每次消耗一格。结束 ${ROLL_REST} 秒后开始恢复，从空到满需要 ${ROLL_REFILL} 秒。自动翻滚同样消耗体力。`],
+    ['翻滚体力', `本机满体力可连续翻滚 ${capacity} 次，每次消耗一格。结束 ${ROLL_REST} 秒后开始恢复，从空到满需要 ${+(ROLL_REFILL * model.mods.staminaMax / MAX_STAMINA).toFixed(1)} 秒。自动翻滚同样消耗体力。`],
     ['后空翻', '加力并持续最大角度爬升'],
     ['前空翻', '升到高处后加力，持续最大角度俯冲'],
     ['自动筋斗', first('F 后翻，G 前翻', '筋斗', 'L1 后翻，R1 前翻', 'LB 后翻，RB 前翻')],
