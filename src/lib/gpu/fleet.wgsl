@@ -31,8 +31,8 @@ fn exhaust(id: u32, row: u32, lane: u32) {
   let axis = parts[id].right.xyz;
   let base = parts[id].base.xyz + parts[id].forward.xyz * (nozzle - t)
            + parts[id].up.xyz * ((f32(y) - data.y) * parts[id].grid.w + drift * fire.w);
-  let rank = select(u32(layer.y) + 1u, 32u + y, data.w > 0.0);
-  let priority = (parts[id].range.z << 27u) | ((rank * 4096u + 2048u + u32(t * 2.0)) << 9u);
+  let rank = select(u32(layer.y) + 1u, 16u + y, data.w > 0.0);
+  let priority = (parts[id].range.z << unitShift) | ((rank * 4096u + 2048u + u32(t * 2.0)) << 9u);
   for (var engine = -1.0; engine <= 1.0; engine += 2.0) {
     let radius = dyn * (0.9 + 0.2 * sin(t * 1.9 - view.origin.w * 40.0 + engine));
     if (radius < 0.2) { continue; }
@@ -73,7 +73,7 @@ fn jetSlice(id: u32, point: vec4f) {
   let xy = view.bounds.zw + 0.5 + vec2f(m * p.x, layer.x - m * (p.z + view.lens.z * p.y));
   let color = aircraftColor(point, parts[id].base.w) + select(96u, 0u, point.x < 0.0);
   let order = (u32(layer.y) + 1u) * 4096u + ((u32(point.w) >> 7u) & 4095u);
-  let mark = (parts[id].range.z << 27u) | (order << 9u) | color;
+  let mark = (parts[id].range.z << unitShift) | (order << 9u) | color;
   for (var i = u32(grid.x); i < u32(grid.x + grid.y); i++) {
     stamp(vec2i(floor(xy + offsets[i] * (m * grid.z))), mark);
   }
@@ -110,11 +110,11 @@ fn aircraft(@builtin(workgroup_id) wg: vec3u, @builtin(local_invocation_index) l
   let brightness = dot(normal, direction) * inverseSqrt(max(0.00001, dot(normal, normal) * dot(direction, direction)));
   let tone = select(select(96u, 192u, brightness > 0.62), 0u, brightness < -0.45);
   let base = aircraftColor(v, parts[id].base.w);
-  let color = (spec.z << 27u) | (base + select(tone, 192u, base >= 64u));
+  let color = (spec.z << unitShift) | (base + select(tone, 192u, base >= 64u));
   let center = parts[id].base.xyz + axes * v.xyz;
   for (var i = 0u; i < count; i++) {
     let p = center + grid[i];
-    let rank = u32(clamp(131072.0 - p.z * 512.0, 0.0, 262143.0));
+    let rank = u32(clamp(65536.0 - p.z * 512.0, 0.0, 131071.0));
     stamp(vec2i(floor(p.xy + 0.5)), color | (rank << 9u));
   }
 }

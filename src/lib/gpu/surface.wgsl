@@ -226,12 +226,12 @@ fn aircraftColor(air: Atmosphere, xy: vec2i, at: u32, key: u32, behind: vec3f) -
   let c = visiblePart(xy + vec2i(0, 1));
   let d = visiblePart(xy - vec2i(0, 1));
   let near = max(max(a, b), max(c, d));
-  let id = max(mark, near) >> 27u;
+  let id = max(mark, near) >> unitShift;
   if (id == 0u) { return behind; }
   if (key != 0u && rows[4097u - (key >> 8u)].x < paintwork[id].depth - 1.0) { return behind; }
   let alpha = paintwork[id].opacity;
   let edge = unpack4x8unorm(paintwork[id].outline).rgb;
-  if ((mark >> 27u) != id) {
+  if ((mark >> unitShift) != id) {
     if (paintwork[id].layers != 0u && alpha < 1.0) { return behind; }
     return mix(behind, throughAir(air, paintwork[id].depth, objectLight(air, edge)), alpha);
   }

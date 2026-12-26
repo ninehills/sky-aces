@@ -8,14 +8,13 @@ const MIN_NOTICE = 0.9
 export const rewards = [
   { id: 'repair', name: '紧急维修', detail: '立即恢复全部生命', seconds: 0, group: 'support' },
   { id: 'supply', name: '弹药补给', detail: '立即装满机炮和导弹', seconds: 0, group: 'support' },
-  { id: 'clear', name: '全屏清空', detail: '击落其余敌机并清除来袭火力', seconds: 0, group: 'attack' },
   { id: 'salvo', name: '导弹齐射', detail: '免费发射导弹追击最多 3 架敌机', seconds: 0, group: 'attack' },
   { id: 'shock', name: '破甲冲击', detail: '其余敌机的剩余生命减半', seconds: 0, group: 'attack' },
   { id: 'shield', name: '临时装甲', detail: `获得 ${EXTRA_HULL} 点优先消耗的额外生命`, seconds: 40, group: 'support' },
   { id: 'immune', name: '短暂无敌', detail: '免疫敌方火力、雷击、碰撞和触地伤害', seconds: 30, group: 'support' },
   { id: 'regen', name: '持续维修', detail: `每 ${REPAIR_INTERVAL} 秒恢复 1 点生命`, seconds: 24, group: 'support' },
   { id: 'armor', name: '强化装甲', detail: '敌方机炮和导弹伤害减半', seconds: 30, group: 'support' },
-  { id: 'rapid', name: '超高射速', detail: `机炮每秒 ${RAPID_RATE} 发，不消耗弹药`, seconds: 30, group: 'attack' },
+  { id: 'rapid', name: '超高射速', detail: `每秒射击 ${RAPID_RATE} 次，不消耗机炮弹药`, seconds: 30, group: 'attack' },
   { id: 'power', name: '重型炮弹', detail: '机炮伤害翻倍', seconds: 24, group: 'attack' },
   { id: 'spread', name: '三向射击', detail: '每发炮弹额外向两侧各射出一发', seconds: 20, group: 'attack' },
   { id: 'precision', name: '精准射击', detail: '消除机炮的随机散布', seconds: 30, group: 'attack' },
@@ -29,7 +28,7 @@ export const rewards = [
   { id: 'agility', name: '灵活转向', detail: '转向速度提高 50%', seconds: 24, group: 'systems' },
   { id: 'ally-fighter', ally: 'fighter', name: '战斗机增援', detail: '友军战斗机追击敌机，使用机炮和导弹', group: 'ally', seconds: 0 },
   { id: 'ally-interceptor', ally: 'interceptor', name: '截击机增援', detail: '友军截击机高速突击，使用机炮和导弹', group: 'ally', seconds: 0 },
-  { id: 'ally-bomber', ally: 'bomber', name: '轰炸机增援', detail: '友军轰炸机巡航，五座炮塔自动开火', group: 'ally', seconds: 0 },
+  { id: 'ally-bomber', ally: 'bomber', name: '轰炸机增援', detail: '友军轰炸机三门前炮联射，机尾和机腹自动防御', group: 'ally', seconds: 0 },
 ]
 
 export const randomReward = (pool) => pool[Math.floor(Math.random() * pool.length)]
@@ -45,8 +44,6 @@ function available(id, state) {
       return state.damaged
     case 'supply':
       return state.ammoLow
-    case 'clear':
-      return state.targets > 0
     case 'salvo':
       return state.targets > 0 && state.hasRails
     case 'lock':

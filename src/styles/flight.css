@@ -43,6 +43,7 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 .flight-status[data-low=true] .hp-gauge { color: var(--red) }
 .hp-ticks, .rails { display: flex; gap: 2px }
 .hp-ticks i, .rails i { display: block; width: 6px; height: 10px; background: #415770 }
+.hp-ticks i[data-filled=false] { box-shadow: inset 0 calc(0px - var(--repair, 0px)) #5eeaaa }
 .hp-ticks i[data-filled=true], .rails i[data-filled=true] { background: currentColor; box-shadow: inset 0 -2px #0711234d }
 .hp-ticks:has(i:nth-child(9)) i, .rails i { width: 3px }
 .ordnance { bottom: var(--bottom) }
@@ -67,7 +68,7 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 @container (width < 405px) {
   .ordnance > span > svg { display: none }
   .ordnance .auto-guns { font-size: 0 }
-  .ordnance .auto-guns::after { content: '×4'; font-size: 12px }
+  .ordnance .auto-guns::after { content: '×2'; font-size: 12px }
 }
 @container (width < 345px) {
   .ordnance .aiming { display: none }

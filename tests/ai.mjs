@@ -20,7 +20,7 @@ function fly(config, roll) {
 function sortie(scene, route) {
   const amplitude = (route % 4) * 0.21
   const frequency = 0.22 + Math.floor(route / 4) * 0.17
-  let hits = 0, elapsed = 0
+  let hits = 0, elapsed = 0, missiles = 0, peak = 0
   for (let i = 0; i < hz * 42; i++) {
     elapsed += 1 / hz
     if (i % 4 === 0) scene.setKeys(
@@ -29,14 +29,17 @@ function sortie(scene, route) {
       route % 3 === 2 && elapsed % 9 < 2.7,
     )
     scene.step(1 / hz)
-    if (scene.takeSounds().includes('hit')) hits++
+    const sounds = scene.takeSounds()
+    if (sounds.includes('hit')) hits++
+    for (const cue of sounds) if ((cue.name ?? cue) === 'foeMissile') missiles++
+    if (i % 12 === 0) peak = Math.max(peak, scene.radar.inbound.length)
     if (scene.did.out) break
   }
-  return { elapsed, hits, loss: Number(scene.did.out) }
+  return { elapsed, hits, missiles, peak, loss: Number(scene.did.out) }
 }
 
 function duels(level) {
-  const result = { sorties: 0, losses: 0, hits: 0, seconds: 0 }
+  const result = { sorties: 0, losses: 0, hits: 0, seconds: 0, missiles: 0, peak: 0 }
   for (const types of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1]]) {
     const [enemies, interceptors, bombers] = types
     const config = { ...base, enemies, interceptors, bombers, enemyDifficulty: level, killRewards: false }
@@ -46,7 +49,9 @@ function duels(level) {
         assert.equal(f.hp, byType[f.type].hp)
         assert.equal(f.missiles, byType[f.type].missiles)
       }
-      const { elapsed, hits, loss } = sortie(scene, route)
+      const { elapsed, hits, loss, missiles, peak } = sortie(scene, route)
+      result.missiles += missiles
+      result.peak = Math.max(peak, result.peak)
       result.losses += loss
       result.hits += hits
       result.seconds += elapsed
@@ -79,11 +84,11 @@ function wingFlight() {
 }
 
 function changeOrders() {
-  const scene = wingFlight()
   const modes = new Set()
   const rates = { enemy: [], ally: [] }
   let divided = false
   for (const enemyDifficulty of levels) {
+    const scene = wingFlight()
     for (const allyDifficulty of levels) {
       const config = { ...base, enemies: 4, interceptors: 3, bombers: 3, enemyDifficulty, allyDifficulty }
       const before = scene.radar
@@ -93,7 +98,7 @@ function changeOrders() {
       if (before.foes.length) assert.deepEqual(deployed.foes, before.foes)
       for (let i = 0; i < hz; i++) scene.step(1 / hz)
       const { allies, foes } = scene.radar
-      assert.ok(allies.length && foes.length === 10)
+      assert.ok(allies.length && foes.length === 10 + scene.score.reinforcements)
       const decisionRate = (units, start, level) => {
         const frequencies = []
         for (const unit of units) {
@@ -114,7 +119,7 @@ function changeOrders() {
       if (new Set(foes.filter(f => !f.state && f.ai.target != null).map(f => f.ai.target)).size > 1) divided = true
     }
   }
-  assert.ok(divided && modes.has('broadside') && modes.has('cover'))
+  assert.ok(divided && modes.has('gunRun') && modes.has('cover'))
   for (let i = 0; i < 3; i++) {
     assert.ok(rates.ally[i * 3] < rates.ally[i * 3 + 1] && rates.ally[i * 3 + 1] < rates.ally[i * 3 + 2])
     assert.ok(rates.enemy[i] < rates.enemy[3 + i] && rates.enemy[3 + i] < rates.enemy[6 + i])
@@ -126,6 +131,10 @@ assert.equal(defaults.allyDifficulty, 'medium')
 changeOrders()
 const results = levels.map(duels)
 for (let i = 1; i < results.length; i++) {
-  assert.ok(results[i].hits > results[i - 1].hits && results[i].seconds < results[i - 1].seconds)
+  const last = results[i - 1], next = results[i]
+  assert.ok(next.seconds < last.seconds)
+  assert.ok(next.hits / next.seconds > last.hits / last.seconds)
+  assert.ok(next.missiles / next.seconds > last.missiles / last.seconds)
+  assert.ok(next.peak > last.peak)
 }
 console.log('通过双方难度独立切换、编队分工和实战回归', JSON.stringify(results))

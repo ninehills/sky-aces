@@ -1,3 +1,5 @@
+const unitShift = 26u;
+
 struct Shadow {
   center: vec2f, across: vec2f,
   forward: vec2f, size: vec2f,

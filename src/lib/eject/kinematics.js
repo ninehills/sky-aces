@@ -9,7 +9,7 @@ export function makeJet(x, y, z, yaw) {
     trail: [new Float32Array(TRAIL_N * 4), new Float32Array(TRAIL_N * 4)],
     condition: createCondition(),
     trailHead: 0, trailLen: 0, g: 0, lastTrailX: x, lastTrailY: y,
-    lid: 0, glass: true, away: false,
+    lid: 0, glass: true, away: false, flashL: -1, flashR: -1, gunSide: 1,
   }
 }
 

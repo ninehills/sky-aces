@@ -105,7 +105,12 @@ function damagedSortie() {
   assert.ok(b.vz < a.vz * 0.95 && b.vz > a.vz * 0.78)
   hit.setParams({ ...route, autoRepair: true })
   hit.setKeys(0, 0, false)
-  for (let i = 0; i < 60 * 16; i++) hit.step(1 / 60)
+  for (let missing = 3; missing > 0; missing--) {
+    for (let i = 0; i < 359; i++) hit.step(1 / 60)
+    assert.equal(hit.hull, hit.hullMax - missing)
+    hit.step(1 / 60)
+    assert.equal(hit.hull, hit.hullMax - missing + 1)
+  }
   assert.equal(hit.hull, hit.hullMax)
   const { grade, thrust, turn, climb } = hit.condition
   assert.deepEqual([Math.abs(grade), thrust, turn, climb], [0, 1, 1, 1])
@@ -152,7 +157,7 @@ function maneuvers() {
 }
 
 function wingReports() {
-  const flightPlan = { ...calm, foeFire: false, bombers: 7, playerType: 'fighter', allyDifficulty: 'hard' }
+  const flightPlan = { ...calm, foeFire: false, bombers: 7, playerType: 'fighter', allyDifficulty: 'hard', enemyDifficulty: 'medium' }
   const heard = new Set()
   for (const type of ['fighter', 'bomber']) {
     const scene = sortie(flightPlan, pool => pool.find(r => r.ally === type))

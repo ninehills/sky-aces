@@ -14,7 +14,7 @@ for (const { logicalPath, byteSize, sha256 } of assets) {
 assert.equal(assets.length, 32)
 assert.equal(sections.flatMap((s) => s.controls).length, Object.keys(defaults).length)
 
-const scene = createScene(defaults)
+const scene = createScene({ ...defaults, foeFire: false })
 scene.resize(270, 190)
 const tick = (frames) => {
   for (let i = 0; i < frames; i++) scene.step(1 / 60)

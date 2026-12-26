@@ -1,7 +1,8 @@
 import { byType, newTurrets } from './aircraft.js'
 import { createCondition, condition } from './eject/condition.js'
 import { makeJet } from './eject/kinematics.js'
-import { newPilot, resetOrders, scan, skills, track } from './ai/awareness.js'
+import { newPilot, resetOrders, scan, track } from './ai/awareness.js'
+import { skills } from './ai/profiles.js'
 import { decide, steer } from './ai/maneuvers.js'
 import { engage } from './ai/fire-control.js'
 import { patrol } from './ai/patrol.js'
@@ -26,7 +27,10 @@ export function equipPilot(f, serial) {
   f.hpMax = byType[f.type].hp
   f.hp = f.hpMax
   f.missiles = byType[f.type].missiles
-  f.missileWait = 4
+  f.airborne = 0
+  f.incomingAt = -Infinity
+  f.nextLaunch = 0
+  f.j.stunt = -1
   f.fired = 0
   f.launched = 0
   f.t = 0
@@ -65,7 +69,11 @@ function missileWarning(f, index, context) {
 }
 
 export function flyCombatJet(f, index, wing, targets, context) {
-  const { time, level, player, drill, canEngage } = context
+  const { time, dt, level, player, drill, canEngage } = context
+  if (f.j.stunt >= 0) {
+    f.j.stunt += dt / 0.85
+    if (f.j.stunt >= 1) f.j.stunt = -1
+  }
   condition(f.j.condition, f.hp, f.hpMax, f.slot % 2 ? 1 : -1)
   const b = f.brain
   if (level !== b.level) {
@@ -78,6 +86,7 @@ export function flyCombatJet(f, index, wing, targets, context) {
     const launch = patrol(f, player, context, hunted)
     return canEngage && player.state === 0 && launch ? player : null
   }
+  f.airborne += dt
   const skill = skills[level]
   if (b.focus && b.next > time && time - b.seen > 0.085 && time >= (b.sightDue ?? 0)) {
     b.sightDue = time + 0.08
@@ -94,13 +103,8 @@ export function flyCombatJet(f, index, wing, targets, context) {
 
 export function flyAllies(allies, foes, context, launch) {
   for (const [index, ally] of allies.entries()) {
-    ally.missileWait = Math.max(0, ally.missileWait - context.dt)
     const target = flyCombatJet(ally, index, allies, foes, context)
-    if (!target || ally.missileWait > 0) continue
-    launch(ally, foes.indexOf(target))
-    ally.missiles--
-    ally.launched++
-    ally.missileWait = 12
+    if (target) launch(ally, foes.indexOf(target))
   }
 }
 

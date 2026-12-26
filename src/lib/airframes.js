@@ -43,14 +43,34 @@ function volume(width, length, bottom, top) {
   return { put, oval, shell, airframe }
 }
 
+export function fighterSlices() {
+  const slices = decodeJet()
+  const { x, y, z } = byType.fighter.gun
+  const tip = Math.round(JET_PIVOT_K - y)
+  for (const side of [-1, 1]) {
+    const column = (JET_W - 1) / 2 + side * x
+    for (let i = 0; i <= 12; i++) {
+      const at = (tip + i) * JET_W + column
+      slices[JET_PIVOT_Y + z][at] = i === 0 ? 1 : i === 1 || i === 5 ? 7 : i < 6 ? 3 : 5
+      if (i < 5) continue
+      slices[JET_PIVOT_Y + z - 1][at] = 2
+      slices[JET_PIVOT_Y + z + 1][at] = i === 6 ? 20 : i === 5 ? 3 : 7
+      if (i < 7) continue
+      slices[JET_PIVOT_Y + z][at - side] = 6
+      slices[JET_PIVOT_Y + z][at + side] = 3
+    }
+  }
+  return slices
+}
+
 function standardFighter() {
   const grid = new Uint8Array(JET_W * JET_L * JET_H)
-  decodeJet().forEach((slice, layer) => grid.set(slice, layer * JET_W * JET_L))
+  fighterSlices().forEach((slice, layer) => grid.set(slice, layer * JET_W * JET_L))
   return airframeShell(grid, JET_W, JET_L, JET_H, [0, JET_PIVOT_K + 0.5, JET_PIVOT_Y + 0.5])
 }
 
 function interceptor() {
-  const { put, oval, airframe } = volume(43, 67, -5, 13)
+  const { put, oval, airframe } = volume(43, 77, -5, 13)
   for (const side of [-1, 1]) {
     for (let a = 4; a <= 20; a++) {
       const front = 10 - Math.floor((a - 4) * 1.12)
@@ -95,6 +115,14 @@ function interceptor() {
     const r = b <= 12 ? 3.6 : Math.max(0.66, (32 - b) * 0.21)
     oval(0, b, 0, r, 0.5, r, b >= 24 ? 2 : b === 23 ? 7 : 5)
     if (b < 10) put(0, b, 3, b % 7 ? 6 : 4)
+  }
+  const gun = byType.interceptor.gun
+  for (let b = 24; b <= 32; b++) {
+    oval(0, b, gun.z, 1.5, 0.5, 1, b === 30 ? 20 : b === 32 ? 3 : 5)
+    put(0, b, gun.z - 1, 2)
+  }
+  for (let b = 33; b <= gun.y; b++) {
+    put(0, b, gun.z, b === gun.y ? 1 : b === gun.y - 1 || b === 33 ? 7 : 3)
   }
   for (const b of [11, 17]) {
     oval(0, b, 3, 2.3, 3.1, 2.3, 2)
@@ -156,7 +184,11 @@ function bomber() {
       put(0, b, z, z >= 13 || b === -30 ? 20 : b === -29 ? 3 : 6)
     }
   }
-  for (const { x, y, z } of turretMounts) {
+  for (const { x, y, z, forward } of turretMounts) {
+    if (forward && x) {
+      oval(x, y - 3, z, 2.5, 5, 1.7, 5)
+      oval(x, y - 3, z + 1, 1.5, 4, 1, 7)
+    }
     oval(x, y, z, 2.6, 2.6, 2.4, 2)
     oval(x, y, z, 2, 2, 2.6, 4)
     put(x, y, z + 2, 19)
@@ -167,7 +199,8 @@ function bomber() {
 function barrel(firing) {
   const { put, oval, shell } = volume(5, 2 * BARREL_LENGTH + 9, -2, 2)
   for (let b = 1; b <= BARREL_LENGTH; b++) {
-    for (const a of [-1, 1]) put(a, b, 0, b === 3 ? 6 : 1)
+    if (b <= 3) oval(0, b, 0, 1.2, 0.5, 1, b === 3 ? 6 : 3)
+    put(0, b, 0, b === BARREL_LENGTH ? 1 : b === BARREL_LENGTH - 1 ? 7 : 2)
   }
   if (firing) {
     oval(0, BARREL_LENGTH + 2, 0, 2, 2, 2, 51)

@@ -43,7 +43,6 @@ const rewards = {
   super: '060 0f0 198 999 d9b fff 7fe 7fe 3fc 000 3fc 3fc',
   repair: '000 0f0 0f0 0f0 7fe 7fe 7fe 7fe 0f0 0f0 0f0 000',
   supply: '000 1f8 108 7fe c03 c03 fff c63 c03 c03 7fe 000',
-  clear: '040 062 463 766 3fc 1f8 fff 1f8 3fc 666 c62 040',
   salvo: '060 0f0 0f0 6f6 fff f6f f6f 606 666 060 606 000',
   shock: '7de 818 838 878 0f0 1fc 038 071 063 6c6 38c 198',
   shield: '060 1f8 7fe 606 606 606 606 30c 30c 198 0f0 060',

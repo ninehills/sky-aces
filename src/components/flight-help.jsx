@@ -33,7 +33,7 @@ function lessonsFor(input, params, ammo) {
   const sections = [['飞行', fly], ['特技', tricks]]
   if (!params.weapons) return sections
   const fight = [
-    [ammo.hasRails ? '机炮' : '机头炮塔', '按住' + first('鼠标右键或 J', '机炮', ' □', ' X')],
+    [ammo.hasRails ? '机炮' : '前炮联射', '按住' + first('鼠标右键或 J', '机炮', ' □', ' X')],
   ]
   if (params.tacticalRadar) fight.push(['战术雷达', '机头朝上，红色为敌机，蓝色为友机，黄色尾迹为来袭导弹。下方显示航向和当地时间'])
   if (params.gunFocus) fight.push(['开火精瞄', '按住开火可放大视野，转向和俯仰灵敏度降至 40%'])
@@ -43,7 +43,7 @@ function lessonsFor(input, params, ammo) {
     fight.push(['锁定目标', '保持敌机在正前方，等待目标框变红'])
     fight.push(['发射导弹', first('M', '导弹', '○', 'B')])
   } else {
-    fight.push(['自动炮塔', '机尾、机腹及两翼自动射击，轰炸机不挂载导弹'])
+    fight.push(['自动炮塔', '机头和两翼三门前炮同步向前射击。机尾和机腹独立防御，无导弹'])
   }
   if (params.foeFire && params.enemies + params.interceptors > 0) {
     fight.push(['闪避导弹', '两道圆环重合时横滚'])
@@ -52,6 +52,7 @@ function lessonsFor(input, params, ammo) {
   if (ammo.roundsMax || ammo.missilesMax) {
     fight.push(['重新装填', `弹药耗尽后自动装填，耗时 ${params.reload} 秒`])
   }
+  if (params.autoRepair) fight.push(['自动回血', '连续 6 秒未受击恢复 1 格。绿色进度显示在下一格生命内，命中护盾也会打断恢复'])
   if (params.killRewards) fight.push(['友军增援', '蓝色标记为友机。己方机炮和导弹不会误伤友军。重复增援时同型友机满血重置'])
   sections.push(['空战', fight])
   return sections

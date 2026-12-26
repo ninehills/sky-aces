@@ -3,7 +3,7 @@ import { defaults } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { rewards } from '../src/lib/rewards.js'
 
-const formation = { ...defaults, enemyDifficulty: 'hard', enemies: 0, interceptors: 0, bombers: 3 }
+const formation = { ...defaults, autoRepair: false, enemyDifficulty: 'hard', enemies: 0, interceptors: 0, bombers: 3 }
 const fps = 60
 
 function sortie(settings, choices) {
@@ -36,16 +36,42 @@ function advance(scene, seconds) {
   for (let i = 0; i < seconds * fps; i++) scene.step(1 / fps)
 }
 
-assert.equal(new Set(rewards.map(({ id }) => id)).size, 24)
+function protectedRepair() {
+  const settings = { ...formation, autoRepair: true }
+  const scene = sortie(settings, ['immune'])
+  const damaged = scene.hull
+  assert.ok(damaged > 0 && damaged < scene.hullMax)
+  scene.takeSounds()
+  let impact = false
+  for (let i = 0; i < fps * 6; i++) {
+    scene.step(1 / fps)
+    if (!scene.takeSounds().includes('deflect')) continue
+    assert.equal(scene.hull, damaged)
+    assert.equal(scene.repairProgress, 0)
+    impact = true
+    break
+  }
+  assert.ok(impact)
+  scene.setParams({ ...settings, bombers: 0, foeFire: false })
+  advance(scene, 6 - 1 / fps)
+  assert.equal(scene.hull, damaged)
+  scene.step(1 / fps)
+  assert.equal(scene.hull, damaged + 1)
+}
+
+assert.equal(defaults.autoRepair, true)
+protectedRepair()
+assert.equal(new Set(rewards.map(({ id }) => id)).size, 23)
+assert.ok(rewards.every(effect => effect.id !== 'clear'))
 for (const effect of rewards) {
   const { id, seconds } = effect
   if (effect.ally) continue
   const scene = sortie(formation, [id])
   assert.equal(scene.rewards.notice.effect, effect)
   assert.equal(scene.rewards.items[0].seconds, seconds)
-  assert.equal(scene.kills, id === 'clear' ? 3 : 1)
+  assert.equal(scene.kills, 1)
   assert.equal(scene.sortie.missile, 1)
-  assert.equal(scene.sortie.bonus, id === 'clear' ? 2 : 0)
+  assert.equal(scene.sortie.bonus, 0)
   assert.equal(scene.ammo.missiles, id === 'supply' ? 6 : 5)
   const health = scene.hull
   if (id === 'repair') assert.equal(health, scene.hullMax)
@@ -58,8 +84,11 @@ for (const effect of rewards) {
   if (id === 'shield') assert.equal(scene.rewards.extra, 4)
   if (id === 'salvo') {
     assert.equal(scene.did.launched, 3)
+    scene.setParams({ ...formation, foeFire: false })
     advance(scene, 4)
     assert.equal(scene.kills, 3)
+    assert.equal(scene.sortie.bonus, 2)
+    assert.equal(scene.radar.foes.length, 5)
   }
   scene.setParams({ ...formation, bombers: 0, gunRate: 7 })
   if (id === 'immune') scene.setKeys(0, 1, false)
@@ -168,7 +197,7 @@ const stacked = sortie(two, ['rapid', 'agility'])
 assert.equal(stacked.rewards.items.length, 2)
 stacked.setParams({ ...two, killRewards: false })
 assert.equal(stacked.rewards, null)
-console.log('通过 21 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
+console.log('通过 20 种即时与限时奖励、重复刷新、叠加、到期恢复和连锁击落验证')
 
 const damagedFlight = sortie(formation, ['supply'])
 const low = damagedFlight.hull
@@ -178,39 +207,112 @@ advance(damagedFlight, 18)
 assert.ok(low < damagedFlight.hullMax)
 assert.equal(damagedFlight.hull, low)
 damagedFlight.setParams({ ...clearSky, autoRepair: true })
-advance(damagedFlight, 3)
-assert.ok(damagedFlight.hull > low)
+assert.equal(defaults.autoRepair, true)
+advance(damagedFlight, 5)
+assert.equal(damagedFlight.hull, low)
+assert.ok(damagedFlight.repairProgress > 0.8)
+advance(damagedFlight, 1)
+assert.equal(damagedFlight.hull, low + 1)
+
+function defaultReinforcements() {
+  const settings = { ...defaults, terrain: 'ocean', weather: 'clear', clouds: 0, stunts: false, foeFire: false,
+    killRewards: false, missiles: 0, crash: false, ammo: 0, gunRate: 60, aimAssist: 10, playerType: 'fighter' }
+  const scene = createScene(settings)
+  scene.resize(320, 180)
+  scene.setKeys(0.01, 0, false)
+  scene.setKeys(0, 0, false)
+  const roster = ['fighter', 'interceptor', 'bomber']
+  assert.deepEqual(scene.radar.foes.map(f => f.type), roster)
+  const milestones = new Map([[2, 5], [4, 7], [8, 9], [16, 11], [32, 13], [64, 15]])
+  let quota = 3, last = 0, next = 0
+  for (let frame = 0; frame < 30 * 400 && last < 66; frame++) {
+    if (frame % 4 === 0) {
+      const { me, foes, lock } = scene.radar
+      const target = foes[lock] ?? foes.find(f => !f.state && f.visible)
+      if (target) {
+        const dx = target.x - me.x, dy = target.y - me.y
+        const yaw = Math.atan2(dx, -dy) - me.yaw
+        const close = foes.some(f => !f.state && Math.hypot(f.x - me.x, f.y - me.y, f.z - me.z) < 94)
+        const pitch = close ? -0.45 : Math.atan2(me.z - target.z, Math.hypot(dx, dy))
+        scene.setKeys(2 * Math.atan2(Math.sin(yaw), Math.cos(yaw)), pitch, false)
+      }
+    }
+    scene.setFire(!!scene.sight.aim)
+    if (frame >= next && scene.radar.locked) {
+      scene.missile()
+      next = frame + 30
+    }
+    scene.step(1 / 30)
+    assert.ok(!scene.did.out,scene.score.banner?.cause)
+    if (scene.kills === last) continue
+    assert.equal(scene.kills, ++last)
+    quota = milestones.get(last) ?? quota
+    const { foes } = scene.radar
+    assert.equal(foes.length, quota)
+    assert.equal(new Set(foes.map(f => f.slot)).size, quota)
+    assert.equal(scene.score.banner.reinforcements, milestones.has(last) ? 2 : 0)
+    assert.ok(foes.every((f, i) => f.type === roster[i % 3]))
+    assert.equal(scene.rewards, null)
+    if (milestones.has(last)) {
+      scene.setParams({ ...settings, enemyDifficulty: last === 8 ? 'hard' : 'medium' })
+      assert.equal(scene.radar.foes.length, quota)
+    }
+  }
+  assert.equal(last, 66)
+  scene.setFire(false)
+  scene.setParams({ ...settings, crash: true })
+  scene.setKeys(0, 1, false)
+  for (let i = 0; i < 60 * 16 && !scene.did.out; i++) scene.step(1 / 60)
+  assert.ok(scene.did.out)
+  assert.equal(scene.kills, 0)
+  assert.deepEqual(scene.radar.foes.map(f => f.type), roster)
+}
+
+defaultReinforcements()
 
 function hundredKills(last) {
-  const empty = { ...formation, bombers: 0, stunts: false, foeFire: false, missiles: 0 }
-  let next = 'clear'
+  const empty = { ...formation, terrain: 'ocean', weather: 'clear', clouds: 0, bombers: 0, stunts: false, foeFire: false, missiles: 0 }
+  const group = { ...empty, bombers: 10 }
   let rolls = 0
-  const scene = createScene(empty, pool => {
+  const scene = createScene(group, pool => {
     rolls++
-    return pool.find(effect => effect.id === next)
+    const count = scene.kills
+    const id = count < 94 ? 'salvo' : count < 98 || last === 'player' ? 'lock' : last
+    return pool.find(effect => effect.id === id)
   })
   scene.resize(320, 200)
   scene.setKeys(0.1, 0, false)
   scene.setKeys(0, 0, false)
-  function wave(count) {
-    const start = scene.kills
-    for (let frame = 0; frame < 1200 && scene.kills === start; frame++) {
-      if (frame % 300 === 0) {
+  let previous = 0, due = 0, lastSource
+  for (let frame = 0; frame < 30 * 480 && previous < 100; frame++) {
+    if (frame >= due && (previous < 99 || last === 'player')) {
+      if (frame - due > 90) {
         scene.setParams(empty)
-        scene.setParams({ ...empty, bombers: count })
+        assert.equal(scene.radar.foes.length, 0)
+        scene.setParams(group)
+        due = frame
       }
-      if (frame % 28 === 0 && scene.radar.locked) scene.missile()
-      scene.step(1 / fps)
+      if (scene.radar.locked) {
+        scene.missile()
+        due = frame + 90
+      }
     }
-    assert.ok(scene.kills > start)
+    const before = scene.sortie
+    scene.step(1 / 30)
+    assert.ok(!scene.did.out)
+    if (scene.kills === previous) continue
+    const { foes } = scene.radar
+    assert.equal(foes.length, 10 + 2 * [2, 4, 8, 16, 32, 64].filter(k => scene.kills >= k).length)
+    assert.equal(new Set(foes.map(f => f.slot)).size, foes.length)
+    assert.ok(foes.every(f => f.type === 'bomber'))
+    if (scene.kills < 100) assert.notEqual(scene.rewards.notice.effect.id, 'super')
+    const now = scene.sortie
+    lastSource = now.ally > before.ally ? 'ally-interceptor' : now.bonus > before.bonus ? 'salvo' : 'player'
+    previous = scene.kills
   }
-  for (let i = 0; i < 9; i++) wave(10)
-  assert.equal(scene.kills, 90)
-  wave(last === 'player' ? 9 : 8)
-  assert.notEqual(scene.rewards.notice.effect.id, 'super')
-  if (last === 'ally') next = 'ally-interceptor'
-  wave(last === 'ally' ? 6 : 10)
-  for (let i = 0; i < fps * 30 && scene.kills < 100; i++) scene.step(1 / fps)
+  assert.equal(lastSource, last)
+  assert.ok(scene.radar.foes.filter(f => !f.state).length > 3)
+  assert.equal(scene.render().length, 320 * 200 * 4)
   assert.equal(scene.score.banner.id, 'century')
   assert.equal(scene.rewards.notice.effect.id, 'super')
   assert.equal(scene.rewards.items.length, rewards.length)
@@ -219,7 +321,7 @@ function hundredKills(last) {
   assert.equal(scene.hull, scene.hullMax)
   assert.equal(scene.ammo.roundsMax, 0)
   assert.equal(scene.ammo.missilesMax, 0)
-  assert.equal(rolls, last === 'player' ? 10 : 11)
+  assert.equal(rolls, scene.sortie.missile - Number(last === 'player'))
   const count = scene.kills
   scene.setParams(empty)
   scene.setFire(true)
@@ -232,20 +334,23 @@ function hundredKills(last) {
   assert.equal(scene.kills, count)
   assert.equal(scene.score.chain, 0)
   assert.equal(scene.score.banner, null)
+  scene.setParams({ ...group, killRewards: false })
+  assert.equal(scene.radar.foes.length, 22)
   scene.setKeys(0, 1, false)
   for (let i = 0; i < fps * 15 && !scene.did.out; i++) scene.step(1 / fps)
   assert.ok(scene.did.out)
   assert.equal(scene.kills, 0)
   assert.equal(scene.score.best, 0)
+  assert.equal(scene.radar.foes.length, 10)
   const summary = scene.score.banner
   assert.equal(summary.total, count)
   assert.equal(summary.cannon + summary.missile + summary.ally + summary.bonus, count)
   assert.equal(summary.cause, 'ground')
   assert.ok(summary.seconds >= 42)
   assert.ok(summary.shots >= 90 && summary.hits <= summary.shots)
-  if (last === 'ally') assert.ok(summary.ally > 0)
+  if (last === 'ally-interceptor') assert.ok(summary.ally > 0)
   assert.equal(scene.sortie.total + scene.sortie.shots + scene.sortie.hits + scene.sortie.seconds, 0)
 }
 
-for (const source of ['player', 'clear', 'ally']) hundredKills(source)
-console.log('通过自动回血开关、直接击落、清屏和友机达成百架奖励、连杀超时与坠毁清零验证')
+for (const source of ['player', 'salvo', 'ally-interceptor']) hundredKills(source)
+console.log('通过自动回血开关、编队增援、直接击落、导弹齐射和友机达成百架奖励、连杀超时与坠毁清零验证')

@@ -1,7 +1,7 @@
 import { byType } from '../aircraft.js'
 import { axes } from '../eject/kinematics.js'
-import { hash8, wrapAngle } from '../eject/math.js'
-import { SHOT_LIFE, stepTurrets } from '../gunnery.js'
+import { hash8 } from '../eject/math.js'
+import { SHOT_LIFE, stepTurrets, fireFixed, fireForward } from '../gunnery.js'
 
 function inLine(peer, j, axis, length, scale) {
   const dx = peer.j.x - j.x, dy = peer.j.y - j.y, dz = peer.j.z - j.z
@@ -20,49 +20,79 @@ function clearShot(f, wing, context, axis, aim) {
   return true
 }
 
-function shoot(f, axis, context) {
+function shoot(f, axis, context, pattern) {
   const { dt, sc, fire, time } = context
   if (f.burst <= 0) {
     if (f.cool > 0) return
-    f.burst = 0.6
+    f.burst = pattern.burst
     f.due = 0
-    f.cool = f.burst + 0.9 + hash8(f.slot * 17 + ((time * 10) | 0)) / 255 * 0.9
+    f.cool = f.burst + pattern.rest * (0.85 + hash8(f.slot * 17 + ((time * 10) | 0)) / 850)
   }
   f.burst -= dt
   f.due -= dt
   const { j } = f
-  const offset = (f.type === 'interceptor' ? 25 : 14) * sc
+  const round = (x, y, z, fx, fy, fz) => fire(x, y, z, fx, fy, fz, f.serial)
   while (f.due <= 0) {
-    f.due += 2 / byType[f.type].gunRate
-    fire(j.x + axis.fx * offset, j.y + axis.fy * offset, j.z + axis.fz * offset, axis.fx, axis.fy, axis.fz, f.serial)
-    f.fired++
+    f.due += 1 / (byType[f.type].gunRate * pattern.fraction)
+    if (f.type === 'bomber') {
+      fireForward(j, f.turrets, axis, sc, axis, 230, round)
+    } else {
+      fireFixed(j, byType[f.type].gun, axis, sc, axis, 230, time, round)
+      f.fired++
+    }
   }
+}
+
+function seekMissile(f, contact, axis, aim, context, profile) {
+  const { brain: b } = f
+  const { time, dt, guided, targets } = context
+  const target = contact.source
+  const angle = (axis.fx * aim.dx + axis.fy * aim.dy + axis.fz * aim.dz) / Math.max(aim.distance, 1)
+  if (aim.distance < profile.near || aim.distance > profile.far || angle < Math.cos(profile.cone)) {
+    b.lock = 0
+    return false
+  }
+  b.lock += dt
+  if (b.lock < profile.lock || f.airborne < profile.ready || time < f.nextLaunch) return false
+  if (time - target.incomingAt < profile.gap) return false
+  let assigned = 0
+  for (const m of guided) {
+    if (!m.on || m.lost) continue
+    if (f.friendly) {
+      if (targets[m.target] === target) return false
+    } else if ((m.ally ?? context.player) === target && ++assigned >= profile.concurrent) return false
+  }
+  return true
 }
 
 export function engage(f, contact, aim, wing, context, skill) {
   const { dt, sc, fire, time } = context
   const { brain: b, j } = f
-  if (f.type === 'bomber') {
-    f.atk = stepTurrets(f, axes(j), b.contacts, sc, dt, fire)
+  if (f.airborne < skill.opening) return null
+  const axis = axes(j)
+  const defending = f.type === 'bomber' && stepTurrets(f, axis, b.contacts, sc, dt, fire, skill.turret)
+  f.cool = Math.max(0, f.cool - dt)
+  const attacking = !!aim && b.mode !== 'evade' && b.mode !== 'extend' && j.stunt < 0
+  f.atk = attacking || defending
+  if (!attacking || time - b.acquired < skill.interval * 0.78) {
+    b.lock = f.burst = 0
     return null
   }
-  f.cool = Math.max(0, f.cool - dt)
-  f.atk = !!aim && !b.guard && b.mode !== 'evade' && b.mode !== 'extend'
-  if (!f.atk || time - b.acquired < skill.interval * 0.8) {
+  const launch = f.missiles > 0 && seekMissile(f, contact, axis, aim, context, skill.missile)
+  const alignment = (axis.fx * aim.ax + axis.fy * aim.ay + axis.fz * aim.az) / Math.max(1, aim.length)
+  const cone = skill.gun.cone + (f.burst > 0 ? 0.025 : 0)
+  const viable = aim.flight <= SHOT_LIFE && aim.distance > 36 && alignment > Math.cos(cone)
+  if ((!viable && !launch) || !clearShot(f, wing, context, axis, aim)) {
     f.burst = 0
     return null
   }
-  const axis = axes(j)
-  const length = Math.hypot(aim.ax, aim.ay, aim.az)
-  const alignment = (axis.fx * aim.ax + axis.fy * aim.ay + axis.fz * aim.az) / Math.max(1, length)
-  const viable = aim.flight <= SHOT_LIFE && aim.distance > 45 && alignment > Math.cos(f.burst > 0 ? 0.15 : 0.105)
-  const clear = !skill.teamwork || clearShot(f, wing, context, axis, aim)
-  if (viable && clear) shoot(f, axis, context)
+  if (viable) shoot(f, axis, context, skill.gun)
   else f.burst = 0
-  if (f.missiles <= 0 || !clear || aim.distance <= 250 || aim.distance >= 640) return null
-  if (Math.abs(wrapAngle(aim.yaw - j.yaw)) >= (skill.teamwork ? 0.3 : 0.145)) return null
-  if (!skill.teamwork && Math.cos(contact.j.yaw - j.yaw) < 0.75) return null
-  if (skill.teamwork && contact.committed) return null
-  if (skill.teamwork === 2 && aim.flight < 0.74 && alignment > 0.998) return null
+  if (!launch) return null
+  b.lock = 0
+  f.missiles--
+  f.launched++
+  f.nextLaunch = time + skill.missile.cooldown
+  contact.source.incomingAt = time
   return contact.source
 }

@@ -1,5 +1,5 @@
 import { defaults, sections } from '../controls.js'
-import { MAX_ENEMIES } from './aircraft.js'
+import { MAX_INITIAL_ENEMIES } from './aircraft.js'
 
 const settingsKey = 'sky-aces.settings.v1'
 const recordKey = 'sky-aces.record.v1'
@@ -36,8 +36,9 @@ function valueOf(control, saved) {
 
 export function loadSettings() {
   const saved = read(settingsKey)
+  if (!saved.repairVersion) delete saved.autoRepair
   const result = { ...defaults }
-  let slots = MAX_ENEMIES
+  let slots = MAX_INITIAL_ENEMIES
   for (const { controls } of sections) {
     for (const control of controls) {
       let value = valueOf(control, saved)
@@ -51,7 +52,7 @@ export function loadSettings() {
   return result
 }
 
-export const saveSettings = settings => write(settingsKey, settings)
+export const saveSettings = settings => write(settingsKey, { ...settings, repairVersion: 2 })
 
 export function loadRecord() {
   const saved = read(recordKey)

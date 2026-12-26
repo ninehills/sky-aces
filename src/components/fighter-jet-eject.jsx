@@ -74,7 +74,7 @@ export default function FighterJetEject({
   const [score, setScore] = useState({ total: 0, best: 0, chain: 0, banner: null })
   const [transmission, setTransmission] = useState(null)
   const [rewards, setRewards] = useState(null)
-  const [hull, setHull] = useState([1, 1]) // hits the jet will still take, of how many
+  const [hull, setHull] = useState([1, 1, 0])
   const hullRef = useRef('')
   // what is left to fire: rounds and missiles (max 0: no limit), and how far through reloading each is (0: it is not)
   const [ammo, setAmmo] = useState({
@@ -280,10 +280,11 @@ export default function FighterJetEject({
         lastScore = scene.score
         setScore(lastScore)
       }
-      const health = scene.hull + '/' + scene.hullMax
+      const repair = Math.floor(scene.repairProgress * 10)
+      const health = scene.hull + '/' + scene.hullMax + '/' + repair
       if (health !== hullRef.current) {
         hullRef.current = health
-        setHull([scene.hull, scene.hullMax])
+        setHull([scene.hull, scene.hullMax, repair])
       }
       {
         // (the bars of a reload move in twentieths: no more often than that is the readout redrawn)
@@ -318,7 +319,7 @@ export default function FighterJetEject({
           text: model.label,
           sub: model.hasRails
             ? `巡航 ${Math.round(model.speed)}　机炮 ${model.gunRate} 发/秒　导弹 ${model.missiles || '∞'}`
-            : '手动机头炮塔　四座自动炮塔',
+            : '前炮 ×3 同步射击　机尾、机腹自动防御',
         })
       }
       rescuing = scene.rescuing

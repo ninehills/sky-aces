@@ -15,7 +15,7 @@ export function RewardCatalog() {
       }}
     >
       <summary>查看 {rewards.length} 种效果</summary>
-      <p>直接击落敌机随机获得一种效果。同种限时效果刷新时间。每种友机最多一架，重复获得时满血重新入场。友机、清屏和奖励导弹的击落只计入战绩。</p>
+      <p>直接击落敌机随机获得一种效果。同种限时效果刷新时间。每种友机最多一架，重复获得时满血重新入场。友机和奖励导弹的击落计入战绩，不再抽取奖励。</p>
       {rewards.map((effect) => (
         <div key={effect.id} data-group={effect.group}>
           <PixelIcon name={effect.id} className="reward-icon" />
@@ -56,7 +56,7 @@ function ScoreBanner({ banner, score }) {
       <div className="score-title">
         <div>{banner.line}</div>
         <strong>{banner.title}</strong>
-        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}</span>
+        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}{banner.reinforcements > 0 && '　敌机 +' + banner.reinforcements}</span>
       </div>
       <Wings />
     </div>

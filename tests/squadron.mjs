@@ -48,6 +48,7 @@ function checkSelection() {
   const scene = createScene(fixed, undefined, () => byType.interceptor)
   scene.resize(270, 190)
   assert.equal(scene.aircraft.type, 'bomber')
+  assert.equal(scene.ammo.rounds, 1200)
   rescue(scene)
   assert.equal(scene.aircraft.type, 'bomber')
   scene.setParams(calm)
@@ -63,7 +64,7 @@ function checkSelection() {
   const { x, y, z } = scene.radar.me
   scene.setParams(fixed)
   assert.equal(scene.radar.me.turrets.length, 5)
-  assert.equal(scene.ammo.rounds, 540)
+  assert.equal(scene.ammo.rounds, 1080)
   assert.equal(scene.ammo.hasRails, false)
   scene.missile()
   assert.equal(scene.did.launched, 1)
@@ -126,7 +127,8 @@ for (const type of ['fighter', 'interceptor', 'bomber']) {
   scene.missile()
   advance(scene, 60)
   scene.setFire(false)
-  assert.equal(scene.did.rounds, model.gunRate)
+  assert.equal(scene.did.rounds, model.gunRate * (type === 'bomber' ? 3 : 1))
+  assert.equal(scene.ammo.rounds, model.ammo - scene.did.rounds)
   assert.equal(scene.did.launched, type === 'bomber' ? 0 : 1)
   scene.setParams({ ...formation, killRewards: false, missiles: 0, enemies: 3, bombers: 5, interceptors: 2 })
   for (const view of ['chase', 'cockpit', 'top']) {
@@ -136,11 +138,11 @@ for (const type of ['fighter', 'interceptor', 'bomber']) {
     scene.toggleView()
   }
   if (type === 'bomber') {
-    const [nose, ...automatic] = scene.radar.me.turrets
-    assert.equal(nose.manual, true)
-    assert.equal(nose.fired, model.gunRate)
-    assert.equal(automatic.length, 4)
-    assert.ok(automatic.every(t => !t.manual))
+    const forward = scene.radar.me.turrets.filter(t => t.manual)
+    const automatic = scene.radar.me.turrets.filter(t => !t.manual)
+    assert.deepEqual(forward.map(t => t.name), ['nose', 'left', 'right'])
+    assert.ok(forward.every(t => t.forward && t.fired === model.gunRate))
+    assert.deepEqual(automatic.map(t => t.name), ['tail', 'belly'])
     assert.ok(automatic.some(t => t.fired > 0))
     assert.equal(scene.ammo.hasRails, false)
     assert.equal(scene.radar.lock, -1)
@@ -200,10 +202,11 @@ function bomberDefense(aimAssist) {
   const scene = createScene(calm, undefined, () => byType.bomber)
   scene.resize(270, 190)
   rescue(scene)
-  scene.setParams({ ...formation, aimAssist, killRewards: false })
-  advance(scene, 60 * 14)
+  scene.setParams({ ...formation, bombers: 5, aimAssist, killRewards: false, weather: 'clear', clouds: 0 })
+  scene.setKeys(0.2, 0, false)
+  advance(scene, 60 * 32)
   const { me, foes } = scene.radar
-  assert.equal(me.turrets[0].fired, 0)
+  assert.ok(me.turrets.filter(t => t.forward).every(t => t.fired === 0))
   assert.ok(me.turrets.some(t => t.fired > 0))
   return { turrets: me.turrets, foes }
 }

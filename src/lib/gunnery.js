@@ -73,29 +73,80 @@ export function playerCannonSight(origin, player, climb, foes, lock, range, assi
   return { target, time, bore, impact, aim }
 }
 
-export function pointNoseGun(turret, ax, direction) {
-  if (!direction) {
-    turret.yaw = 0
-    turret.pitch = 0
-    return
-  }
-  const { fx, fy, fz } = direction
-  const across = fx * ax.rx + fy * ax.ry + fz * ax.rz
-  const forward = fx * ax.fx + fy * ax.fy + fz * ax.fz
-  const up = fx * ax.ux + fy * ax.uy + fz * ax.uz
-  turret.yaw = Math.atan2(across, forward)
-  turret.pitch = Math.atan2(up, Math.hypot(across, forward))
+export function fireFixed(j, gun, axis, scale, direction, convergence, time, fire) {
+  const side = gun.x * j.gunSide * scale
+  const along = gun.y * scale
+  const up = gun.z * scale
+  if (side < 0) j.flashL = time
+  else j.flashR = time
+  j.gunSide *= -1
+  const vx = direction.fx * convergence - axis.rx * side
+  const vy = direction.fy * convergence - axis.ry * side
+  const vz = direction.fz * convergence - axis.rz * side
+  const norm = 1 / Math.hypot(vx, vy, vz)
+  fire(
+    j.x + axis.rx * side + axis.fx * along + axis.ux * up,
+    j.y + axis.ry * side + axis.fy * along + axis.uy * up,
+    j.z + axis.rz * side + axis.fz * along + axis.uz * up,
+    vx * norm, vy * norm, vz * norm,
+  )
 }
 
-function solutionFor(mount, ax, origin, { j: lead, vz: climb }) {
-  const dx = lead.x - origin.x,
-    dy = lead.y - origin.y,
-    dz = lead.z - origin.z
-  const t = interceptTime(dx, dy, dz, lead.vx, lead.vy, climb, ENEMY_SHOT_SPEED)
-  const travel = Math.min(t, SHOT_LIFE)
-  const x = dx + lead.vx * travel,
-    y = dy + lead.vy * travel,
-    z = dz + climb * travel
+export function fireForward(j, turrets, axis, scale, direction, convergence, fire) {
+  const length = BARREL_LENGTH * scale
+  for (const turret of turrets) {
+    const { x, y, z, forward } = turret.mount
+    if (!forward) continue
+    const side = x * scale, height = z * scale
+    const vx = direction.fx * convergence - axis.rx * side - axis.ux * height
+    const vy = direction.fy * convergence - axis.ry * side - axis.uy * height
+    const vz = direction.fz * convergence - axis.rz * side - axis.uz * height
+    const norm = 1 / Math.hypot(vx, vy, vz)
+    const fx = vx * norm, fy = vy * norm, fz = vz * norm
+    const along = fx * axis.fx + fy * axis.fy + fz * axis.fz
+    const right = fx * axis.rx + fy * axis.ry + fz * axis.rz
+    const up = fx * axis.ux + fy * axis.uy + fz * axis.uz
+    turret.yaw = Math.atan2(right, along)
+    turret.pitch = Math.asin(clamp(up, -1, 1))
+    turret.flash = 0.075
+    turret.fired++
+    fire(
+      j.x + axis.rx * side + axis.fx * y * scale + axis.ux * height + fx * length,
+      j.y + axis.ry * side + axis.fy * y * scale + axis.uy * height + fy * length,
+      j.z + axis.rz * side + axis.fz * y * scale + axis.uz * height + fz * length,
+      fx, fy, fz,
+    )
+  }
+}
+
+export function cannonIntercept(dx, dy, dz, contact, muzzle) {
+  const { j, vz, turn } = contact
+  const speed = ENEMY_SHOT_SPEED
+  let t = Math.min(SHOT_LIFE, interceptTime(dx, dy, dz, j.vx, j.vy, vz, speed))
+  let x, y, z, vx, vy, flight
+  for (let i = 0; i < 4; i++) {
+    const angle = (turn || 0) * t
+    const sin = Math.sin(angle), cos = Math.cos(angle)
+    const along = Math.abs(angle) < 0.0001 ? t : sin / turn
+    const across = Math.abs(angle) < 0.0001 ? angle * t * 0.5 : (1 - cos) / turn
+    x = dx + j.vx * along - j.vy * across
+    y = dy + j.vy * along + j.vx * across
+    z = dz + vz * t
+    vx = j.vx * cos - j.vy * sin
+    vy = j.vy * cos + j.vx * sin
+    const length = Math.hypot(x, y, z) || 1
+    const radial = (x * vx + y * vy + z * vz) / length
+    flight = t + (length - muzzle - speed * t) / Math.max(20, speed - radial)
+    if (Math.abs(flight - t) < 0.0001 || (t === SHOT_LIFE && flight > t)) break
+    t = clamp(flight, 0, SHOT_LIFE)
+  }
+  return { x, y, z, vx, vy, flight }
+}
+
+function solutionFor(mount, ax, origin, target, length) {
+  const lead = target.j
+  const dx = lead.x - origin.x, dy = lead.y - origin.y, dz = lead.z - origin.z
+  const { x, y, z, flight: t } = cannonIntercept(dx, dy, dz, target, length)
   const across = x * ax.rx + y * ax.ry + z * ax.rz
   const forward = x * ax.fx + y * ax.fy + z * ax.fz
   const up = x * ax.ux + y * ax.uy + z * ax.uz
@@ -107,12 +158,14 @@ function solutionFor(mount, ax, origin, { j: lead, vz: climb }) {
   return { bearing, relative, pitch, reachable, time: t }
 }
 
-function aimTurret(turret, ax, origin, targets, dt) {
+function aimTurret(turret, ax, origin, targets, dt, length, focus) {
   const { mount } = turret
   let best
   for (const target of targets) {
     if (target.state !== 0 || target.visual < 0.35) continue
-    const next = solutionFor(mount, ax, origin, target)
+    if (target.range > 760) continue
+    const next = solutionFor(mount, ax, origin, target, length)
+    if (focus && focus === target.source) next.time -= 0.31
     if (!best || (next.reachable && !best.reachable) ||
         (next.reachable === best.reachable && next.time < best.time)) best = next
   }
@@ -125,19 +178,25 @@ function aimTurret(turret, ax, origin, targets, dt) {
   return reachable && Math.abs(angle(bearing - turret.yaw)) < 0.05 && Math.abs(pitch - turret.pitch) < 0.05
 }
 
-export function stepTurrets({ j, turrets, wob, serial }, ax, targets, scale, dt, fire) {
+export const defensiveFire = { burst: 3, rest: 3.1 }
+
+export function stepTurrets({ j, turrets, wob, serial, brain }, ax, targets, scale, dt, fire, pattern) {
+  const length = BARREL_LENGTH * scale
   let active = false
   for (const turret of turrets) {
     const { x, y, z } = turret.mount
     turret.flash = Math.max(0, turret.flash - dt)
-    if (turret.manual) continue
+    if (turret.mount.forward) {
+      if (!turret.flash) turret.yaw = turret.pitch = 0
+      continue
+    }
     turret.cooldown = Math.max(0, turret.cooldown - dt)
     const origin = {
       x: j.x + (x * ax.rx + y * ax.fx + z * ax.ux) * scale,
       y: j.y + (x * ax.ry + y * ax.fy + z * ax.uy) * scale,
       z: j.z + (x * ax.rz + y * ax.fz + z * ax.uz) * scale,
     }
-    if (!aimTurret(turret, ax, origin, targets, dt)) {
+    if (!aimTurret(turret, ax, origin, targets, dt, length, brain?.focus)) {
       turret.burst = 0
       continue
     }
@@ -149,12 +208,11 @@ export function stepTurrets({ j, turrets, wob, serial }, ax, targets, scale, dt,
     const vx = ax.rx * r + ax.fx * f + ax.ux * u
     const vy = ax.ry * r + ax.fy * f + ax.uy * u
     const vz = ax.rz * r + ax.fz * f + ax.uz * u
-    const length = BARREL_LENGTH * scale
     fire(origin.x + vx * length, origin.y + vy * length, origin.z + vz * length, vx, vy, vz, serial)
     turret.fired++
     turret.flash = 0.075
-    turret.burst = (turret.burst + 1) % 3
-    turret.cooldown = turret.burst ? 0.18 : 2.4 + (1 + Math.sin(wob + turret.fired + x)) * 0.7
+    turret.burst = (turret.burst + 1) % pattern.burst
+    turret.cooldown = turret.burst ? 0.18 : pattern.rest * (1 + Math.sin(wob + turret.fired + x) * 0.22)
   }
   return active
 }

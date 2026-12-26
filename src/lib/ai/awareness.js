@@ -1,16 +1,10 @@
 import { clamp, hash8, wrapAngle } from '../eject/math.js'
 
-export const skills = {
-  easy:   { interval: 0.63, pursuit: 0.32, track: 0.1, horizon: 0.3, spacing: 0, teamwork: 0, defensive: 0 },
-  medium: { interval: 0.25, pursuit: 0.91, track: 0.87, horizon: 0.9, spacing: 0.7, teamwork: 1, defensive: 1 },
-  hard:   { interval: 0.105, pursuit: 1, track: 1, horizon: 1.65, spacing: 1.35, teamwork: 2, defensive: 2 },
-}
-
 export function newPilot(slot, friendly) {
   return {
     level: '', mode: 'patrol', side: ((slot + Number(friendly)) & 1) ? -1 : 1,
     next: 0, decisions: 0, evades: 0, passes: 0, changes: 0,
-    focus: null, acquired: 0, seen: 0, contacts: [], pool: [], guard: false,
+    focus: null, acquired: 0, seen: 0, contacts: [], pool: [], guard: false, lock: 0, rollReady: 0,
     maneuver: '', until: 0, recover: 0, breakYaw: 0, breakAltitude: 0,
     threat: null, avoid: 0, climb: 0,
     searchUntil: 0, memory: { time: -Infinity, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
@@ -20,6 +14,7 @@ export function newPilot(slot, friendly) {
 export function resetOrders(pilot) {
   pilot.mode = 'patrol'
   pilot.focus = null
+  pilot.lock = 0
   pilot.memory.time = -Infinity
   pilot.searchUntil = 0
   for (const c of pilot.contacts) c.source = null
@@ -48,34 +43,38 @@ export function threatTo(contact, other) {
   return Math.max(0, (bearing - 0.82) / 0.18) * (1 - d / 550)
 }
 
-function evaluate(f, contact, wing, anchor, skill, time) {
+export function assignWing(wing, targets) {
+  for (const target of targets) target.pursuers = 0
+  for (const f of wing) {
+    const target = f.brain.focus
+    if (!f.state && f.type !== 'bomber' && target && target.pursuers >= 0) target.pursuers++
+  }
+}
+
+function evaluate(f, contact, player, skill, time) {
   const b = f.brain
-  const tracked = b.focus === contact.source
-  const relative = wrapAngle(contact.bearing - f.j.yaw)
-  let other = 0
-  for (const peer of wing) {
-    if (peer === f || peer.state !== 0 || peer.type === 'bomber' || !peer.atk) continue
-    if (peer.brain.focus === contact.source) other++
+  const target = contact.source
+  const tracked = b.focus === target
+  const others = Math.max(0, target.pursuers - Number(tracked && f.type !== 'bomber'))
+  contact.covered = others >= skill.formation && f.type !== 'bomber'
+  const front = Math.cos(contact.bearing - f.j.yaw)
+  const tail = Math.cos(contact.bearing - contact.j.yaw)
+  const wounded = 1 - target.hp / target.hpMax
+  let value = contact.range - front * (f.type === 'interceptor' ? 245 : 148)
+  value -= tail * 48 + wounded * (66 + skill.defensive * 55)
+  if (tracked) value -= time - b.acquired < 1.5 ? 235 : 104
+  if (f.friendly) {
+    const protect = threatTo(contact, player.j)
+    value += others * 250 + (contact.committed ? 480 : 0)
+    value -= protect * (335 + skill.priority)
+    if (target.brain.focus === player) value -= 75 + skill.defensive * 55
+  } else {
+    if (target === player) value -= skill.priority
+    value += Math.min(others, 6) * (108 - 28 * skill.defensive)
+    if (contact.covered) value += 190
   }
-  contact.covered = other >= 2 && f.type !== 'bomber'
-  if (!skill.teamwork) return contact.range + (contact.covered ? 1300 : 0)
-  const front = Math.cos(relative)
-  const protect = anchor ? threatTo(contact, anchor) : 0
-  const wounded = 1 - contact.source.hp / contact.source.hpMax
-  let value = contact.range - front * 145 + other * 155 - protect * 230 - wounded * 65
-  if (f.type === 'interceptor') value -= front * 195
-  if (tracked) value -= time - b.acquired < 2 ? 220 : 80
-  if (skill.teamwork === 2) {
-    let danger = 0
-    for (const peer of wing) {
-      if (peer !== f && peer.state === 0) danger = Math.max(danger, threatTo(contact, peer.j))
-    }
-    const tail = Math.cos(contact.bearing - contact.j.yaw)
-    value -= danger * 280 + protect * 260 + wounded * 95 + tail * 100
-    if (contact.committed) value += 410
-    if (f.type === 'interceptor' && contact.source.type === 'bomber') value -= 115
-  }
-  return value + (contact.covered ? 1300 : 0)
+  if (contact.range < 305 && front > 0.89) value -= 160
+  return value
 }
 
 function separation(f, peers, skill) {
@@ -126,16 +125,16 @@ export function scan(f, wing, targets, context, skill) {
     contact.serial = target.serial
     contact.range = range
     contact.bearing = Math.atan2(dx, -dy)
-    contact.committed = guided.some(m => m.on && !m.lost && (f.friendly ? targets[m.target] === target : (m.ally ?? player) === target))
+    contact.committed = f.friendly && guided.some(m => m.on && targets[m.target] === target)
     contact.j.x = contact.x = lead.x
     contact.j.y = contact.y = lead.y
     contact.j.z = contact.z = lead.z
     contact.j.yaw = lead.yaw
-    contact.j.vx = lead.vx * skill.pursuit
-    contact.j.vy = lead.vy * skill.pursuit
-    contact.vz = target.vz * skill.pursuit
-    contact.turn = skill.teamwork === 2 ? clamp(lead.yawRate, -1.2, 1.2) : 0
-    const score = evaluate(f, contact, wing, f.friendly ? player.j : null, skill, time)
+    contact.vx = lead.vx
+    contact.vy = lead.vy
+    contact.vz = target.vz
+    contact.turn = clamp(lead.yawRate, -2, 2) * skill.turnLead
+    const score = evaluate(f, contact, player, skill, time)
     if (score < best) {
       best = score
       selected = contact
@@ -149,20 +148,25 @@ export function scan(f, wing, targets, context, skill) {
   }
   const chosen = selected?.source ?? null
   if (selected) {
-    const { x, y, z, j, vz } = selected
-    Object.assign(b.memory, { time, x, y, z, vx: j.vx, vy: j.vy, vz })
+    const { x, y, z, vx, vy, vz } = selected
+    Object.assign(b.memory, { time, x, y, z, vx, vy, vz })
     b.searchUntil = 0
   } else if (b.focus?.state === 0 && targets.includes(b.focus)) {
     b.searchUntil = time + 1.5 + skill.defensive * 1.6
   }
   if (b.focus !== chosen) {
+    if (f.type !== 'bomber') {
+      if (b.focus) b.focus.pursuers = Math.max(0, b.focus.pursuers - 1)
+      if (chosen) chosen.pursuers++
+    }
     b.focus = chosen
+    b.lock = 0
     b.changes++
     b.acquired = time
     f.burst = 0
   }
   for (let i = b.contacts.length; i < b.pool.length; i++) b.pool[i].source = null
-  b.guard = !!selected?.covered
+  b.guard = !!selected?.covered && f.slot % 3 !== 0
   separation(f, wing, skill)
   return selected
 }
@@ -175,9 +179,13 @@ export function track(b, skill, time) {
     const j = c.j
     c.state = c.source.state
     if (c.state !== 0) continue
-    const arc = c.turn * follow * follow * 0.5
-    j.x = c.x + j.vx * follow - j.vy * arc
-    j.y = c.y + j.vy * follow + j.vx * arc
+    const angle = c.turn * follow
+    const arc = angle * follow * 0.5
+    j.x = c.x + c.vx * follow - c.vy * arc
+    j.y = c.y + c.vy * follow + c.vx * arc
+    const cos = Math.cos(angle), sin = Math.sin(angle)
+    j.vx = c.vx * cos - c.vy * sin
+    j.vy = c.vy * cos + c.vx * sin
     j.z = c.z + c.vz * follow
     if (b.focus === c.source) selected = c
   }

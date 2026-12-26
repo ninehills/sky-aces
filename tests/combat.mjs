@@ -111,7 +111,8 @@ function checkCombinations(scene) {
 }
 
 function checkTurrets() {
-  const scene = flight({ bombers: 1, playerType: 'fighter' })
+  const scene = flight({ bombers: 1, playerType: 'fighter', terrain: 'ocean', weather: 'clear', clouds: 0, autoRepair: false })
+  scene.setKeys(0.44, 0, false)
   const counts = [0, 0, 0, 0, 0]
   assert.deepEqual(
     scene.radar.foes[0].turrets.map((t) => t.name),
@@ -129,6 +130,9 @@ function checkTurrets() {
     hits += Number(events.includes('hit'))
     if (scene.did.out) ejected = true
     else if (ejected) rescued = true
+    const forward = foes[0].turrets.filter(t => t.forward)
+    assert.equal(forward.length, 3)
+    assert.ok(forward.every(t => t.fired === forward[0].fired && Math.abs(t.yaw) < 0.16))
     foes[0].turrets.forEach((t, i) => (counts[i] = Math.max(counts[i], t.fired)))
     if (frame % 120 === 0) scene.render()
   }

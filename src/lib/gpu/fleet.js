@@ -2,7 +2,7 @@ import { JET_H, JET_PIVOT_Y, JET_ENGINE_R, JET_ENGINE_Y } from '../jet-model.js'
 
 const MESH_WORDS = 64
 const PAINT_WORDS = 4 + 3 * 96
-const MAX_UNITS = 32
+const MAX_UNITS = 64
 const GROUP_SIZE = 64
 const ALL = 0x80000000
 
@@ -19,7 +19,7 @@ function array(device, label, Type, length) {
 export function createFleet(device) {
   const atlas = array(device, '机体体素', Float32Array, 32768 * 4)
   const meshes = array(device, '机身与部件变换', Float32Array, MESH_WORDS * MAX_UNITS * 10)
-  const jobs = array(device, '体素绘制批次', Uint32Array, 4096 * 2)
+  const jobs = array(device, '体素绘制批次', Uint32Array, MAX_UNITS * 96 * 2)
   const colors = array(device, '各机涂装', Uint32Array, PAINT_WORDS * MAX_UNITS)
   const samples = array(device, '机体采样位置', Float32Array, MAX_UNITS * 512 * 2)
   const floats = new Float32Array(colors.data.buffer)

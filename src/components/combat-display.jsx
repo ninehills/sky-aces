@@ -65,7 +65,9 @@ export function CombatDisplay({ transmission, note, step, rewards, weapons, inte
           <span className="hp-gauge" aria-label={`生命 ${hull[0]} / ${hull[1]}`}>
             <PixelIcon name="hull" />
             <span className="hp-ticks">
-              {Array.from({ length: hull[1] }, (_, i) => <i key={i} data-filled={i < hull[0]} />)}
+              {Array.from({ length: hull[1] }, (_, i) => (
+                <i key={i} data-filled={i < hull[0]} style={i === hull[0] ? { '--repair': hull[2] + 'px' } : undefined} />
+              ))}
             </span>
             {hull[0]}
           </span>
@@ -82,10 +84,10 @@ export function CombatDisplay({ transmission, note, step, rewards, weapons, inte
       {(rewards || score.banner) && weapons && !intel && !step && <RewardDisplay hud={rewards} score={score} />}
       {!buttons && (weapons || ammo.boosting || ammo.boostLevel < 12) && (
         <div className="ordnance pixel-box">
-          {weapons && <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '机头炮塔'} <AmmoReadout ammo={ammo} missile={false} /></span>}
+          {weapons && <span><PadKey index={2} /><PixelIcon name="gun" />{ammo.hasRails ? '机炮' : '前炮 ×3'} <AmmoReadout ammo={ammo} missile={false} /></span>}
           {weapons && (ammo.hasRails
             ? <span><PadKey index={1} /><PixelIcon name="missiles" scale={1} />导弹 <AmmoReadout ammo={ammo} missile /></span>
-            : <span className="auto-guns">自动炮塔 ×4</span>)}
+            : <span className="auto-guns">自动炮塔 ×2</span>)}
           {weapons && ammo.focused && <span className="aiming">精瞄</span>}
           <span className="boost-slot"><PadKey index={7} /><PixelIcon name="boost" scale={1} /><span>加力</span><BoostReadout ammo={ammo} /></span>
         </div>

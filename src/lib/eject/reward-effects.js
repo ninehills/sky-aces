@@ -1,4 +1,6 @@
 import { pack } from '../palette.js'
+import { BARREL_LENGTH, byType } from '../aircraft.js'
+import { drawBarrier, cockpitBarrier } from './shield.js'
 import { aircraftPlan } from '../airframes.js'
 import { axes } from './kinematics.js'
 import { wingtips } from './flight-effects.js'
@@ -15,7 +17,7 @@ const dark = pack(3, 78, 52)
 const cyan = pack(74, 246, 255)
 const blue = pack(60, 146, 255)
 const violet = pack(185, 133, 255)
-const pulseColors = { super: gold, clear: orange, shock: amber, jam: violet, supply: mint, afterburn: orange, salvo: amber, shield: cyan, immune: gold }
+const pulseColors = { super: gold, shock: amber, jam: violet, supply: mint, afterburn: orange, salvo: amber }
 
 export const HEAVY_TRACER = [white, orange]
 export const RAPID_TRACER = [white, gold]
@@ -66,30 +68,38 @@ function arc(frame, x, y, rx, ry, start, length, color, alpha) {
   }
 }
 
-function shield(frame, x, y, rx, ry, time, fade, hit) {
-  const pulse = 0.5 + Math.sin(time * 4.4) * 0.5
-  const span = Math.ceil(rx + 3)
-  for (let i = -span; i <= span; i++) {
-    const h = ry * Math.sqrt(Math.max(0, 1 - (i / (rx + 3)) ** 2))
-    for (let j = -Math.ceil(h); j <= h; j++) {
-      const r2 = (i / rx) ** 2 + (j / ry) ** 2
-      const rim = Math.abs(r2 - 1) * Math.min(rx, ry)
-      if (rim > 5 && r2 > 1) continue
-      const glow = Math.max(0, 1 - rim / 5)
-      const a = (0.045 + 0.1 * pulse + hit * 0.3) * r2 * r2 + glow * 0.45
-      if (a > 0.025) dot(frame, x + i, y + j, rim < 1 ? gold : amber, a * fade)
-    }
-  }
-  arc(frame, x, y, rx, ry, 0, TAU, gold, fade * (0.88 + pulse * 0.12))
+function plates(frame, x, y, rx, ry, extra, armor, flash, fade) {
+  const size = clamp(Math.round(ry * 0.16), 3, 7)
   for (let i = 0; i < 4; i++) {
-    const angle = i * TAU / 4 + time * 0.8
-    arc(frame, x, y, rx - 1, ry - 1, angle, 0.38, white, fade)
-    arc(frame, x, y, rx + 3, ry + 3, angle + 0.35, 0.17, gold, fade * 0.85)
-    star(frame, x + Math.cos(angle) * rx, y + Math.sin(angle) * ry, 2 + (i & 1), gold, fade)
+    const side = i % 2 ? 1 : -1
+    const above = i < 2 ? -1 : 1
+    const thickness = armor ? 4 : 3
+    if (!armor && extra <= i) continue
+    for (let v = 1; v <= size * 2; v++) {
+      const rim = rx - Math.floor(v * v / (size * 2.7))
+      for (let u = 0; u < thickness; u++) {
+        const lit = v === 1 || u === 0 || flash > 0.7
+        const reinforced = armor && u === thickness - 1
+        const color = lit ? white : extra > i && !reinforced ? cyan : blue
+        dot(frame, x + (rim - u) * side, y + above * v, color, fade * (lit ? 0.9 : 0.65))
+      }
+    }
   }
 }
 
-export function createRewardEffects(has) {
+function streak(frame, from, to, color, alpha) {
+  if (!from || !to) return
+  const dx = to.x - from.x, dy = to.y - from.y
+  const length = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))))
+  for (let n = 0; n < length; n++) {
+    const t = n / length
+    dot(frame, from.x + dx * t, from.y + dy * t, n === 0 ? white : color, alpha * (1 - t))
+  }
+}
+
+export function createRewardEffects(bonuses) {
+  const { has } = bonuses
+  let bearing = 0
   let healAge = Infinity
   let amount = 0
   let age = Infinity
@@ -118,9 +128,9 @@ export function createRewardEffects(has) {
     impact += dt
   }
 
-  function draw(frame, jet, sc, time, fade) {
+  function draw(frame, jet, sc, time, fade, light) {
     const boost = has('speed') || has('agility') || has('afterburn')
-    const attack = has('power') || has('rapid') || has('spread')
+    const attack = has('power') || has('rapid') || has('spread') || has('precision')
     const protection = has('immune') || has('armor') || has('shield')
     if (!boost && !attack && !protection && age > 1.6 && healAge > 1.9 && !has('jam')) return
     const center = frame.screenPoint(jet)
@@ -138,37 +148,53 @@ export function createRewardEffects(has) {
     const extent = [...wings, pos(0, plan.pivot, 0), pos(0, plan.pivot - plan.h, 5)].filter(Boolean)
     const rx = clamp(Math.max(...extent.map(p => Math.abs(x - p.x))) * 1.18 + 5, 12, frame.frameW * 0.55)
     const ry = clamp(Math.max(center.scale * sc * 12, ...extent.map(p => Math.abs(y - p.y))) * 1.16 + 5, 10, frame.frameH * 0.49)
-    if (has('immune')) shield(frame, x, y, rx, ry, time, fade, Math.max(0, 1 - impact * 4))
-    else if (protection) {
-      for (let i = 0; i < 8; i++) {
-        const angle = i * TAU / 8 + 0.15 + Math.sin(time * 1.6) * 0.07
-        arc(frame, x, y, rx, ry, angle, 0.46, has('shield') ? cyan : blue, fade)
-        arc(frame, x, y, rx - 1, ry - 1, angle + 0.1, 0.25, white, fade * (0.42 + Math.max(0, 0.55 - impact * 2)))
-      }
+    if (has('immune')) {
+      const span = Math.max(wing * center.scale * sc, ...extent.map(p => Math.hypot(x - p.x, y - p.y)))
+      const radius = clamp(span * 1.12 + 4, 12, Math.max(frame.frameW, frame.frameH) * 0.52)
+      drawBarrier(frame, center, radius, light, fade, impact, bearing)
+    } else if (protection) {
+      plates(frame, x, y, rx, ry, bonuses.hud.extra, has('armor'), 1 - impact * 2.6, fade)
     }
-    if (boost || attack) {
-      for (const [i, tip] of wings.entries()) {
-        if (!tip) continue
-        const sign = i ? 1 : -1
-        if (boost) {
-          const tint = has('afterburn') ? orange : has('speed') ? cyan : violet
-          for (let n = 0; n < 5; n++) {
-            const t = (time * 1.75 + n * 0.2) % 1
-            const end = pos((wing + t * 3) * sign, offset - 36 * t, height)
-            if (end) star(frame, end.x, end.y, n % 2 + 1, tint, fade * (1 - t))
-          }
-        }
-        if (attack) {
-          const tint = has('power') ? orange : gold
-          star(frame, tip.x, tip.y, 2 + (Math.floor(time * 10 + i) % 3), tint, fade)
-          const spot = pos((wing - 2) * sign, offset - 2, height + 1)
-          if (spot) dot(frame, spot.x, spot.y, tint, fade)
+    if (boost) {
+      for (const side of [-1, 1]) {
+        const hot = has('afterburn')
+        const color = hot ? orange : has('speed') ? cyan : violet
+        for (let n = 0; n < 3; n++) {
+          const t = (time * 1.85 + n / 3) % 1
+          const trail = k => pos((wing + 2 + (has('agility') ? k * 10 : 0)) * side, offset - 36 * k, height)
+          streak(frame, trail(t), trail(t + 0.33), color, fade * (1 - t))
         }
       }
     }
-    if (has('jam') && !has('immune')) {
-      const t = (time * 0.75) % 1
-      for (const a of [-0.45, Math.PI - 0.45]) arc(frame, x, y, rx + 16 * t, ry, a, 0.9, violet, fade * (1 - t))
+    if (attack) {
+      const gun = byType[jet.type].gun
+      const tint = has('power') ? orange : has('rapid') ? gold : cyan
+      const signal = (x, y, z) => {
+        const start = pos(x, y, z)
+        if (!start) return
+        if (has('power')) star(frame, start.x, start.y, 2, orange, fade * 0.9)
+        if (has('spread')) {
+          for (const side of [-1, 1]) streak(frame, start, pos(x + side * 4, y + 8, z), tint, fade)
+        }
+        if (has('rapid') || has('precision')) {
+          const lead = has('rapid') ? (time * 7 % 1) * 8 : 2
+          streak(frame, pos(x, y + lead, z), pos(x, y + lead + 7, z), tint, fade * 0.9)
+        }
+      }
+      if (jet.turrets.length) {
+        for (const { mount } of jet.turrets) {
+          if (mount.forward) signal(mount.x, mount.y + BARREL_LENGTH, mount.z)
+        }
+      } else {
+        signal(gun.x, gun.y, gun.z)
+        if (gun.x) signal(-gun.x, gun.y, gun.z)
+      }
+    }
+    if (has('jam')) {
+      for (let i = 0; i < 2; i++) {
+        const t = (time * 0.8 + i * 0.5) % 1
+        for (const a of [-0.48, Math.PI - 0.48]) arc(frame, x, y, rx + 23 * t, ry + 15 * t, a, 0.96, violet, fade * (1 - t))
+      }
     }
     const full = burst === 'super'
     const t = age / (full ? 1.55 : 0.72)
@@ -187,20 +213,18 @@ export function createRewardEffects(has) {
     if (healAge < 1.9) crosses(frame, x, y - ry * 0.42, rx, healAge, amount, fade)
   }
 
-  function cockpit(frame, time, fade) {
+  function cockpit(frame, fade) {
     const { W, H } = frame
-    const glow = (0.68 + Math.sin(time * 4) * 0.13) * fade
-    if (has('immune') || has('shield') || has('armor')) {
-      for (const offset of [0, Math.PI]) {
-        arc(frame, W * 0.5, H * 0.37, W * 0.33, H * 0.3, offset - 0.73, 1.46, has('immune') ? gold : cyan, glow)
-      }
+    if (has('immune')) cockpitBarrier(frame, fade, impact)
+    else if (has('shield') || has('armor')) {
+      plates(frame, W * 0.5, H * 0.37, W * 0.32, H * 0.26, bonuses.hud.extra, has('armor'), 1 - impact * 2.6, fade)
     }
     if (healAge < 1.9) crosses(frame, W * 0.5, H * 0.47, W * 0.29, healAge, amount, fade)
   }
 
   return {
     step, activate, heal, reset, draw, cockpit,
-    hit() { impact = 0 },
+    hit(direction) { bearing = direction; impact = 0 },
     get onGlass() { return healAge < 1.9 || has('immune') || has('shield') || has('armor') },
   }
 }

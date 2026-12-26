@@ -170,8 +170,10 @@ function stormCoverage() {
 }
 
 function cover() {
-  const scene = sortie({ enemies: 3, foeFire: true, killRewards: false }, null)
-  cruise(scene, 11.3, 60)
+  const scene = sortie({ enemies: 3, killRewards: false }, null)
+  cruise(scene, 9, 60)
+  scene.setParams({ ...base, enemies: 3, foeFire: true, killRewards: false })
+  cruise(scene, 2.3, 60)
   const pursuing = scene.radar.foes.filter(f => f.visible && f.ai.target != null).map(f => f.slot)
   assert.ok(pursuing.length)
   cruise(scene, 0.7, 60)

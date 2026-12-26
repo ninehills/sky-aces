@@ -1,18 +1,21 @@
-export const MAX_ENEMIES = 10
+export const MAX_INITIAL_ENEMIES = 10
 export const MAX_RATE = 60
+
+export const BARREL_LENGTH = 6
+const nose = { name: 'nose', x: 0, y: 31, z: 0, bearing: 0, forward: true }
 
 export const aircraft = [
   {
     type: 'fighter',
     prop: 'enemies',
     label: '普通战斗机',
-    detail: '机炮和导弹',
+    detail: '双翼固定机炮，交替前射',
     hp: 6,
     speed: 92,
     agility: 1,
     gunRate: 18,
     ammo: 300,
-    gunOffset: 9,
+    gun: { x: 9.5, y: 9.3, z: 0 },
     missiles: 6,
     reach: 19,
     colors: [
@@ -25,13 +28,13 @@ export const aircraft = [
     type: 'interceptor',
     prop: 'interceptors',
     label: '高速截击机',
-    detail: '高速突击，双发双垂尾',
+    detail: '机头固定机炮，高速突击',
     hp: 5,
     speed: 146,
     agility: 0.82,
     gunRate: 24,
     ammo: 240,
-    gunOffset: 8,
+    gun: { x: 0, y: 38, z: -1 },
     missiles: 8,
     reach: 28,
     colors: [
@@ -44,13 +47,13 @@ export const aircraft = [
     type: 'bomber',
     prop: 'bombers',
     label: '重型轰炸机',
-    detail: '五座炮塔，无导弹',
+    detail: '三门前炮联射，机尾与机腹自动防御',
     hp: 18,
     speed: 56,
     agility: 0.55,
     gunRate: 12,
-    ammo: 600,
-    gunOffset: 0,
+    ammo: 1200,
+    gun: { x: nose.x, y: nose.y + BARREL_LENGTH, z: nose.z },
     missiles: 0,
     reach: 48,
     colors: [
@@ -69,28 +72,30 @@ export function loadout(type, params) {
   const model = byType[type]
   const scaled = (key) => params[key] * model[key] / byType.fighter[key]
   const capacity = (key) => params[key] && model[key] ? Math.max(1, Math.round(scaled(key))) : 0
+  const volleySize = type === 'bomber' ? 3 : 1
   return {
     type,
+    volleySize,
     label: model.label,
     hp: model.hp,
     speed: scaled('speed'),
     agility: scaled('agility'),
     gunRate: Math.min(MAX_RATE, Math.max(1, Math.round(scaled('gunRate')))),
-    ammo: capacity('ammo'),
+    ammo: Math.round(capacity('ammo') / volleySize) * volleySize,
     missiles: capacity('missiles'),
     hasRails: model.missiles > 0,
-    gunOffset: model.gunOffset,
+    gun: model.gun,
   }
 }
 
 export function countAvailable(values, prop) {
-  return MAX_ENEMIES - aircraft.reduce((used, m) => used + (m.prop === prop ? 0 : values[m.prop]), 0)
+  return MAX_INITIAL_ENEMIES - aircraft.reduce((used, m) => used + (m.prop === prop ? 0 : values[m.prop]), 0)
 }
 
-export function roster(values) {
+export function initialRoster(values) {
   const types = []
   for (const { type, prop } of aircraft) {
-    const n = Math.min(MAX_ENEMIES - types.length, Math.max(0, Math.round(values[prop]) || 0))
+    const n = Math.min(MAX_INITIAL_ENEMIES - types.length, Math.max(0, Math.round(values[prop]) || 0))
     for (let i = 0; i < n; i++) types.push(type)
   }
   return types
@@ -99,14 +104,12 @@ export function roster(values) {
 const rad = Math.PI / 180
 
 export const turretMounts = [
-  { name: 'nose', x: 0, y: 31, z: 0, bearing: 0, arc: 83 * rad, low: -64 * rad, high: 61 * rad },
+  nose,
   { name: 'tail', x: 0, y: -32, z: 0, bearing: Math.PI, arc: 87 * rad, low: -63 * rad, high: 55 * rad },
   { name: 'belly', x: 0, y: 1, z: -6, bearing: 0, arc: Math.PI, low: -Math.PI / 2, high: -3 * rad },
-  { name: 'left', x: -20, y: 3, z: 2, bearing: -Math.PI / 2, arc: 86 * rad, low: -9 * rad, high: 79 * rad },
-  { name: 'right', x: 20, y: 3, z: 2, bearing: Math.PI / 2, arc: 86 * rad, low: -9 * rad, high: 79 * rad },
+  { name: 'left', x: -20, y: 10, z: 1, bearing: 0, forward: true },
+  { name: 'right', x: 20, y: 10, z: 1, bearing: 0, forward: true },
 ]
-
-export const BARREL_LENGTH = 6
 
 export function newTurrets() {
   return turretMounts.map((mount, index) => ({

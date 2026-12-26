@@ -1,10 +1,10 @@
 import {
-  JET_W, JET_L, JET_H, decodeJet,
+  JET_W, JET_L, JET_H,
   JET_PIVOT_K as PIV_K, JET_PIVOT_Y as PIV_Y,
   JET_ENGINE_A as ENGINE_A, JET_ENGINE_Y as ENGINE_Y, JET_ENGINE_R as ENGINE_R, JET_NOZZLE_K as NOZZLE_K,
 } from '../jet-model.js'
 import { byType } from '../aircraft.js'
-import { composeAircraft } from '../airframes.js'
+import { composeAircraft, fighterSlices } from '../airframes.js'
 import { createVoxelPainter } from '../voxel-sprite.js'
 import { axes } from './kinematics.js'
 import { clamp } from './math.js'
@@ -45,7 +45,7 @@ function compactSamples(xs, ys, count, limit) {
 
 function fighterGeometry() {
   // ── the jet's slices as lists of voxels
-  const slices = decodeJet()
+  const slices = fighterSlices()
   const sliceA = []
   const sliceB = []
   const sliceC = []

@@ -20,7 +20,7 @@ export const sections = [
     ],
   },
   {
-    title: '敌机编队',
+    title: '初始敌机编队',
     controls: aircraft.map(({ type, prop, label, detail }) => ({
       type,
       prop,
@@ -50,9 +50,9 @@ export const sections = [
       {
         prop: 'autoRepair',
         control: 'switch',
-        label: '自动回血（6 秒未受击后）',
+        label: '自动回血（每 6 秒 1 格）',
         keywords: '自动恢复生命 生命值 回复 维修 自愈',
-        default: false,
+        default: true,
         visibleWhen: { prop: 'weapons', equals: true },
       },
       {
@@ -302,7 +302,7 @@ export const sections = [
       {
         prop: 'chaseSize',
         control: 'slider',
-        label: '追尾时飞机占画面宽度的比例',
+        label: '追尾时飞机宽度比例（以战斗机为准）',
         min: 0.08,
         max: 0.4,
         step: 0.01,
