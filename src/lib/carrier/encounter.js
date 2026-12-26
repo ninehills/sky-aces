@@ -32,7 +32,7 @@ export function createEncounter(foes) {
     f.atk = false
   }
   return {
-    stage: 'withdraw', clock: 0, age: 0, nodes, drones, body, units, remaining: nodes.length,
+    stage: 'withdraw', arrival: -1, impactAt: -1, clock: 0, age: 0, nodes, drones, body, units, remaining: nodes.length,
     active: 0, deployed: 0, drop: 0.8, exposed: -1, tracking: -1, nextSite: 2, cool: 1.85, selected: -1,
     nextLaunch: 0, nextDrone: 3, droneLock: null, droneShots: 0, droneRounds: 0,
     alert: '', alertUntil: 0, ripple: -1, rippleX: 0, broken: -1, fallBurst: 0, impact: false, strike: {},
@@ -61,6 +61,7 @@ export function startCarrier(carrier, me, ceiling) {
     placeBattery(body, node, NODES[i])
   })
   carrier.units = [...nodes, body, ...drones]
+  carrier.arrival = 0
   changeStage(carrier, 'shield')
 }
 
@@ -130,7 +131,7 @@ function fall(carrier, ctx) {
   j.pitch = -0.58 * t * t
   j.roll = 0.08 * t + 0.56 * t ** 2
   const ground = ctx.groundAt(j.x, j.y)
-  j.z = Math.max(ground + 3, carrier.startHeight * (1 - t * t))
+  j.z = ground + 3 + Math.max(0, carrier.startHeight - ground - 3) * (1 - t * t)
   carrier.fallBurst -= ctx.dt
   if (carrier.fallBurst <= 0) {
     const n = Math.floor(age * 8)
@@ -139,8 +140,9 @@ function fall(carrier, ctx) {
     ctx.blast(pt.x, pt.y, pt.z, 2 + t * 2, 'blast')
     carrier.fallBurst = 0.16
   }
-  if (j.z > ground + 3) return
+  if (t < 1) return
   carrier.impact = true
+  carrier.impactAt = age
   for (let k = -4; k <= 4; k++) {
     const p = mount(body, carrier.strike, k * 48, chord(k * 48), 0)
     ctx.blast(p.x, p.y, ctx.groundAt(p.x, p.y) + 2, 4.2 + 2.8 * Math.cos(k * 0.4), 'blast')

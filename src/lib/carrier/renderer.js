@@ -2,7 +2,8 @@ import { pack } from '../palette.js'
 import { clamp } from '../eject/math.js'
 import { axes } from '../eject/kinematics.js'
 import { carrierModels } from './mesh.js'
-import { ENGINES, aft, thickness } from './layout.js'
+import { CHARGE } from './cinema.js'
+import { ENGINES, NODES, aft, chord, thickness } from './layout.js'
 import { createRaster } from './raster.js'
 
 const amber = pack(255, 176, 35), exposed = pack(99, 255, 233)
@@ -61,7 +62,8 @@ export function createCarrierRenderer() {
 
   function draw(frame, carrier, air, sunlight, time) {
     if (carrier.stage === 'withdraw' || carrier.impact || air.obscured && carrier.stage !== 'fall') return
-    const { body, nodes, clock } = carrier
+    const { body, nodes, arrival } = carrier
+    const clock = carrier.clock + Math.max(0, arrival)
     const j = body.j, ax = axes(j)
     const center = frame.project(j.x,j.y,j.z)
     const show = center && center.scale * 448 + 20
@@ -102,9 +104,41 @@ export function createCarrierRenderer() {
       if (drone.state || drone.opacity < 0.15) continue
       raster.model(models.drone,drone.j,axes(drone.j),Math.min(1,0.55 + drone.ttl*0.55),false,false)
     }
-    raster.flush(carrier)
-    if (!visible || falling) return
+    raster.flush(carrier, clock)
+    if (!visible) return
+    if (falling) {
+      for (let i = 0; i < 11; i++) {
+        const x = (i - 5) * 46
+        if (carrier.age < Math.abs(x) * 0.004) continue
+        place(pivot, j, ax, x, chord(x), thickness(x))
+        const p = frame.project(pivot.x, pivot.y, pivot.z)
+        if (!p) continue
+        const r = p.scale * (12 + 5 * Math.sin(i * 35 + carrier.age * 17))
+        for (let k = 6; k >= 0; k--) {
+          const tail = k + (carrier.age * 8 + i * 0.4) % 1
+          const col = k >= 4 ? pack(48, 41, 53) : k >= 2 ? copper : k ? orange : white
+          frame.ball(p.x + Math.sin(i * 4 + tail) * tail * p.scale * 3, p.y - tail * 11 * p.scale,
+            r * (0.65 + tail * 0.18), col, p.distance - 8, 256 - k * 24, true)
+        }
+      }
+      return
+    }
     for (const node of nodes) {
+      if (arrival >= 0) {
+        const t = arrival - CHARGE[node.slot]
+        if (t >= 0 && t < 0.66) {
+          const radius = 15 + 108 * t
+          arc(frame,node.j,ax,0,0,thickness(NODES[node.slot])+7,radius,radius,0,clock*5,white,255*(1-t/0.66))
+          const p = frame.project(node.j.x, node.j.y, node.j.z + 19)
+          if (p) {
+            const r = Math.max(1, (0.66-t) * p.scale * 17)
+            frame.ball(p.x, p.y, r, white, p.distance-16, 255, true)
+            frame.thread(p.x-r*5,p.y,p.x+r*5,p.y,white,p.distance-20,254)
+            frame.thread(p.x,p.y-3*r,p.x,p.y+r,amber,p.distance-20,240)
+          }
+        }
+        if (arrival < 5.8) continue
+      }
       if (!node.hp) {
         const t = clock + node.slot * 0.8
         flames(frame,node.j,t,8)

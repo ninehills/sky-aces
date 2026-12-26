@@ -102,7 +102,7 @@ function fly(type, level, seed) {
   const result = scene.match
   assert.equal(result.difficulty, level)
   assert.equal(result.rank, MAX_RANK)
-  assert.ok(events.has('carrier'))
+  for (const cue of ['carrier', 'enginePass', 'chargeField', 'shieldReady']) assert.ok(events.has(cue), cue)
   if (result.victory) {
     assert.deepEqual([...seen], [5, 4, 3, 2, 1, 0])
     assert.equal(result.objectivePoints, 7500)
@@ -139,6 +139,12 @@ function practice() {
   const battle = campaign.encounter
   assert.equal(battle.units.length, 0)
   advance(scene, 12, () => battle.stage === 'shield', () => {})
+  assert.equal(scene.movie, 'arrival')
+  const beforeFilm = [scene.match, scene.combatSeconds, scene.rewards, scene.boss]
+  for (let i = 0; i < 3 * hz; i++) scene.step(1 / hz)
+  assert.deepEqual([scene.match, scene.combatSeconds, scene.rewards, scene.boss], beforeFilm)
+  scene.skipFilm()
+  assert.equal(scene.movie, '')
   assert.equal(scene.boss.selected, 0)
   scene.selectNode()
   assert.equal(scene.boss.selected, -1)

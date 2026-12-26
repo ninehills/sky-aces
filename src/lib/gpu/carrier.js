@@ -1,4 +1,5 @@
 import { paint } from '../carrier/mesh.js'
+import { coating } from '../carrier/cinema.js'
 import { shieldBands } from '../carrier/layout.js'
 
 const STRIDE = 16
@@ -110,12 +111,12 @@ export function createCarrierBatch(driver, uniform, view) {
     count++
   }
 
-  function flush(carrier) {
+  function flush(carrier, clock) {
     if (!count) return
     const { j } = carrier.body
-    const mask = carrier.nodes.reduce((value, node, n) => value | (node.hp ? 1 << n : 0), 0)
+    const mask = coating(carrier)
     view.set([j.x - cam.x, j.y - cam.y, j.z - cam.alt, mask + 1,
-      Math.cos(j.yaw), Math.sin(j.yaw), carrier.clock * 73 % 380, carrier.clock - carrier.ripple,
+      Math.cos(j.yaw), Math.sin(j.yaw), clock * 73 % 380, carrier.clock - carrier.ripple,
       carrier.rippleX, shieldBands.inner, shieldBands.outer, 0], 188)
   }
 

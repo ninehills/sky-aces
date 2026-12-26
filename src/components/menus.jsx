@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
+import { version } from '../../package.json'
 import { aircraft, byType } from '../lib/aircraft.js'
 import { baseline, upgradedLoadout } from '../lib/perks.js'
 import { SortieBreakdown } from './sortie-breakdown.jsx'
@@ -140,6 +141,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
             <Command label="操作说明" icon="help" shortcut="I" padButton={10} onClick={() => setManual(true)} />
           </div>
           <Brand />
+          <small className="hangar-version">v{version}</small>
           <div className="launch-area">
             <GameModes mode={mode} normal={() => selectMode('normal')} challenge={challenge} />
             <div className="launch-line">

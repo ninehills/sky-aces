@@ -26,7 +26,7 @@ export function projectClouds(frame, air, layer, emit) {
         const distance = Math.sqrt(dx * dx + dy * dy)
         if (distance > span) continue
         const front = -dx * sin - dy * cos
-        if (front + r <= clip) continue
+        if (front + r <= clip || frame.cinematic && front - r < 275) continue
         const side = dx * cos - dy * sin
         if (Math.abs(side) > r + (1 + vQ * (front + r)) * maxSide) continue
         const alpha = Math.min(1, (span - distance) / 330) * bank.size

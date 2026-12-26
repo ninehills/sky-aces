@@ -19,7 +19,7 @@ export const NODE_HP = 56
 export const CARRIER_HP = 276
 export const MISSILE_DAMAGE = 10
 export const WITHDRAW_TIME = 3.6
-export const FALL_TIME = 5.6
+export const FALL_TIME = 7.1
 export const SHIELD_RADIUS = 18
 export const GUN_OFFSETS = [[-26, 12, 1], [26, 12, 1], [-25, -15, -1], [25, -15, -1]]
 export const chord = x => 40 - Math.abs(x) * 0.36

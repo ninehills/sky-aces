@@ -11,6 +11,15 @@ export function carrierCue(mixer, name, pan, level) {
       mixer.play('flyby', 'air', 0.37, 0.64, -0.48, 0.11)
       mixer.play('ignition', 'world', 0.27, 0.63, 0.42, 0.36)
       break
+    case 'enginePass':
+      mixer.play('flyby', 'air', 0.51, 0.58, 0.78, 0)
+      mixer.play('rumble', 'world', 0.39, 0.68, -0.56, 0.11)
+      break
+    case 'shieldReady':
+      mixer.play('arc', 'world', 0.38, 0.57, 0, 0)
+      mixer.play('shield', 'alerts', 0.51, 0.7, 0, 0.04)
+      mixer.signal(194, 51, 0.15, 1.1, 0, 0, 'world')
+      break
     case 'chargeField':
       for (const side of [-1, 1]) {
         mixer.play('arc', 'world', 0.26, 0.68, side * 0.56, 0.12)

@@ -1,6 +1,7 @@
 import { pack } from '../palette.js'
 import { blend } from '../eject/pixels.js'
 import { paint } from './mesh.js'
+import { coating } from './cinema.js'
 import { shieldZone } from './layout.js'
 
 const edge = pack(8,18,35)
@@ -140,7 +141,7 @@ export function createRaster() {
     }
   }
 
-  function flush(carrier) {
+  function flush(carrier, clock) {
     const { W, trails, fb, zbuf, atmosphere, vQ, rowLo, rowHi, colLo, colHi } = view
     if (right <= left) return
     const { cam, vCx, vCy, vYaw, vS, vTan } = view
@@ -149,9 +150,9 @@ export function createRaster() {
     const s = Math.sin(j.yaw), c = Math.cos(j.yaw)
     const localX = (cam.x-j.x)*c + (cam.y-j.y)*s
     const localY = (cam.x-j.x)*s - (cam.y-j.y)*c
-    const tick = carrier.clock * 73
+    const tick = clock * 73
     const pulseAge = carrier.clock - carrier.ripple
-    const mask = carrier.nodes.reduce((value, node, n) => value | (node.hp ? 1 << n : 0), 0)
+    const mask = coating(carrier)
     const x0 = Math.max(left-1, colLo), x1 = Math.min(right+1, colHi)
     const y0 = Math.max(top-1, rowLo), y1 = Math.min(bottom+1, rowHi)
     for (let row = y0; row < y1; row++) {

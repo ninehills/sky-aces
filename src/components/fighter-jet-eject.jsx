@@ -8,6 +8,7 @@ import { capture, Command, PauseMenu } from './menus.jsx'
 import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
 import { MAX_STAMINA, standardRoll } from '../lib/eject/roll.js'
+import { CarrierCinema, filmCue } from './carrier-cinema.jsx'
 import { CarrierHud } from './carrier-hud.jsx'
 import { FlightInstruments } from './flight-instruments.jsx'
 import { CombatDisplay } from './combat-display.jsx'
@@ -52,6 +53,7 @@ export default function FighterJetEject({
 }) {
   // the sound waits for a click, a touch or a key before it may start
   const soundRef = useRef(session.noise)
+  const [cue, setCue] = useState('')
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(false)
   const blockedRef = useRef(false)
@@ -255,6 +257,7 @@ export default function FighterJetEject({
     let lastCall = null
     let lastCareer = null
     let lastPromotion = 0
+    let lastCue = ''
     let lastRewards = null
     let lastScore = null
     let rescuing = false
@@ -380,9 +383,17 @@ export default function FighterJetEject({
           sub: '',
         })
       }
+      const clip = filmCue(scene)
+      const changed = clip !== lastCue
+      if (changed) {
+        lastCue = clip
+        setCue(clip)
+      }
       output.render(now, blockedRef.current)
-      instruments.current?.(scene, now, force)
-      objective.current?.(scene, now, force)
+      if (!clip) {
+        instruments.current?.(scene, now, force || changed)
+        objective.current?.(scene, now, force || changed)
+      }
       if (scene.ended) {
         cancelAnimationFrame(raf)
         finishRef.current(scene.match, false)
@@ -428,6 +439,13 @@ export default function FighterJetEject({
         return
       }
       if (pausedRef.current || scene.promotion || typing(e)) return
+      if (scene.movie) {
+        if (plain && (e.code === 'Enter' || e.code === 'Space')) {
+          e.preventDefault()
+          scene.skipFilm()
+        }
+        return
+      }
       wakeRef.current()
       pad.release()
       if (e.code === 'KeyI' && plain) {
@@ -517,7 +535,7 @@ export default function FighterJetEject({
   }, [menu])
   useEffect(() => {
     const scene = sceneRef.current
-    if (!blocked) {
+    if (!blocked && !cue) {
       wrapRef.current?.focus({ preventScroll: true })
       return
     }
@@ -530,7 +548,7 @@ export default function FighterJetEject({
     setBoosting(false)
     setShooting(false)
     needsFrame.current = true
-  }, [blocked])
+  }, [blocked, cue])
   const toScene = (e) => {
     const r = canvasRef.current.getBoundingClientRect()
     const { width, height } = sceneRef.current
@@ -621,19 +639,20 @@ export default function FighterJetEject({
     sceneRef.current?.loop()
     wrapRef.current?.focus({ preventScroll: true })
   }
+  const locked = blocked || !!cue
   return (
     <div
       ref={wrapRef}
       tabIndex={0}
       className="flight-screen" data-promoting={!!promotion && !menu} data-paused={blocked} data-input={device}
       onContextMenu={(e) => e.preventDefault()}
-      onPointerEnter={() => !blocked &&
+      onPointerEnter={() => !locked &&
         wrapRef.current?.focus({
           preventScroll: true,
         })
       }
       onPointerMove={(e) => {
-        if (blocked) return
+        if (locked) return
         if (e.pointerType === 'mouse' && e.button === 2) {
           fire(!!(e.buttons & 2))
           return
@@ -653,7 +672,7 @@ export default function FighterJetEject({
         sceneRef.current?.pointerMove(x, y)
       }}
       onPointerDown={(e) => {
-        if (blocked) return
+        if (locked) return
         wake()
         const [x, y] = toScene(e)
         if (byFinger(e)) {
@@ -673,7 +692,7 @@ export default function FighterJetEject({
         })
       }}
       onPointerUp={(e) => {
-        if (blocked) return
+        if (locked) return
         if (byFinger(e)) endFinger(e, true)
         else if (e.button === 0) sceneRef.current?.release()
         else if (e.button === 2) fire(false)
@@ -701,7 +720,8 @@ export default function FighterJetEject({
       <canvas ref={screenRef} className="gpu-output" aria-hidden="true" hidden />
       <canvas ref={fireRef} aria-hidden="true" />
       <output ref={statsRef} hidden={!params.showPerformance} className="performance pixel-box" aria-live="off" />
-      {!blocked && (
+      {cue && <CarrierCinema cue={cue} skip={() => sceneRef.current?.skipFilm()} />}
+      {!locked && (
         <div className="help-actions" {...capture}>
           {showHint && <Command label="操作说明" shortcut="I" padButton={10} icon="help" onClick={() => openIntel(true)} />}
           {(showHint || step) && <Command label={step ? '结束训练' : '教程'} icon={step ? 'close' : 'training'} shortcut="T" padButton={8} show
@@ -727,6 +747,7 @@ export default function FighterJetEject({
       {step && (
         <TutorialCard step={step} flyer={flyerNow()} invertY={params.invertY} skipStep={skipStep} />
       )}
+      {!cue && <>
       <CarrierHud ref={objective} scene={sceneRef} />
       <FlightInstruments ref={instruments} touch={buttons} radar={params.tacticalRadar && params.view !== 'cockpit'} combat={!step} />
       {!step && params.weapons && (
@@ -742,7 +763,8 @@ export default function FighterJetEject({
         transmission={radio && transmission} note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}
       />
-      {buttons && !blocked && (
+      </>}
+      {buttons && !locked && (
         <TouchControls
           nextView={nextView} loop={loop} roll={() => sceneRef.current?.roll()} boosting={boosting} boostOn={boostOn} boostOff={boostOff}
           shooting={shooting} gunOn={gunOn} gunOff={gunOff} missileTap={missileTap}

@@ -50,7 +50,8 @@ import { assignWing } from '../ai/awareness.js'
 import { createCommand } from '../ai/ranks.js'
 import { createCarrierRenderer } from '../carrier/renderer.js'
 import { createEncounter, stepEncounter, damageStructure, encounterReport, selectNode } from '../carrier/encounter.js'
-import { hullContact, shieldZone, FALL_TIME, WITHDRAW_TIME } from '../carrier/layout.js'
+import { cameraShot, film, skipFilm, stepArrival } from '../carrier/cinema.js'
+import { hullContact, shieldZone, WITHDRAW_TIME } from '../carrier/layout.js'
 import { createCareer, MAX_RANK, MAX_ENEMIES, PROTECTION } from '../career.js'
 import { baseline, trainPilot, upgradedLoadout, ROLL_WARNING } from '../perks.js'
 import { createCrashSites } from './crash-sites.js'
@@ -2951,27 +2952,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     stepEncounter(carrier, { dt, groundAt, blast: blastAt, sound })
     stepWreckage(dt)
     for (const b of blasts) if (b.on && (b.t += dt) > 1.5) b.on = false
-    const j = carrier.body.j
-    const t = carrier.age / FALL_TIME
-    cam.x = j.x
-    cam.y = j.y
-    cam.alt = j.z
-    vYaw = -j.yaw + 0.55 + t * 0.88
-    vCos = Math.cos(vYaw)
-    vSin = Math.sin(vYaw)
-    vQ = 1 / (680 + 180 * t)
-    vS = Math.min(W / 800, H / 450) * (1.06 - 0.17 * t)
-    vCx = W >> 1
-    vCy = H * 0.53
-    vTan = vLean = 0.32 + 0.18 * t
-    vC = 1
-    vK = vRoll = jetFade = 0
   }
 
   function step(dtRaw) {
     if (ended() || pending()) return
     // the clock, and the time things happen in: the same, but for the moment after a missile is thrown off
     const real = clamp(dtRaw, 0, 0.05)
+    if (carrier?.arrival >= 0) return stepArrival(carrier, real, sound)
     if (falling()) return stepVictory(real)
     daylight.advance(real, p)
     climate.advance(real, drill ? trainingSky : p, daylight.current(p), pilotRegion())
@@ -3361,14 +3348,15 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     return project(x, y, z) ? { ...projected } : null
   }
 
-  function drawWorld(gpu, rolled, z0) {
+  function drawWorld(gpu, rolled, z0, shot, sky) {
     const frame = {
+      cinematic: !!shot, ball,
       W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, frameW, frameH, thread, box, screenPoint, project,
       cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, vYaw, fleet: gpu?.fleet, carrierBatch: gpu?.carrier, trails: gpu?.trails, barrier: gpu?.barrier,
     }
-    projectFlash(frame, air)
+    if (!shot) projectFlash(frame, air)
     if (gpu) {
-      gpu.begin(frame, { p, time, introT, jets, wreck, carrier, scale: jetSize(), world, terrain, post, sunlight, air, clouds, rolled, vRoll, turnY })
+      gpu.begin(frame, { p, time, introT, jets, wreck, carrier, scale: jetSize(), world, terrain, post, sunlight, air: sky, clouds, rolled, vRoll, turnY })
       if (!gpuLayers) {
         z0.fill(1e9)
         sheetZ.fill(1e9)
@@ -3377,25 +3365,36 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       fb.fill(0, rowLo * W, rowHi * W)
     } else {
       gpuLayers = false
-      terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize(), air })
-      terrain.drawSky(frame, world.skyline(cam.x, cam.y), time, air)
-      software.paint(frame, { air, clouds, sunlight, time, world })
+      terrain.drawWorld(frame, { p, time, introT, jets, wreck, scale: jetSize(), air: sky })
+      terrain.drawSky(frame, world.skyline(cam.x, cam.y), time, sky)
+      software.paint(frame, { air: sky, clouds, sunlight, time, world })
       frame.atmosphere = software
     }
-    if (p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
-    sites.draw(frame, time, air, sunlight)
-    drawWake(frame, { wake, time, sunlight, world, sc: jetSize() })
-    drawSmoke(frame, { smoke, time, darkness: sunlight.night })
+    if (!shot && p.trails) drawTrails(frame, { jets, wreck, jetFade, trailPal, time })
+    if (!shot) {
+      sites.draw(frame, time, air, sunlight)
+      drawWake(frame, { wake, time, sunlight, world, sc: jetSize() })
+    }
+    if (!shot || falling()) drawSmoke(frame, { smoke, time, darkness: sunlight.night })
     // far jets first
     worldLayer = frame.trails
     if (carrier) {
       drawCarrier ??= createCarrierRenderer()
-      drawCarrier(frame, carrier, air, sunlight, time)
+      drawCarrier(frame, carrier, sky, sunlight, time)
     }
-    drawWreckage()
-    drawBolt(frame, air, p.flash)
+    if (!shot || falling()) drawWreckage()
+    if (!shot) drawBolt(frame, air, p.flash)
     gpu?.backdrop(frame)
     worldLayer = null
+    if (shot) {
+      if (falling()) {
+        worldLayer = frame.trails
+        drawWeapons()
+        gpu?.weapons(frame)
+        worldLayer = null
+      }
+      return false
+    }
     const wobble = rattle(rollDenied, p.shake)
     const squad = wobble ? [{ ...jets[0], roll: jets[0].roll + wobble }, ...jets.slice(1)] : jets
     if (!falling()) planes.draw(frame, {
@@ -3427,8 +3426,36 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function render(gpu) {
     if (W === 0) return bytes
     if (daylight.sample(p) !== sunlight) rebuildPalettes()
-    if (!falling()) updateView()
-    vaporMotion(air, cam, vYaw, speedNow)
+    if (!film(carrier)) {
+      updateView()
+      vaporMotion(air, cam, vYaw, speedNow)
+      return renderFrame(gpu, null, air)
+    }
+    // 镜头切换只改变本帧的投影，保留玩家操作和下一步物理计算使用的视角。
+    const saved = [cam.x, cam.y, cam.alt, vYaw, vCos, vSin, vQ, vS, vCx, vCy, vTan, vC, vK, vRoll]
+    const shot = cameraShot(carrier, W, H, p.shake)
+    cam.x = shot.x
+    cam.y = shot.y
+    cam.alt = shot.alt
+    vYaw = shot.yaw
+    vCos = Math.cos(vYaw)
+    vSin = Math.sin(vYaw)
+    vQ = shot.q
+    vS = shot.scale
+    vCx = shot.cx
+    vCy = shot.cy
+    vTan = shot.tilt
+    vC = 1
+    vK = vRoll = 0
+    try {
+      const sky = { ...air, whiteout: 0, mist: 0, obscured: false, bolt: null, flash: 0 }
+      return renderFrame(gpu, shot, sky)
+    } finally {
+      [cam.x, cam.y, cam.alt, vYaw, vCos, vSin, vQ, vS, vCx, vCy, vTan, vC, vK, vRoll] = saved
+    }
+  }
+
+  function renderFrame(gpu, shot, sky) {
     frameW = W
     frameH = H
     flameOut.count = 0
@@ -3474,7 +3501,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     }
     let cockpitSheet
     try {
-      cockpitSheet = drawWorld(gpu, rolled, z0)
+      cockpitSheet = drawWorld(gpu, rolled, z0, shot, sky)
     } finally {
       worldLayer = null
       if (rolled) {
@@ -3504,13 +3531,13 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         }
       }
     }
-    drawRain(fb, W, H, air, speedNow, vYaw, vRoll, vC + vK, vK)
+    drawRain(fb, W, H, sky, shot ? 32 : speedNow, vYaw, vRoll, vC + vK, vK)
     if (rolled) {
       if (vK > 0.5 && ej === EJ_FLY) effects.cockpit({ W, H, fb, visor: gpu?.visor }, cockpitIn())
       drawCockpitView(gpu, cockpitSheet)
     }
-    if (p.weapons && ej === EJ_FLY && time - impact.time < 0.62) drawDamage({ W, H, vYaw, vK, thread }, impact, time)
-    if (threatT <= 90 && ej === EJ_FLY) drawThreat({
+    if (!shot && p.weapons && ej === EJ_FLY && time - impact.time < 0.62) drawDamage({ W, H, vYaw, vK, thread }, impact, time)
+    if (!shot && threatT <= 90 && ej === EJ_FLY) drawThreat({
       W, H, vK, time, lead: jets[0], threatT, threatFrom, screenPoint, thread,
     })
     // the finish: an explosion's flash, glow, colour, darkened corners, grain
@@ -3518,7 +3545,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     look.vivid = p.vivid + 0.35 * slowAmt
     look.vignette = p.vignette + 0.6 * slowAmt
     look.grain = p.grain
-    look.flash = flash * clamp(p.flash, 0, 1)
+    look.flash = (shot ? shot.flash : flash) * clamp(p.flash, 0, 1)
     if (gpu) gpu.present(fb, look)
     else post.apply(fb, W, H, look)
     return bytes
@@ -3575,6 +3602,9 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get kills() { return score.hud.total },
     get score() { return score.hud },
     get ended() { return ended() },
+    get movie() { return film(carrier) },
+    get filmTime() { return carrier?.arrival >= 0 ? carrier.arrival : carrier?.age ?? 0 },
+    skipFilm() { skipFilm(carrier, sound) },
     get match() {
       const battle = campaign.encounter
       return {
@@ -3759,6 +3789,10 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       audio.slow = slowAmt
       audio.threat = threatT > 90 ? 0 : threatT <= PARRY * 0.85 ? 1 : clamp(1 - threatT / 3.5, 0.05, 0.95)
       audio.lock = lockOn < 0 || !armed() ? 0 : Math.max(0.02, Math.min(1, lockT / stats.lockTime))
+      if (film(carrier)) {
+        audio.jet = 0.22
+        audio.gun = audio.alarm = audio.threat = audio.lock = audio.slow = 0
+      }
       return audio
     },
     /** the things that have happened since this was last asked, for the sound; asking empties the list */

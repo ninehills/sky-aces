@@ -30,6 +30,11 @@ export function gamepadFlight(scene, triggers, sendKeys, actions) {
     if (!frame) return release()
     if (frame.edge) actions.wake()
     if (frame.pressed(9)) return actions.pause()
+    if (scene.movie) {
+      release()
+      if (frame.pressed(0)) scene.skipFilm()
+      return
+    }
     if (frame.pressed(10)) return actions.help()
     if (frame.pressed(8)) return actions.train()
     if (frame.pressed(11)) actions.skip()
