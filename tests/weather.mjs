@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { generateMap } from '../src/lib/eject/world.js'
 import { dogfight } from './encounter.mjs'
+import { DIAMETER } from '../src/lib/eject/radar.js'
 import { weatherNames } from '../src/lib/weather/climate.js'
 
 const base = {
@@ -182,6 +183,8 @@ function cover() {
   assert.equal(scene.sight.target, -1)
   const active = scene.radar.foes.filter(f => f.state === 0)
   assert.ok(active.every(f => !f.visible && f.ai.target == null))
+  assert.equal(scene.paintRadar(new Uint32Array(DIAMETER ** 2)).count, active.length)
+  assert.equal(scene.radar.lock, -1)
   const search = active.filter(f => pursuing.includes(f.slot))
   assert.ok(search.length && search.every(f => f.ai.mode === 'search'))
   assert.equal(scene.kills, 0)

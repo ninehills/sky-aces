@@ -38,14 +38,17 @@ fn over(front: vec4f, back: vec4f) -> vec4f {
 fn scopeColor(point: vec2i) -> vec4f {
   let p = vec2f(point - (vec2i(view.scope.zw) >> vec2u(1)));
   let axis = vec2f(cos(view.scan.w), sin(view.scan.w));
-  let pos = view.scan.yz + (axis * p.x + vec2f(-axis.y, axis.x) * p.y) * view.scan.x;
-  let m = material(terrainPoint(pos));
   let radius = min(view.scope.z, view.scope.w) * 0.47;
   let d = length(p);
+  if (d > radius + 0.5) { return unpack4x8unorm(crt[u32(point.y & 1)]); }
+  let reach = max(2.0, radius - 3.0);
+  let units = view.scan.x / (reach + radarFocus * max(0.0, reach - d));
+  let pos = view.scan.yz + (axis * p.x + vec2f(-axis.y, axis.x) * p.y) * units;
+  let m = material(terrainPoint(pos));
   let ring = min(abs(d - radius), min(abs(d - 0.66 * radius), abs(d - 0.33 * radius))) < 0.5;
   var tone = select(u32(point.y & 1), 1u, m >= 2u);
-  if (m >= 4u) { tone = select(3u, 4u, m >= 12u || ring); }
-  else if (ring || p.x == 0.0 || p.y == 0.0) { tone = 2u; }
+  if (m >= 4u || p.x == 0.0 || p.y == 0.0) { tone = 2u; }
+  if (m >= 12u || ring) { tone = 3u; }
   if (d <= radius && d > 0.0) {
     let tau = 6.283185307;
     let delta = fract((view.origin.w * 1.6 - atan2(p.x, -p.y)) / tau) * tau;

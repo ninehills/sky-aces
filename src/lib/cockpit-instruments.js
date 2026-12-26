@@ -1,5 +1,6 @@
 import { rgb, CRT, LAMP, WHITE } from './cockpit-art.js'
 import { blend as mix } from './eject/pixels.js'
+import { RADAR_RANGE, createRadarPlot, radarUnits } from './eject/contacts.js'
 import { clamp, hash8 as hash } from './eject/math.js'
 
 const SKY = rgb(70, 140, 224)
@@ -22,9 +23,10 @@ function glass(v, { x: x0, y: y0, w, h }) {
   }
 }
 
-function radarGrid(r) {
+function radarGrid(r, radius) {
   const mask = new Uint8Array(r.w * r.h)
   const angles = new Float32Array(mask.length)
+  const units = new Float32Array(mask.length)
   const rad = Math.min(r.w, r.h) * 0.47
   for (let y = 0, i = 0; y < r.h; y++) {
     const dy = y - (r.h >> 1)
@@ -33,27 +35,33 @@ function radarGrid(r) {
       const d = Math.sqrt(dx * dx + dy * dy)
       if (dx === 0 || dy === 0) mask[i] = 1
       if (Math.abs(d - rad) < 0.5 || Math.abs(d - rad * 0.66) < 0.5 || Math.abs(d - rad * 0.33) < 0.5) mask[i] = 2
+      if (d > rad + 0.5) mask[i] = 3
+      units[i] = radarUnits(d, radius)
       angles[i] = d > rad ? -10 : (Math.atan2(dx, -dy) + Math.PI * 2) % (Math.PI * 2)
     }
   }
-  return { mask, angles }
+  return { mask, angles, units }
 }
 
 function drawRadar(v, art, live) {
   const r = art.radar
   const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1)
-  const zoom = 9 / art.s
+  const radius = Math.max(2, Math.min(r.w, r.h) * 0.47 - 3)
   const sweep = (live.time * 1.6) % (Math.PI * 2)
-  if (live.scope) live.scope(r.x + v.ox, r.y + v.oy, r.w, r.h, zoom)
+  if (live.scope) live.scope(r.x + v.ox, r.y + v.oy, r.w, r.h, RADAR_RANGE)
   else {
-    const { mask, angles } = r.grid ??= radarGrid(r)
+    const { mask, angles, units } = r.grid ??= radarGrid(r, radius)
     for (let y = 0, i = 0; y < r.h; y++) {
-      const ahead = ((r.h >> 1) - y) * zoom
+      const ahead = (r.h >> 1) - y
       for (let x = 0; x < r.w; x++, i++) {
-        const m = live.land((x - (r.w >> 1)) * zoom, ahead)
-        let tone = m >= 3 ? 4 : m === 2 ? 3 : m === 1 ? 1 : y & 1
-        if (mask[i] && m < 2) tone = 2
-        else if (mask[i] === 2) tone = 4
+        if (mask[i] === 3) {
+          v.put(r.x + x, r.y + y, CRT[y & 1])
+          continue
+        }
+        const m = live.land((x - (r.w >> 1)) * units[i], ahead * units[i])
+        let tone = m >= 3 ? 3 : m === 2 ? 2 : m === 1 ? 1 : y & 1
+        if (mask[i] === 1 && m < 2) tone = 2
+        if (mask[i] === 2) tone = 3
         let da = sweep - angles[i]
         if (da < 0) da += Math.PI * 2
         if (da < 0.12) tone = 5
@@ -62,15 +70,20 @@ function drawRadar(v, art, live) {
       }
     }
   }
-  for (let i = 0; i + 1 < live.blips.length; i += 2) {
-    const bx = mx + Math.round(live.blips[i] / zoom)
-    const by = my - Math.round(live.blips[i + 1] / zoom)
-    if (bx > r.x + 1 && bx < r.x + r.w - 2 && by > r.y + 1 && by < r.y + r.h - 2) v.box(bx, by, bx + 2, by + 2, i < live.friendlyBlips ? rgb(95, 205, 255) : rgb(255, 117, 100))
-  }
   for (const [ox, oy] of [[0, -2], [0, -1], [-1, 0], [0, 0], [1, 0], [-2, 1], [2, 1]]) v.put(mx + ox, my + oy, CRT[5])
   for (let i = 0; i < 3; i++) v.box(r.x + 3, r.y + 3 + i * 3, r.x + 3 + (i === 1 ? 9 : 13), r.y + 5 + i * 3, CRT[3])
   for (let i = 0; i < 3; i++) v.box(r.x + r.w - 15, r.y + r.h - 11 + i * 3, r.x + r.w - 3, r.y + r.h - 9 + i * 3, CRT[i === 2 ? 4 : 3])
   v.box(r.x + r.w - 14, r.y + 3, r.x + r.w - 3, r.y + 5, CRT[2])
+  const plot = r.plot ??= createRadarPlot(radius)
+  plot.reset()
+  for (let i = 0; i < live.blips.length; i += 3) {
+    const mark = plot.project(live.blips[i], -live.blips[i + 1], 1)
+    const bx = mx + mark.x, by = my + mark.y
+    const ally = i < live.friendlyBlips
+    v.box(bx - 2, by - 2, bx + 3, by + 3, BLACK)
+    v.box(bx - 1, by - 1, bx + 2, by + 2, ally ? rgb(95, 205, 255) : rgb(255, 110, 94))
+    if (!live.blips[i + 2]) v.put(bx, by, CRT[0])
+  }
   glass(v, r)
 }
 

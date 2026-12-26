@@ -2,6 +2,7 @@ import { pack } from '../palette.js'
 import { byType } from '../aircraft.js'
 import { PARRY } from '../gunnery.js'
 import { clamp } from './math.js'
+import { visualContact } from './contacts.js'
 
 export const HUD_FOE = pack(255, 96, 84)
 const HUD_SEEK = pack(255, 236, 110)
@@ -141,7 +142,7 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
   const far = -1e9 // (the marks are on the glass, not in the world: nothing hides them)
   for (let i = 0; i < foes.length + allies.length; i++) {
     const f = i < foes.length ? foes[i] : allies[i - foes.length]
-    if (f.visual < 0.35) continue
+    if (!visualContact(f)) continue
     const age = time - f.hitAt
     if (f.state !== 0 && !(age < 0.21)) continue
     const seen = screenPoint(f.j)

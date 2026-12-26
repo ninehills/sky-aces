@@ -154,12 +154,12 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     if (!frame.fleet) planePainter.end(fb, zbuf, W, H, distance, palette, outlineCol, 3, null, opacity, frame.atmosphere)
   }
 
-  function drawJet(frame, state, j, index) {
+  function drawJet(frame, state, j, index, fade) {
     const { W, H, fb, zbuf, cam, vCos, vSin, vQ, vS, vTan, vCx, vCy, vC, vK, jetMask, backdrop } = frame
-    const { p, time, outlineCol, introT, spreadNow, burn, jetFade, scale: sc,
+    const { p, time, outlineCol, introT, spreadNow, burn, scale: sc,
       boarding, climbTilt, flameBend, cockpit } = state
     if (j.type && j.type !== 'fighter') {
-      drawAirframe(frame, state, { j, type: j.type, turrets: j.turrets, state: index < 0 ? 1 : 0 }, inkPals, jetFade)
+      drawAirframe(frame, state, { j, type: j.type, turrets: j.turrets, state: index < 0 ? 1 : 0 }, inkPals, fade)
       return
     }
     if (j.away) return
@@ -186,8 +186,6 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     const cU = dx * c - dy * s
     const cV = -(dx * s + dy * c)
     const cW = j.z - cam.alt
-    // going into the cockpit, the camera moves into the leader, which fades away
-    const fade = index <= 0 ? jetFade : 1
     if (fade < 0.004) return
     const fading = fade < 1
     const _bg = backdrop
@@ -535,21 +533,21 @@ export function createAircraftRenderer({ inkPals, enemyPals, allyPals, painter, 
     const { cam, vSin, vCos } = frame
     paint.prepare(frame, state)
     if (state.air.obscured) {
-      drawJet(frame, state, jets[0], 0)
+      drawJet(frame, state, jets[0], 0, state.jetFade)
       return
     }
-    if (wreck) drawJet(frame, state, wreck, -1)
+    if (wreck) drawJet(frame, state, wreck, -1, state.jetFade)
     const order = jets.map((j, i) => ({ j, i, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos }))
     for (const unit of [...foes, ...allies, ...falling]) {
-      if (unit.state === 2) continue
+      if (unit.state === 2 || unit.opacity === 0) continue
       const { j } = unit
       order.push({ j, unit, i: 3 + unit.slot, d: (j.x - cam.x) * vSin + (j.y - cam.y) * vCos })
     }
     order.sort((a, b) => a.d - b.d)
     for (const { j, i, unit } of order) {
       if (unit?.friendly) drawAirframe(frame, state, unit, allyPals, 1)
-      else if (unit && unit.type !== 'fighter') drawAirframe(frame, state, unit, enemyPals[unit.type], 1)
-      else drawJet(frame, state, j, i)
+      else if (unit && unit.type !== 'fighter') drawAirframe(frame, state, unit, enemyPals[unit.type], unit.opacity ?? 1)
+      else drawJet(frame, state, j, i, i === 0 ? state.jetFade : unit?.opacity ?? 1)
     }
   }
 

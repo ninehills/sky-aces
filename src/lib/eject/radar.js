@@ -1,11 +1,12 @@
 import { pack } from '../palette.js'
 import { blend } from './pixels.js'
 import { SURFACE } from './terrain-materials.js'
+import { createRadarPlot, radarUnits, visualContact } from './contacts.js'
 
 const radius = 29
 export const DIAMETER = radius * 2 + 1
-const range = 780
-const unit = range / (radius - 3)
+const scopeRadius = radius - 4
+const plot = createRadarPlot(scopeRadius)
 const rim = pack(89, 180, 188)
 const ink = pack(4, 16, 36)
 const grid = pack(46, 116, 137)
@@ -34,7 +35,9 @@ function material(m) {
 const field = []
 for (let y = -radius; y <= radius; y++) {
   for (let x = -radius; x <= radius; x++) {
-    const d = Math.round(Math.hypot(x, y))
+    const length = Math.hypot(x, y)
+    const d = Math.round(length)
+    const unit = radarUnits(length, scopeRadius)
     if (d > radius) continue
     const edge = d === radius
     const tick = d >= radius - 2 && (!x || !y || Math.abs(x) === Math.abs(y))
@@ -66,12 +69,12 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
     pixels[cell.i] = cell.tick ? light : cell.edge ? rim : c
   }
   const center = radius * (DIAMETER + 1)
-  function project(jet) {
+  plot.reset()
+  function project(jet, size) {
     const dx = jet.x - lead.x
     const dy = jet.y - lead.y
-    const d = Math.hypot(dx, dy)
-    const size = Math.max(unit, d / (radius - 4))
-    return center + Math.round((dx * cs + dy * sn) / size) + Math.round((dy * cs - dx * sn) / size) * DIAMETER
+    const p = plot.project(dx * cs + dy * sn, dy * cs - dx * sn, size)
+    return center + p.x + p.y * DIAMETER
   }
   function blip(o, color, large) {
     for (let y = -2; y <= 2; y++) {
@@ -83,19 +86,25 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
     }
   }
   for (const ally of allies) {
-    if (ally.visual < 0.35) continue
-    const o = project(ally.j)
+    if (ally.state !== 0) continue
+    const o = project(ally.j, 1)
     blip(o, friend, false)
     pixels[o - DIAMETER * 2] = friend
     pixels[o + DIAMETER] = ink
   }
+  let count = 0, nearest = Infinity
   for (let i = 0; i < foes.length; i++) {
     const enemy = foes[i]
-    if (enemy.state !== 0 || enemy.visual < 0.35) continue
-    const o = project(enemy.j)
-    blip(o, foe, enemy.type === 'bomber')
+    if (enemy.state !== 0) continue
+    count++
+    const j = enemy.j
+    nearest = Math.min(nearest, Math.hypot(j.x - lead.x, j.y - lead.y, j.z - lead.z))
+    const large = enemy.type === 'bomber'
+    const o = project(j, large ? 2 : 1)
+    blip(o, foe, large)
     if (enemy.rank) pixels[o - DIAMETER * 2] = alert
-    if (enemy.atk && time % 0.6 < 0.3) pixels[o] = light
+    if (!visualContact(enemy)) pixels[o] = ink
+    else if (enemy.atk && time % 0.6 < 0.3) pixels[o] = light
     if (i !== lock) continue
     for (const du of [-1, 1]) {
       for (const dv of [-DIAMETER, DIAMETER]) {
@@ -106,7 +115,7 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
   }
   for (const missile of inbound) {
     if (!missile.on || missile.lost || air.obscured) continue
-    const o = project(missile)
+    const o = project(missile, 0)
     pixels[o] = light
     for (let i = 1; i < 5; i++) {
       const x = Math.round(i * (missile.fx * cs + missile.fy * sn))
@@ -121,4 +130,5 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
     pixels[center + 2 * DIAMETER + s] = alert
   }
   pixels[center] = alert
+  return { yaw: lead.yaw, count, nearest: count ? Math.round(nearest) : null }
 }

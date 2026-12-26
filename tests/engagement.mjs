@@ -3,6 +3,8 @@ import { defaults } from '../src/controls.js'
 import { aircraft, lockTimes } from '../src/lib/aircraft.js'
 import { MISSILE_RANGE } from '../src/lib/gunnery.js'
 import { createScene } from '../src/lib/eject/scene.js'
+import { DIAMETER } from '../src/lib/eject/radar.js'
+import { pack } from '../src/lib/palette.js'
 import { startTrial, runTrial } from '../src/lab/simulation.js'
 import { schedule } from '../src/lab/series.js'
 
@@ -23,6 +25,15 @@ function fly(p) {
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
+function readScope(scene) {
+  const pixels = new Uint32Array(DIAMETER ** 2)
+  const reading = scene.paintRadar(pixels)
+  const shadow = pack(4, 16, 36), red = pack(255, 107, 95)
+  const ring = [-1, 1, -DIAMETER, DIAMETER]
+  const hollow = pixels.reduce((n, value, i) => n + Number(value === shadow && ring.every(step => pixels[i + step] === red)), 0)
+  return { ...reading, hollow }
+}
+
 function launch(type) {
   const scene = fly({ ...common, playerType: type, foeFire: false })
   let acquired, released, down
@@ -30,9 +41,14 @@ function launch(type) {
     const { me, foes: [target], lock, locked } = scene.radar
     const range = distance(me, target)
     if (i === 0) assert.ok(range > MISSILE_RANGE)
-    if (range > MISSILE_RANGE) assert.equal(lock, -1)
+    if (range > MISSILE_RANGE) {
+      assert.equal(lock, -1)
+      assert.equal(target.visible, false)
+    }
     if (lock === 0 && acquired == null) acquired = i
     if (locked && !released) {
+      assert.equal(target.visible, true)
+      assert.equal(readScope(scene).hollow, 0)
       assert.ok(range > 1400 && range <= MISSILE_RANGE)
       assert.equal(scene.tracked.range, Math.round(range))
       assert.ok(Math.abs((i - acquired) / hz - lockTimes[type]) < 1.1 / hz)
@@ -41,8 +57,12 @@ function launch(type) {
     }
     if (scene.kills) {
       assert.equal(scene.sortie.missile, 1)
-      down ??= i
+      if (down == null) {
+        down = i
+        assert.equal(readScope(scene).count, 0)
+      }
       if (target.state === 0) {
+        assert.equal(readScope(scene).hollow, 1)
         assert.ok(range > MISSILE_RANGE)
         assert.ok(down > released)
         return
@@ -92,7 +112,12 @@ function ingress() {
     const scene = fly({ ...common, enemies: 0, [prop]: 10, playerType: type })
     const { me, foes } = scene.radar
     assert.equal(foes.length, 10)
+    assert.deepEqual(readScope(scene), {
+      count: foes.length, hollow: foes.length, yaw: me.yaw,
+      nearest: Math.round(Math.min(...foes.map(f => distance(me, f)))),
+    })
     for (const f of foes) {
+      assert.equal(f.visible, false)
       assert.ok(distance(me, f) > MISSILE_RANGE && f.type === type)
       assert.ok((me.x - f.x) * f.vx + (me.y - f.y) * f.vy > 0)
       assert.ok(foes.every(other => f === other || distance(f, other) > 65))
@@ -124,6 +149,6 @@ launch('fighter')
 repair('interceptor', 7, 4)
 repair('fighter', 9, 5)
 repair('bomber', 18, 6)
-console.log('通过射程外入场、远程锁定与击落、敌机补位、分机型连续回血和关闭回血验证')
+console.log('通过全图雷达、先雷达后目视入场、远程锁定与击落、敌机补位、分机型连续回血和关闭回血验证')
 replay()
 console.log('通过三机型三档难度的随机奖励抽取、实战帧回放及结果一致性验证')

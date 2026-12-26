@@ -5,7 +5,7 @@ function chooseTarget({ me, foes }) {
   let best = Infinity
   let turn = 0, climb = 0, distance = Infinity
   for (const f of foes) {
-    if (f.state || !f.visible) continue
+    if (f.state || f.transmission < 0.35) continue
     const dx = f.x - me.x, dy = f.y - me.y, dz = f.z - me.z
     const d = Math.hypot(dx, dy, dz)
     const offset = wrapAngle(Math.atan2(dx, -dy) - me.yaw)

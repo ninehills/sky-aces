@@ -1,4 +1,5 @@
 import { CRT } from '../cockpit-art.js'
+import { RADAR_FOCUS } from '../eject/contacts.js'
 import view from './view.wgsl?raw'
 import world from './world.wgsl?raw'
 import landscape from './landscape.wgsl?raw'
@@ -40,7 +41,8 @@ async function compile() {
   const fleetShader = shader('飞机体素', view + engines + fleet)
   const cloud = shader('像素云团', view + clouds)
   const tones = 'const crt = array<u32, 6>(' + CRT.map(color => color + 'u').join(',') + ');\n'
-  const color = shader('地表与天空', view + world + air + tones + panel + shield + surface)
+  const scope = `const radarFocus: f32 = ${RADAR_FOCUS};\n`
+  const color = shader('地表与天空', view + world + air + tones + scope + panel + shield + surface)
   const effects = shader('光照与色彩', view + post)
   const show = shader('像素输出', output)
   const pipelines = {}

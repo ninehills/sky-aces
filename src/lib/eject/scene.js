@@ -26,6 +26,7 @@ import { createAfterburner } from './afterburner.js'
 import { createFiringGrid } from './firing-grid.js'
 import { createMagazine } from './magazine.js'
 import { drawRadar } from './radar.js'
+import { airframeOpacity, visualContact } from './contacts.js'
 import { visibility, vaporMotion } from '../weather/vapor.js'
 import { createScore } from './score.js'
 import { drawBolt, projectFlash } from '../weather/lightning.js'
@@ -1039,6 +1040,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     f.lookAt = -1
     place(f, first, me, foes, p, time, drill, groundAt)
     const j = f.j
+    f.opacity = drill ? 1 : airframeOpacity(me, j)
     j.yawRate = 0
     j.roll = 0
     j.pitch = 0
@@ -1477,6 +1479,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         f.lookAt = time + 1 / 32
       }
       const target = flyCombatJet(f, i, foes, opponents, enemyContext)
+      f.opacity = drill ? 1 : airframeOpacity(me, j)
       if (target && (!drill || (trainingMissileWait <= 0 && !inbound.some(m => m.on)))) {
         if (drill) {
           f.missiles--
@@ -1544,7 +1547,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       trailDamage(lead, stats.type, sc)
     }
     for (const ally of allies) if (ally.visual >= 0.35) trailDamage(ally.j, ally.type, sc)
-    for (const f of foes) if (f.state === 0 && f.visual >= 0.35) trailDamage(f.j, f.type, sc)
+    for (const f of foes) if (f.state === 0 && visualContact(f)) trailDamage(f.j, f.type, sc)
     // the sights: the enemy nearest dead ahead is locked on to once it has been held there a moment,
     // and stays locked for as long as it is kept roughly in front
     if (!armed() || !stats.hasRails) { lockOn = -1; lockT = 0 } else {
@@ -2596,7 +2599,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       box(x, y, x + w, y + h, BRASS[turn === 0 ? 0 : turn === 3 ? 2 : 1], projected.distance)
     }
     if (armed() && vK < 0.5 && !jets[0].turrets.length) drawMuzzles(jets[0], stats.gun, sc)
-    for (const f of foes) if (!f.state && f.visual > 0.35 && !f.turrets.length) drawMuzzles(f.j, byType[f.type].gun, sc)
+    for (const f of foes) if (!f.state && visualContact(f) && !f.turrets.length) drawMuzzles(f.j, byType[f.type].gun, sc)
     for (const f of allies) if (!f.state && f.visual > 0.35 && !f.turrets.length) drawMuzzles(f.j, byType[f.type].gun, sc)
   }
 
@@ -3027,23 +3030,14 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const sn = Math.sin(lead.yaw)
     const cs = Math.cos(lead.yaw)
     blips.length = 0
-    for (let i = 1; i < jets.length && !air.obscured; i++) {
-      const ex = jets[i].x - lead.x
-      const ey = jets[i].y - lead.y
-      blips.push(ex * cs + ey * sn, ex * sn - ey * cs)
-    }
-    for (const { j, visual } of allies) {
-      if (visual < 0.35) continue
+    function track(j, visible) {
       const ex = j.x - lead.x, ey = j.y - lead.y
-      blips.push(ex * cs + ey * sn, ex * sn - ey * cs)
+      blips.push(ex * cs + ey * sn, ex * sn - ey * cs, visible)
     }
+    for (let i = 1; i < jets.length; i++) if (!jets[i].away) track(jets[i], true)
+    for (const ally of allies) if (!ally.state) track(ally.j, true)
     const friendlyBlips = blips.length
-    for (const f of foes) {
-      if (f.state !== 0 || f.visual < 0.35) continue
-      const ex = f.j.x - lead.x
-      const ey = f.j.y - lead.y
-      blips.push(ex * cs + ey * sn, ex * sn - ey * cs)
-    }
+    for (const foe of foes) if (!foe.state) track(foe.j, visualContact(foe))
     // where the sun is from the seat: to one side or the other, ahead or behind
     const sl = Math.sqrt(sunlight.sunX * sunlight.sunX + sunlight.sunY * sunlight.sunY) || 1
     const sunFront = (-sunlight.sunX * sn + sunlight.sunY * cs) / sl
@@ -3101,7 +3095,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     type: f.type, x: f.j.x, y: f.j.y, z: f.j.z, vx: f.j.vx, vy: f.j.vy, vz: f.vz,
     serial: f.serial, rolling: f.j.stunt >= 0, rank: f.rank, victories: f.victories, hpMax: f.hpMax,
     yaw: f.j.yaw, state: f.state, hp: f.hp, atk: f.atk, fired: f.fired, launched: f.launched,
-    visible: f.visual >= 0.35, transmission: f.visual, slot: f.slot, missiles: f.missiles, ai: pilotStatus(f), turrets: f.turrets.map(turretInfo),
+    visible: visualContact(f), transmission: f.visual, slot: f.slot, missiles: f.missiles, ai: pilotStatus(f), turrets: f.turrets.map(turretInfo),
   })
 
   function screenPoint({ x, y, z }) {
@@ -3281,8 +3275,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     get magnification() { return 1 + (FOCUS_ZOOM - 1) * focusAmount },
     paintRadar(pixels) {
       const lead = pilotAt()
-      drawRadar(pixels, { time, lead, world, clouds, air, foes, allies, inbound, lock: lockOn, locked: lockT >= stats.lockTime })
-      return lead.yaw
+      return drawRadar(pixels, { time, lead, world, clouds, air, foes, allies, inbound, lock: lockOn, locked: lockT >= stats.lockTime })
     },
     get tracked() {
       const f = foes[lockOn]

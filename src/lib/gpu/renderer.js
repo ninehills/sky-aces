@@ -139,8 +139,8 @@ export function createRenderer(driver, canvas) {
     target.panel.paint(data.view, fb, art, positions, light, clear, target.foreground)
   }
 
-  function scope(x, y, width, height, zoom) {
-    data.view.set([x, y, width, height, zoom], 172)
+  function scope(x, y, width, height, range) {
+    data.view.set([x, y, width, height, range], 172)
   }
 
   function pane(...geometry) {

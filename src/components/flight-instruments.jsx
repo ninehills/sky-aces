@@ -31,6 +31,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
   const wind = useRef(null)
   const target = useRef(null)
   const terrain = useRef(null)
+  const contacts = useRef(null)
   const [weather, setWeather] = useState(['cloudy', weatherNames.cloudy, 'calm'])
   useImperativeHandle(ref, () => {
     const ctx = canvas.current.getContext('2d')
@@ -58,7 +59,9 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       if (!radar) return
       const name = optionLabels[scene.region]
       if (terrain.current.textContent !== name) terrain.current.textContent = name
-      const yaw = scene.paintRadar(pixels)
+      const { yaw, count, nearest } = scene.paintRadar(pixels)
+      const report = count ? `敌机 ${count}  最近 ${nearest}` : '空域安全'
+      if (contacts.current && contacts.current.textContent !== report) contacts.current.textContent = report
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
       const minutes = Math.floor(scene.hour * 60) % 1440
       if (angle !== bearing) {
@@ -82,6 +85,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
         <span className="wind" aria-label="风速" ref={wind} />
       </section>}
       <span className="radar-region" aria-label="当前地形" ref={terrain} />
+      {radar && combat && <span className="radar-contacts" aria-label="敌机数量与最近距离" ref={contacts} />}
       <canvas ref={canvas} width={DIAMETER} height={DIAMETER} aria-label="战术雷达" role="img" />
       <div>
         <PixelIcon name="heading" scale={1} /><span ref={heading} aria-label="航向" />
