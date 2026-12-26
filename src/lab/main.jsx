@@ -102,10 +102,11 @@ function App() {
         <Results results={results} pair={pair} selected={selected} choose={setSelected} duration={config.duration}/>
         <PairSelection pairs={config.pairs} results={results} index={scheme} onChange={setScheme}/>
         <details className="lab-box method"><summary>试飞规则与统计方法</summary>
-          <p>每局只飞一条生命。自动驾驶员使用玩家的操纵、瞄准、加力、翻滚和武器接口，保留机型属性、受损操控、自动回血、击落奖励和增援规则。轰炸机没有导弹。</p>
+          <p>每局只飞一条生命。自动驾驶员使用玩家的操纵、瞄准、加力、翻滚和武器接口，保留机型属性、受损操控、自动回血、击落奖励和晋升规则。轰炸机没有导弹。</p>
+          <p>晋升按固定顺序选择被动，前三级依次为机炮射速、灵活转向和装填时间。选择不消耗战斗时间。每次晋升满血补弹、无敌 10 秒，增援一架敌机，最多 13 架。敌方共用战绩，仅长机升级。</p>
           <p>同一轮各组共享入场方向、操作反应、瞄准误差和抽奖随机序列。奖励按击落时的可用列表抽取，机型和战况会影响结果。直接击落获得奖励，友军与奖励造成的击落计入战绩。</p>
           <p>战斗机锁定固定为 0.8 秒。锁定对照保持原有战术，只改截击机锁定时间。战术对照固定截击机 0.5 秒，分别改变双方的追击预判与开火节奏。友军难度始终为中等。机体生命、武器伤害与弹药不随难度变化。</p>
-          <p>存活率按一局内坚持到时限的比例计算。两组对照的种子相同，默认设置和对照中的相同配置会复用记录。随附记录保留实际击落、奖励和闪避，新试飞另外记录敌方弹药使用。</p>
+          <p>存活率按一局内坚持到时限的比例计算。两组对照的种子相同，默认设置和对照中的相同配置会复用记录。逐局记录与回放使用相同的晋升和随机奖励规则。</p>
         </details>
       </div>
       <Detail pair={pair} selected={selected} results={results} round={replay?.round} onRound={running ? null : open}/>

@@ -31,6 +31,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [fontLicense, sample, viteSingleFile()],
   build: {
     chunkSizeWarningLimit: 5500,
-    ...(mode === 'lab' ? { outDir: 'dist/lab', rollupOptions: { input: 'lab.html' } } : {}),
+    ...(mode === 'lab' ? { outDir: 'dist/lab', rollupOptions: { input: 'lab.html' } } : { emptyOutDir: false }),
   },
 }))

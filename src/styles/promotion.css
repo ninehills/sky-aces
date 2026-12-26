@@ -1,0 +1,260 @@
+.flight-screen[data-promoting=true] > :not(.promotion, canvas) { visibility: hidden }
+.career-panel { position: absolute; top: calc(var(--top) + 34px); left: var(--left); pointer-events: none }
+.rank-meter, .promotion-notice {
+  display: flex; align-items: center; gap: 7px; pointer-events: none; white-space: nowrap;
+  color: var(--light); padding: 2px 7px; min-height: 26px;
+}
+.rank-badge, .rank-meter b { color: var(--amber) }
+.rank-meter .rank-badge { width: 32px; height: 13px }
+.xp-track { height: 8px; width: 62px; position: relative; background: var(--ink); padding: 1px }
+.xp-track i { display: block; height: 100%; background: var(--cyan); animation: xp-fill 380ms steps(4) }
+.xp-track::after {
+  content: ''; position: absolute; inset: 1px; background: repeating-linear-gradient(to right, transparent 0 9px, #081326a6 9px 10px);
+}
+@keyframes xp-fill { from { background: #fff; box-shadow: 0 0 0 1px var(--cyan) } }
+.passive-time { display: flex; gap: 4px; align-items: center; color: var(--muted); border-left: 1px solid var(--line); padding-left: 6px }
+.passive-time[data-ready=true] { color: var(--green) }
+.passive-time svg { width: 11px; height: 11px }
+.promotion-notice {
+  position: absolute; inset: 0; background: #152638; min-width: max-content; animation: earned 2.3s steps(7) forwards;
+  border-color: var(--amber); padding: 2px 7px; color: var(--amber); gap: 8px;
+}
+.promotion-notice span { display: flex; gap: 6px; padding-left: 8px; align-items: center; border-left: 2px solid var(--line); color: var(--light) }
+.flight-screen[data-paused=true] .promotion-notice { animation-play-state: paused }
+@keyframes earned {
+  0% { background: #344764; box-shadow: inset 0 0 0 2px #fff5bb, 0 0 0 2px #ffe895 }
+  12%, 92% { clip-path: inset(0 0 0 0) }
+  100% { visibility: hidden; clip-path: inset(0 100% 0 0) }
+}
+.career-summary { padding: 6px 8px; background: #0a192e; border-left: 3px solid var(--amber); color: var(--amber) }
+.career-summary :is(div, p, ul, li) { display: flex; align-items: center; gap: 6px }
+.career-summary p { color: var(--red) }
+.career-summary span { margin-left: auto; color: var(--light) }
+.career-summary ul { gap: 3px; margin-top: 5px; flex-wrap: wrap }
+.career-summary li { background: var(--tile); color: var(--light); padding: 1px 6px }
+.career-summary svg:not(.rank-badge) { width: 12px; height: 12px; color: var(--cyan) }
+.career-summary b { color: var(--amber) }
+@container (width >= 650px) {
+  .pause-menu:has(.career-summary) { grid-template-rows: auto auto auto auto 1fr auto }
+  .pause-menu:has(.career-summary) .position-map { grid-row-end: 7 }
+  .pause-menu:has(.career-summary) .pause-options { grid-row: 6 }
+}
+@container (width < 720px) {
+  .rank-meter { font-size: 12px; gap: 4px; padding-inline: 5px }
+  .rank-meter .rank-badge { display: none }
+  .flight-screen:has(.combo) .career-panel { left: calc(var(--left) + 62px) }
+  .xp-track { width: 42px }
+}
+@container (width < 410px) {
+  .rank-meter:has(.passive-time) .xp-track { display: none }
+}
+@container (height < 525px) {
+  .career-summary { padding-block: 4px }
+  .career-summary p { display: none }
+}
+
+.promotion {
+  --wing: #d7f6ff; --wing-edge: #729fca; --aura: #318bd0;
+  --highlight: #ffdb75; --shine: #fffdd9;
+  position: absolute; inset: 0; z-index: 14; display: grid; align-content: safe center; justify-items: center;
+  padding: var(--top) var(--right) var(--bottom) var(--left); overflow-y: auto; touch-action: pan-y;
+  background: radial-gradient(ellipse 70% 90% at center 24%, #193a60ba, #07172de0 62%, #050c1def);
+  animation: dim-screen 200ms steps(6) both;
+  text-align: center; text-shadow: 2px 2px var(--ink); cursor: default; isolation: isolate;
+}
+.promotion[data-class=field] { --wing: #90f5ef; --wing-edge: #4987bb; --aura: #29c7bf }
+.promotion[data-class=general] {
+  --wing: #ffdc68; --wing-edge: #c07426; --aura: #ef9131;
+  background: radial-gradient(ellipse 70% 90% at center 24%, #583239ad, #171a34e5 62%, #080e23ef);
+}
+.promotion::before {
+  content: ''; position: absolute; z-index: -2; inset: 0; pointer-events: none;
+  background-image: linear-gradient(#07112324 50%,transparent 50%); background-size: 100% 4px;
+}
+.promotion[data-flash=true]::after {
+  content: ''; pointer-events: none; position: absolute; inset: 0; z-index: 4;
+  background: var(--shine); opacity: 0; animation: medal-burst 430ms 175ms steps(8);
+}
+.promotion[data-confirm=true][data-flash=true]::after { animation: medal-claim 185ms steps(4) forwards }
+.promotion-sky { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none }
+.promotion-inner {
+  display: grid; justify-items: center; width: min(828px, 92cqw); min-width: 0;
+  gap: clamp(10px, 2.2cqh, 22px); padding: 4px 0 8px;
+}
+.promotion-head { display: grid; justify-items: center; width: 100% }
+.medal-art {
+  --size: clamp(72px, 17cqh, 152px); height: var(--size); max-width: 90%; overflow: visible;
+  --shadow-color: #040e22c9; filter: drop-shadow(0 5px var(--shadow-color));
+}
+.medal-center { transform-origin: 50% 48%; animation: medal-stamp 450ms steps(10) both }
+.medal-feathers { transform-origin: 38% 0%; animation: unfold 480ms 155ms steps(10) both }
+.promotion-head h2 {
+  margin-top: 6px; color: #ffe583; letter-spacing: 5px; font-size: 48px; line-height: 1.16;
+  text-shadow: 0 3px #b56728, 0 6px #522a29, 3px 7px var(--ink), -3px 3px var(--ink);
+  animation: award-title 440ms 175ms steps(8) both;
+}
+.promotion-head h2 span {
+  color: var(--shine); margin-right: 12px;
+  text-shadow: 0 3px #7194b5, 0 6px #203c64, 3px 7px var(--ink), -3px 3px var(--ink);
+}
+.promotion-grade, .promotion-instruction, .promotion-grants, .promotion-hint, .promotion-grants span {
+  display: flex; align-items: center; justify-content: center;
+}
+.promotion-grade { gap: 10px; color: #cedff1; margin-top: 12px; animation: awards-in 230ms 310ms steps(6) both }
+.promotion-grade i { width: 20px; height: 2px; background: var(--highlight); position: relative }
+.promotion-grade i::after {
+  position: absolute; content: ''; right: 0; top: 0; height: 2px; width: 2px;
+  box-shadow: -2px -2px var(--highlight), -4px -4px var(--highlight), -2px 2px var(--highlight), -4px 4px var(--highlight);
+}
+.promotion-instruction {
+  gap: 13px; color: var(--light); letter-spacing: 1px; animation: awards-in 240ms 360ms steps(5) both;
+}
+.promotion-instruction::before, .promotion-instruction::after {
+  content: ''; height: 2px; width: 58px; background: #719dc0; box-shadow: 0 2px var(--ink);
+}
+.promotion-instruction span { border-left: 2px solid var(--line); padding-left: 13px; color: #bad4e9 }
+.upgrade-rack { display: grid; width: 100%; gap: clamp(12px,2cqw,22px); grid-template-columns: repeat(3,minmax(0,1fr)); margin-block: 6px }
+.upgrade-card {
+  --edge: #587c9d; --plate: #182f4b; --lit: #94bada; --signal: var(--cyan);
+  --corner: polygon(0 9px, 4px 9px, 4px 4px, 9px 4px, 9px 0, calc(100% - 9px) 0, calc(100% - 9px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 9px, 100% 9px, 100% calc(100% - 9px), calc(100% - 4px) calc(100% - 9px), calc(100% - 4px) calc(100% - 4px), calc(100% - 9px) calc(100% - 4px), calc(100% - 9px) 100%, 9px 100%, 9px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 9px), 0 calc(100% - 9px));
+  position: relative; outline: none; text-shadow: inherit; padding: 3px; background: var(--edge); clip-path: var(--corner);
+  animation: awards-in 320ms 280ms steps(8) both; transition: translate 100ms steps(3);
+}
+.upgrade-card:nth-child(2) { animation-delay: 360ms }
+.upgrade-card:nth-child(3) { animation-delay: 440ms }
+.upgrade-card[data-active=true] {
+  --edge: #ffca56; --plate: #204466; --lit: #fff49a; --signal: #ffdb68; translate: 0 -5px;
+}
+.upgrade-card:focus-visible { outline: none }
+.upgrade-print {
+  display: grid; justify-items: center; position: relative; height: 100%; padding: 10px 10px 17px; gap: 7px;
+  background: var(--plate); clip-path: var(--corner); box-shadow: inset 0 3px var(--lit), inset 0 -4px var(--ink);
+}
+.upgrade-plate {
+  position: relative; isolation: isolate; display: grid; place-items: center; width: 100%; overflow: hidden;
+  border-top: 2px solid var(--ink); border-bottom: 2px solid var(--line); margin: 4px 0 7px;
+  background: #0a1b32;
+}
+.upgrade-plate::before {
+  content: ''; z-index: -1; position: absolute; inset: 0; background-size: 12px 12px, 12px 12px, 100% 100%;
+  background-image: linear-gradient(#5189b223 1px, transparent 1px), linear-gradient(90deg, #5189b223 1px, transparent 1px), radial-gradient(ellipse, #244467 0, transparent 73%);
+}
+.upgrade-card[data-active=true] .upgrade-plate::before { background-color: #12355a }
+.upgrade-card[data-active=true] .upgrade-plate::after {
+  content: ''; position: absolute; left: -130%; width: 45%; height: 145%; transform: skewX(-30deg);
+  background: linear-gradient(to right, #fff0 0 23%, #fff1 23% 36%, #fff0 36% 44%, #ffedbb2b 44% 74%, #fff0 74% 81%, #fff2 81%);
+  animation: sweep 2.8s 550ms steps(26) infinite;
+}
+.upgrade-art { display: block; width: min(100%, 19cqh, 160px); aspect-ratio: 1.6; filter: drop-shadow(0 3px #061023) }
+.upgrade-label { display: flex; align-items: center; gap: 8px; font-size: 24px; line-height: 28px }
+.upgrade-label b { color: var(--lit); font-size: 16px; background: var(--ink); line-height: 22px; padding-inline: 5px }
+.upgrade-print strong { color: var(--signal); font-size: 24px; line-height: 1.15 }
+.upgrade-description { line-height: 16px; color: #c8e1f4; white-space: nowrap }
+.upgrade-index {
+  position: absolute; left: 10px; top: 14px; display: grid; place-items: center; width: 26px; height: 26px;
+  font-size: 16px; line-height: 1; color: var(--ink); background: var(--lit); text-shadow: none;
+}
+.upgrade-index kbd { margin: 0 }
+.promotion-grants { gap: 21px; color: #dbf9ff; animation: awards-in 300ms 510ms steps(5) both }
+.promotion-grants span { gap: 6px }
+.promotion-grants span:first-child svg { color: var(--green) }
+.promotion-grants span:nth-child(2) svg { color: var(--highlight); width: 18px; height: 18px }
+.promotion-grants span:last-child svg { color: var(--red) }
+.promotion-hint { color: #adcde3; gap: 5px; min-height: 22px; animation: awards-in 300ms 600ms steps(5) both }
+.promotion-hint kbd { padding: 0 5px; background: var(--tile); border: 1px solid #6390af; border-bottom-width: 3px; color: white; font: inherit }
+.promotion[data-confirm=true] .upgrade-card[data-picked=true] { animation: acquire 190ms steps(4) forwards; z-index: 2 }
+.promotion[data-confirm=true] .upgrade-card[data-picked=false] { animation: exit-rack 190ms steps(5) forwards }
+
+@keyframes dim-screen { from { opacity: 0.18 } }
+@keyframes medal-stamp {
+  0% { transform: scale(2.1); opacity: 0 }
+  58% { transform: scale(0.9); opacity: 1 }
+  78% { transform: scale(1.04) }
+  100% { transform: none }
+}
+@keyframes unfold {
+  0% { opacity: 0; transform: scaleX(0.06) }
+  72% { opacity: 1; transform: scaleX(1.065) }
+  100% { transform: none }
+}
+@keyframes award-title {
+  0% { opacity: 0; transform: scale(0.6) translateY(25px) }
+  70% { opacity: 1; transform: scale(1.06) }
+  100% { transform: none }
+}
+@keyframes awards-in {
+  0% { opacity: 0; transform: translateY(22px) }
+  75% { opacity: 1; transform: translateY(-3px) }
+  100% { transform: none }
+}
+@keyframes medal-burst { 0% { opacity: 0 } 12% { opacity: 0.24 } 100% { opacity: 0 } }
+@keyframes medal-claim { from { opacity: 0 } to { opacity: 0.22 } }
+@keyframes sweep { 0% { left: -60% } 32%, 100% { left: 150% } }
+@keyframes acquire { 0% { transform: scale(1) } 25% { transform: scale(0.96) } 100% { transform: scale(1.06); filter: brightness(1.55) } }
+@keyframes exit-rack { from { opacity: 1 } to { opacity: 0.12; transform: translateY(16px) } }
+
+@container (height < 610px) or (width < 660px) {
+  .promotion-inner { gap: 10px; width: min(700px, 94cqw) }
+  .promotion-head h2 { font-size: 36px; margin-top: 4px }
+  .promotion-grade { margin-top: 8px }
+  .medal-art { --size: 15cqh }
+  .upgrade-rack { gap: 12px; margin-block: 3px }
+  .upgrade-print { gap: 5px; padding: 6px 5px 12px }
+  .upgrade-label { font-size: 20px; line-height: 21px }
+  .upgrade-plate { margin: 3px 0 4px }
+  .upgrade-index { left: 5px; top: 10px; width: 20px; height: 20px; font-size: 14px }
+  .upgrade-art { width: min(94%, 18cqh) }
+}
+@container (height < 490px) {
+  .promotion-inner { width: min(640px, 94cqw); gap: 7px; padding: 0 }
+  .promotion-head { display: flex; align-items: center; justify-content: center; gap: 16px }
+  .promotion-head h2 { font-size: 29px; margin: 0; letter-spacing: 2px }
+  .medal-art { --size: 12cqh; max-width: 34cqw }
+  .promotion-grade { margin: 0 }
+  .promotion-grade i, .promotion-grade span:first-child { display: none }
+  .upgrade-card[data-active=true] { translate: 0 -3px }
+  .upgrade-rack { margin-block: 2px }
+  .upgrade-art { width: 24cqh }
+  .upgrade-print { gap: 3px; padding-block: 4px 9px }
+  .upgrade-label, .upgrade-print strong { font-size: 18px; line-height: 20px }
+  .upgrade-label b { font-size: 12px; line-height: 17px }
+  .upgrade-plate { margin: 3px 0 }
+  .upgrade-index { top: 7px }
+  .promotion-grants { gap: 13px }
+}
+@container (width < 560px) and (height >= 490px) {
+  .promotion-inner { width: min(386px, 94cqw); gap: 12px }
+  .promotion-head h2 { font-size: 32px; margin-top: 0 }
+  .medal-art { --size: min(12cqh, 92px) }
+  .promotion-instruction { gap: 8px; letter-spacing: 0 }
+  .promotion-instruction::before, .promotion-instruction::after { width: 16px }
+  .upgrade-rack { grid-template-columns: 1fr; gap: 9px }
+  .upgrade-card[data-active=true] { translate: 0 0 }
+  .upgrade-print { grid-template-columns: 32% 1fr auto; gap: 2px 7px; padding: 5px 11px 7px 5px; align-items: center }
+  .upgrade-plate { width: 100%; margin: 2px 0; grid-row: span 2 }
+  .upgrade-art { width: min(100%, 14cqh) }
+  .upgrade-description { grid-column: span 2; justify-self: start; align-self: start }
+  .upgrade-label { justify-self: start; gap: 4px; font-size: 17px; align-self: end }
+  .upgrade-label b { font-size: 12px; line-height: 17px; padding-inline: 3px }
+  .upgrade-print strong { font-size: 16px; line-height: 20px; align-self: end }
+  .upgrade-index { top: 7px; height: 17px; width: 17px; font-size: 12px }
+  .promotion-grants { gap: 14px }
+}
+@container (width < 560px) and (height < 610px) {
+  .promotion-inner { gap: 7px; padding: 0 }
+  .promotion-instruction::before, .promotion-instruction::after { display: none }
+  .promotion-head h2 { font-size: 24px }
+  .upgrade-rack { gap: 5px }
+  .upgrade-description { font-size: 11px; white-space: normal }
+  .upgrade-index { display: none }
+  .medal-art { --size: 10cqh }
+  .upgrade-print { padding: 4px 3px 7px; gap: 2px }
+}
+@container (height < 340px) {
+  .promotion-grade, .promotion-hint { display: none }
+  .upgrade-art { width: 62px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .promotion, .promotion *, .promotion::after, .promotion *::after, .xp-track i { animation: none !important; transition: none !important }
+  .promotion-notice { animation-timing-function: steps(1) }
+}

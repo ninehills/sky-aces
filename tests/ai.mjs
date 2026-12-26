@@ -98,7 +98,7 @@ function changeOrders() {
       if (before.foes.length) assert.deepEqual(deployed.foes, before.foes)
       for (let i = 0; i < hz; i++) scene.step(1 / hz)
       const { allies, foes } = scene.radar
-      assert.ok(allies.length && foes.length === 10 + scene.score.reinforcements)
+      assert.ok(allies.length && foes.length === Math.min(13, 10 + scene.career.rank))
       const decisionRate = (units, start, level) => {
         const frequencies = []
         for (const unit of units) {

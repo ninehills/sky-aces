@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { dogfight } from './encounter.mjs'
+import { balanced } from '../src/lib/perks.js'
 import { rewards } from '../src/lib/rewards.js'
 
 const formation = { ...defaults, autoRepair: false, enemyDifficulty: 'hard', enemies: 0, interceptors: 0, bombers: 3 }
@@ -86,7 +87,7 @@ for (const effect of rewards) {
     advance(scene, 4)
     assert.equal(scene.kills, 3)
     assert.equal(scene.sortie.bonus, 2)
-    assert.equal(scene.radar.foes.length, 5)
+    assert.equal(scene.radar.foes.length, 3)
   }
   scene.setParams({ ...formation, bombers: 0, gunRate: 7 })
   if (id === 'immune') scene.setKeys(0, 1, false)
@@ -221,7 +222,6 @@ function defaultReinforcements() {
   scene.setKeys(0, 0, false)
   const roster = ['fighter', 'interceptor', 'bomber']
   assert.deepEqual(scene.radar.foes.map(f => f.type), roster)
-  const milestones = new Map([[2, 5], [4, 7], [8, 9], [16, 11], [32, 13], [64, 15]])
   let quota = 3, last = 0, next = 0
   for (let frame = 0; frame < 30 * 400 && last < 66; frame++) {
     if (frame % 4 === 0) {
@@ -241,29 +241,37 @@ function defaultReinforcements() {
       next = frame + 30
     }
     scene.step(1 / 30)
-    assert.ok(!scene.did.out,scene.score.banner?.cause)
+    assert.ok(!scene.did.out, scene.score.banner?.cause)
+    assert.equal(scene.radar.foes.length, quota)
+    if (scene.promotion) {
+      const rank = scene.promotion
+      assert.ok(scene.promote(balanced[rank - 1]))
+      assert.equal(scene.career.rank, rank)
+      quota++
+      scene.setParams({ ...settings, enemyDifficulty: rank % 2 ? 'medium' : 'hard' })
+      assert.equal(scene.radar.foes.length, quota)
+    }
     if (scene.kills === last) continue
     assert.equal(scene.kills, ++last)
-    quota = milestones.get(last) ?? quota
+    assert.equal(quota, 3 + scene.career.rank)
     const { foes } = scene.radar
     assert.equal(foes.length, quota)
     assert.equal(new Set(foes.map(f => f.slot)).size, quota)
-    assert.equal(scene.score.banner.reinforcements, milestones.has(last) ? 2 : 0)
     assert.ok(foes.every((f, i) => f.type === roster[i % 3]))
-    assert.equal(scene.rewards, null)
-    if (milestones.has(last)) {
-      scene.setParams({ ...settings, enemyDifficulty: last === 8 ? 'hard' : 'medium' })
-      assert.equal(scene.radar.foes.length, quota)
-    }
+    assert.ok(!scene.rewards?.items.some(item => item.effect.id !== 'immune'))
   }
   assert.equal(last, 66)
   scene.setFire(false)
+  const career = scene.career
   scene.setParams({ ...settings, crash: true })
   scene.setKeys(0, 1, false)
   for (let i = 0; i < 60 * 16 && !scene.did.out; i++) scene.step(1 / 60)
   assert.ok(scene.did.out)
   assert.equal(scene.kills, 0)
-  assert.deepEqual(scene.radar.foes.map(f => f.type), roster)
+  assert.equal(scene.radar.foes.length, quota)
+  assert.equal(scene.career.rank, career.rank)
+  assert.equal(scene.career.xp, career.xp)
+  assert.ok(scene.radar.foes.every((f, i) => f.type === roster[i % 3]))
 }
 
 defaultReinforcements()
@@ -298,12 +306,13 @@ function hundredKills(last) {
     const before = scene.sortie
     scene.step(1 / 30)
     assert.ok(!scene.did.out)
+    if (scene.promotion) assert.ok(scene.promote(balanced[scene.promotion - 1]))
     if (scene.kills === previous) continue
     const { foes } = scene.radar
-    assert.equal(foes.length, 10 + 2 * [2, 4, 8, 16, 32, 64].filter(k => scene.kills >= k).length)
+    assert.equal(foes.length, Math.min(13, 10 + scene.career.rank))
     assert.equal(new Set(foes.map(f => f.slot)).size, foes.length)
     assert.ok(foes.every(f => f.type === 'bomber'))
-    if (scene.kills < 100) assert.notEqual(scene.rewards.notice.effect.id, 'super')
+    if (scene.kills < 100) assert.notEqual(scene.rewards?.notice?.effect.id, 'super')
     const now = scene.sortie
     lastSource = now.ally > before.ally ? 'ally-interceptor' : now.bonus > before.bonus ? 'salvo' : 'player'
     previous = scene.kills
@@ -333,13 +342,14 @@ function hundredKills(last) {
   assert.equal(scene.score.chain, 0)
   assert.equal(scene.score.banner, null)
   scene.setParams({ ...group, killRewards: false })
-  assert.equal(scene.radar.foes.length, 22)
+  const quota = Math.min(13, 10 + scene.career.rank)
+  assert.equal(scene.radar.foes.length, quota)
   scene.setKeys(0, 1, false)
   for (let i = 0; i < fps * 15 && !scene.did.out; i++) scene.step(1 / fps)
   assert.ok(scene.did.out)
   assert.equal(scene.kills, 0)
   assert.equal(scene.score.best, 0)
-  assert.equal(scene.radar.foes.length, 10)
+  assert.equal(scene.radar.foes.length, quota)
   const summary = scene.score.banner
   assert.equal(summary.total, count)
   assert.equal(summary.cannon + summary.missile + summary.ally + summary.bonus, count)

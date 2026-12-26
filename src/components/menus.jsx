@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
-import { aircraft, byType, loadout } from '../lib/aircraft.js'
+import { aircraft, byType } from '../lib/aircraft.js'
+import { baseline, upgradedLoadout } from '../lib/perks.js'
 import { SortieBreakdown } from './sortie-breakdown.jsx'
+import { CareerSummary } from './career.jsx'
 import { Brand } from './brand.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 import { FlightHelp } from './flight-help.jsx'
@@ -147,12 +149,12 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
         </>
       )}
       {manual && <FlightHelp params={settings}
-        ammo={loadout(current === 'random' ? 'fighter' : current, settings)} close={() => setManual(false)} />}
+        model={upgradedLoadout(current === 'random' ? 'fighter' : current, settings, baseline)} close={() => setManual(false)} />}
     </section>
   )
 }
 
-export function PauseMenu({ score, sortie, map, location, region, record, model, resume, home, restart, help, settings, training, controls }) {
+export function PauseMenu({ career, command, score, sortie, map, location, region, record, model, resume, home, restart, help, settings, training, controls }) {
   const { pad } = useInput()
   const [selected, select] = useState(0)
   const options = [
@@ -189,6 +191,7 @@ export function PauseMenu({ score, sortie, map, location, region, record, model,
             击落 <b>{score.total}</b> 架　最高 <b>{score.best}</b> 连杀
           </div>
         </div>
+        {!training && <CareerSummary career={career} command={command} model={model} />}
         {!training && sortie && <SortieBreakdown report={sortie} />}
         <Record record={record} />
         <div className="pause-options">

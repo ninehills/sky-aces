@@ -56,11 +56,13 @@ function checkRoster() {
   assert.ok(Math.hypot(interceptor.vx, interceptor.vy) > 1.5 * Math.hypot(fighter.vx, fighter.vy))
   assert.ok(Math.hypot(bomber.vx, bomber.vy) < Math.hypot(fighter.vx, fighter.vy))
   assert.ok(bomber.hp > fighter.hp)
+  assert.ok(fighter.leader && !interceptor.leader && !bomber.leader)
   scene.setParams({ ...defaults, enemies: 0 })
-  assert.deepEqual(scene.radar.foes, [interceptor, bomber])
+  const successor = { ...interceptor, leader: true }
+  assert.deepEqual(scene.radar.foes, [successor, bomber])
   scene.setParams({ ...defaults, enemies: 2, interceptors: 3, bombers: 5 })
   assert.equal(scene.radar.foes.length, 10)
-  assert.deepEqual(scene.radar.foes[2], interceptor)
+  assert.deepEqual(scene.radar.foes[2], successor)
   assert.deepEqual(scene.radar.foes[5], bomber)
   scene.setParams({ ...defaults, enemies: 7, interceptors: 8, bombers: 9 })
   assert.equal(scene.radar.foes.length, 10)
@@ -103,6 +105,7 @@ function checkCombinations(scene) {
       const { foes } = scene.radar
       const count = (type) => foes.filter((f) => f.type === type).length
       assert.equal(foes.length, enemies + interceptors + bombers)
+      assert.equal(foes.filter(f => f.leader).length, Number(foes.length > 0))
       assert.deepEqual([count('fighter'), count('interceptor'), count('bomber')], [enemies, interceptors, bombers])
       combinations++
     }

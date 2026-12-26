@@ -8,6 +8,7 @@ function render(steps) {
   const pixels = scene.render().slice()
   self.postMessage({
     kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills: scene.rescuing ? scene.score.banner.total : scene.kills,
+    rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,
   }, [pixels.buffer])
   if (finished) clearInterval(timer)

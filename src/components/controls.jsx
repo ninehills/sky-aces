@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { defaults, sections, tunable, optionLabels } from '../controls.js'
-import { reinforcementKills } from '../lib/eject/score.js'
 import { aircraft, loadout, countAvailable, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
 import { NumberEntry } from './number-entry.jsx'
 import { AircraftCounter } from './aircraft-counter.jsx'
@@ -144,7 +143,7 @@ export function Controls({ selectedType, terrain, settings, update, reset, close
                           value={values[c.prop]} change={(value) => update(c.prop, value)} />
                       )}
                       {c.control === 'aircraft' && c === visible.at(-1) && (
-                        <div className="ai-key">累计击落 {reinforcementKills.join('、')} 架时，敌方各增援 2 架。重生后恢复初始编队。设为 0 架可自由飞行。</div>
+                        <div className="ai-key">每次晋升增援 1 架，最多 13 架。弹射后保留敌机名额。初始设为 0 架可自由飞行。</div>
                       )}
                       {c.prop === 'terrain' && terrain && (
                         <div className="ai-key">本局从{optionLabels[terrain]}起飞。地貌沿航线变化，地图种子和陆地密度决定整张地图。</div>
@@ -159,7 +158,7 @@ export function Controls({ selectedType, terrain, settings, update, reset, close
                         <div className="ai-key">云量设为 0 时关闭云、雾、降雨和雷击。重新选择自动天气或有云天气时恢复默认云量。</div>
                       )}
                       {c.prop === 'allyDifficulty' && (
-                        <div className="ai-key">难度影响追击、预判、开火时机和编队配合。敌机累计击落我方 1、3、7、15 架时晋升，生命上限最高翻倍。金色标记显示晋升级数。</div>
+                        <div className="ai-key">难度影响追击、预判、开火和编队。金色标记代表长机。全队战绩只提升长机军衔，普通敌机保持基础属性。</div>
                       )}
                       {c.prop === 'padCurve' && pad && <StickPreview settings={settings} />}
                       {c.prop === 'playerType' && <AircraftStats settings={settings} current={model} />}

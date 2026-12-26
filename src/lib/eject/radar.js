@@ -102,7 +102,10 @@ export function drawRadar(pixels, { time, lead, world, air, clouds, foes, allies
     const large = enemy.type === 'bomber'
     const o = project(j, large ? 2 : 1)
     blip(o, foe, large)
-    if (enemy.rank) pixels[o - DIAMETER * 2] = alert
+    if (enemy.leader) {
+      const top = o - DIAMETER * 3
+      pixels[top - 1] = pixels[top + 1] = pixels[top - DIAMETER] = alert
+    }
     if (!visualContact(enemy)) pixels[o] = ink
     else if (enemy.atk && time % 0.6 < 0.3) pixels[o] = light
     if (i !== lock) continue

@@ -1,3 +1,4 @@
+import { balanced } from '../lib/perks.js'
 import { defaults } from '../controls.js'
 import { createScene } from '../lib/eject/scene.js'
 import { mulberry32 } from '../lib/eject/noise.js'
@@ -14,7 +15,7 @@ export function startTrial(trial) {
     ingressSeed: trialSeed, killRewards: true, autoRepair: true, lockTimes: pair,
   }
   let frame = 0, firstHit = null, firstKill = null, damage = 0, repaired = 0
-  const rewards = []
+  const rewards = [], promotions = []
   const choose = mulberry32(trialSeed ^ 0xa76d1f8b)
   const scene = createScene(config, pool => {
     const effect = pool[Math.floor(choose() * pool.length)]
@@ -31,6 +32,11 @@ export function startTrial(trial) {
       fly(scene, frame, hz)
       const before = scene.hull
       scene.step(1 / hz)
+      if (scene.promotion) {
+        const id = balanced[scene.promotion - 1]
+        scene.promote(id)
+        promotions.push({ frame: frame + 1, id })
+      }
       frame++
       scene.takeSounds()
       if (firstKill == null && scene.kills) firstKill = frame / hz
@@ -47,7 +53,8 @@ export function startTrial(trial) {
     const { total, missile, cannon, ally, bonus, hits, shots } = report
     const { enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds, launched } = scene.did
     return {
-      ...trial, frame, seconds: frame / hz, cause: report.cause ?? 'survived',
+      ...trial, frame, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank, promotions,
+      seconds: frame / hz, cause: report.cause ?? 'survived',
       kills: total, rewards, missile, cannon, ally, bonus, shots, hits, damage, repaired,
       firstHit, firstKill, enemyFire: enemyMissiles, incomingMissiles, alliedMissiles, enemyRounds,
       launched, evades: scene.evades, hull: scene.rescuing ? 0 : scene.hull,

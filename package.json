@@ -11,7 +11,7 @@
     "lab": "node tests/arena.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "lint": "eslint src tests",
-    "test": "node tests/flight.mjs && node tests/combat.mjs && node tests/rewards.mjs && node tests/squadron.mjs && node tests/environment.mjs && node tests/weather.mjs && node tests/campaign.mjs && node tests/ai.mjs && node tests/engagement.mjs"
+    "test": "node tests/flight.mjs && node tests/combat.mjs && node tests/rewards.mjs && node tests/squadron.mjs && node tests/environment.mjs && node tests/weather.mjs && node tests/campaign.mjs && node tests/progression.mjs && node tests/ai.mjs && node tests/engagement.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "5.3.1",

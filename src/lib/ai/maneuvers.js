@@ -211,7 +211,7 @@ export function steer(f, contact, context, skill) {
   const { speed, dt, time, groundAt, player } = context
   const { j, brain: b } = f
   const profile = geometry[f.type]
-  const cruise = speed * byType[f.type].speed / byType.fighter.speed
+  const cruise = speed * byType[f.type].speed / byType.fighter.speed * f.mods.speed
   const home = f.regroup || !contact
   const aim = home ? null : aimPoint(f, contact, skill, context)
   let route
@@ -221,14 +221,15 @@ export function steer(f, contact, context, skill) {
   const maximum = f.regroup ? Math.max(cruise * profile.max, route.speed) : cruise * profile.max
   const goal = clamp(route.speed, cruise * profile.min, maximum) * j.condition.thrust
   const current = Math.hypot(j.vx, j.vy) || cruise
-  const velocity = current + (goal - current) * (1 - Math.exp(-dt * 1.2))
+  const velocity = current + (goal - current) * (1 - Math.exp(-dt * 1.2 * f.mods.boost))
   const yaw = wrapAngle(route.heading - j.yaw)
   const damp = skill.damping
   const control = (2.5 + damp * 2.9) * yaw + (1 + damp) * (route.rate ?? 0) - damp * j.yawRate
-  const turn = clamp(control + b.avoid * 2, -profile.turn, profile.turn) * j.condition.turn
+  const maxTurn = profile.turn * f.mods.turn
+  const turn = clamp(control + b.avoid * 2, -maxTurn, maxTurn) * j.condition.turn
   j.yawRate += (turn - j.yawRate) * (1 - Math.exp(-dt * profile.reaction))
   j.yaw += j.yawRate * dt
-  const bank = profile.bank * j.yawRate / profile.turn
+  const bank = profile.bank * j.yawRate / maxTurn
   j.roll += (bank - j.roll) * (1 - Math.exp(-dt * 4))
   j.vx = Math.sin(j.yaw) * velocity
   j.vy = -Math.cos(j.yaw) * velocity

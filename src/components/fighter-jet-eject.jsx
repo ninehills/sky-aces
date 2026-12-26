@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { buttonName, useInput } from './input.jsx'
 import { gamepadFlight } from '../lib/gamepad-flight.js'
 import { createScene } from '../lib/eject/scene.js'
@@ -9,6 +9,8 @@ import { createTutorial } from '../lib/eject/tutorial.js'
 import { FlightHelp, TutorialCard } from './flight-help.jsx'
 import { FlightInstruments } from './flight-instruments.jsx'
 import { CombatDisplay } from './combat-display.jsx'
+import { Promotion } from './promotion.jsx'
+import { RankMeter, PromotionNotice } from './career.jsx'
 import { TouchControls } from './touch-controls.jsx'
 
 // keys that fly the jet: turn, climb / dive and the thrusters
@@ -74,6 +76,9 @@ export default function FighterJetEject({
   const [score, setScore] = useState({ total: 0, best: 0, chain: 0, banner: null })
   const [transmission, setTransmission] = useState(null)
   const [rewards, setRewards] = useState(null)
+  const [career, setCareer] = useState(() => session.campaign.career.hud)
+  const [promotion, setPromotion] = useState(0)
+  const [awarded, setAwarded] = useState(null)
   const [hull, setHull] = useState([1, 1, 0])
   const hullRef = useRef('')
   // what is left to fire: rounds and missiles (max 0: no limit), and how far through reloading each is (0: it is not)
@@ -133,7 +138,7 @@ export default function FighterJetEject({
     if (open === intelRef.current) return
     intelRef.current = open
     setIntel(open)
-    blockedRef.current = open || pausedRef.current || panelRef.current
+    blockedRef.current = open || pausedRef.current || panelRef.current || !!sceneRef.current?.promotion
     if (open) {
       // (nothing is left held down behind it)
       triggersRef.current.mouse = false
@@ -148,7 +153,7 @@ export default function FighterJetEject({
   }
   function pauseFlight(value) {
     pausedRef.current = value
-    blockedRef.current = value || intelRef.current || panelRef.current
+    blockedRef.current = value || intelRef.current || panelRef.current || !!sceneRef.current?.promotion
     setPaused(value)
     if (!value) {
       soundRef.current?.pause(false)
@@ -156,7 +161,16 @@ export default function FighterJetEject({
       wrapRef.current?.focus({ preventScroll: true })
     }
   }
-  const blocked = intel || paused || controls.open
+  const menu = intel || paused || controls.open
+  const blocked = menu || !!promotion
+  const promote = useCallback(key => {
+    const scene = sceneRef.current
+    if (!scene?.promote(key)) return
+    setAwarded({ career: scene.career, type: scene.aircraft.type })
+    setCareer(scene.career)
+    setPromotion(scene.promotion)
+    needsFrame.current = true
+  }, [])
   blockedRef.current = blocked
   const openIntelRef = useRef(openIntel)
   openIntelRef.current = openIntel
@@ -193,7 +207,7 @@ export default function FighterJetEject({
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
-    const scene = createScene(paramsRef.current, undefined, undefined, map)
+    const scene = createScene({ ...paramsRef.current, campaign: session.campaign }, undefined, undefined, map)
     sceneRef.current = scene
     const noise = session.noise
     soundRef.current = noise
@@ -206,7 +220,7 @@ export default function FighterJetEject({
     wrap.focus({ preventScroll: true })
     const onHide = () => {
       if (document.hidden && !blockedRef.current) pauseFlight(true)
-      noise.pause(document.hidden || blockedRef.current)
+      noise.pause(document.hidden || pausedRef.current || panelRef.current || intelRef.current)
     }
     document.addEventListener('visibilitychange', onHide)
     const output = createFlightOutput({
@@ -232,6 +246,8 @@ export default function FighterJetEject({
       view: () => cycleView(scene),
     })
     let lastCall = null
+    let lastCareer = null
+    let lastPromotion = 0
     let lastRewards = null
     let lastScore = null
     let rescuing = false
@@ -281,6 +297,21 @@ export default function FighterJetEject({
         lastScore = scene.score
         setScore(lastScore)
       }
+      const status = scene.career
+      if (lastCareer !== status) {
+        if (lastCareer && status.rank === lastCareer.rank) {
+          if (status.roll > lastCareer.roll) setNote({ n: ++noteN.current, text: '自动翻滚' })
+          if (status.heal > lastCareer.heal) setNote({ n: ++noteN.current, text: '击杀回血 +1' })
+        }
+        lastCareer = status
+        setCareer(status)
+      }
+      if (lastPromotion !== scene.promotion) {
+        lastPromotion = scene.promotion
+        if (lastPromotion) blockedRef.current = true
+        noise.promotion(lastPromotion)
+        setPromotion(lastPromotion)
+      }
       const repair = Math.floor(scene.repairProgress * 10)
       const health = scene.hull + '/' + scene.hullMax + '/' + repair
       if (health !== hullRef.current) {
@@ -299,8 +330,6 @@ export default function FighterJetEject({
           ammoRef.current = sig
           setAmmo({
             type: a.type,
-            lockTime: a.lockTime,
-            repairInterval: a.repairInterval,
             hasRails: a.hasRails,
             focused,
             rounds: a.rounds,
@@ -321,7 +350,7 @@ export default function FighterJetEject({
           n: ++noteN.current,
           text: model.label,
           sub: model.hasRails
-            ? `巡航 ${Math.round(model.speed)}　机炮 ${model.gunRate} 发/秒　导弹 ${model.missiles || '∞'}`
+            ? `巡航 ${Math.round(model.speed)}　机炮 ${+model.gunRate.toFixed(1)} 发/秒　导弹 ${model.missiles || '∞'}`
             : '前炮 ×3 同步射击　机尾、机腹自动防御',
         })
       }
@@ -384,7 +413,7 @@ export default function FighterJetEject({
         pauseFlight(!pausedRef.current)
         return
       }
-      if (pausedRef.current || typing(e)) return
+      if (pausedRef.current || scene.promotion || typing(e)) return
       wakeRef.current()
       pad.release()
       if (e.code === 'KeyI' && plain) {
@@ -466,8 +495,10 @@ export default function FighterJetEject({
     soundRef.current?.configure(mixRef.current)
   }, [sound, volume, radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume])
   useEffect(() => {
+    soundRef.current?.pause(menu || document.hidden)
+  }, [menu])
+  useEffect(() => {
     const scene = sceneRef.current
-    soundRef.current?.pause(blocked || document.hidden)
     if (!blocked) {
       wrapRef.current?.focus({ preventScroll: true })
       return
@@ -576,7 +607,7 @@ export default function FighterJetEject({
     <div
       ref={wrapRef}
       tabIndex={0}
-      className="flight-screen" data-paused={blocked} data-input={device}
+      className="flight-screen" data-promoting={!!promotion && !menu} data-paused={blocked} data-input={device}
       onContextMenu={(e) => e.preventDefault()}
       onPointerEnter={() => !blocked &&
         wrapRef.current?.focus({
@@ -662,18 +693,28 @@ export default function FighterJetEject({
         </div>
       )}
       {intel && !controls.open && (
-        <FlightHelp close={() => openIntel(false)} params={params} ammo={ammo} />
+        <FlightHelp close={() => openIntel(false)} params={params} model={sceneRef.current.aircraft} />
       )}
       {paused && !intel && !controls.open && (
-        <PauseMenu model={ammo.type} map={map} location={sceneRef.current?.coordinates} region={sceneRef.current?.region}
+        <PauseMenu career={career} command={sceneRef.current.command} model={ammo.type} map={map} location={sceneRef.current?.coordinates} region={sceneRef.current?.region}
           score={score} sortie={sceneRef.current?.sortie} record={record} resume={() => pauseFlight(false)} home={home}
           training={!!step} restart={() => launch(!!step)} help={() => openIntel(true)}
           settings={controls.toggle} controls={controls} />
+      )}
+      {!!promotion && !menu && (
+        <Promotion key={promotion} rank={promotion} career={career} type={ammo.type} params={params}
+          noise={session.noise} promote={promote} pause={() => pauseFlight(true)} />
       )}
       {step && (
         <TutorialCard step={step} flyer={flyerNow()} invertY={params.invertY} skipStep={skipStep} />
       )}
       <FlightInstruments ref={instruments} touch={buttons} radar={params.tacticalRadar && params.view !== 'cockpit'} combat={!step} />
+      {!step && params.weapons && (
+        <div className="career-panel">
+          <RankMeter career={career} />
+          {awarded && <PromotionNotice key={awarded.career.rank} {...awarded} />}
+        </div>
+      )}
       <CombatDisplay
         transmission={radio && transmission} note={note} step={step} rewards={rewards} weapons={params.weapons} intel={false}
         score={score} hull={hull} buttons={buttons} ammo={ammo}

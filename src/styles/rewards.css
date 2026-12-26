@@ -14,7 +14,7 @@
 .reward-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 1px 1px var(--ink) }
 .reward-rack {
   position: absolute; display: flex; flex-wrap: wrap; gap: 4px;
-  top: calc(var(--top) + 40px); left: var(--left); max-width: min(236px, 50% - 180px);
+  top: calc(var(--top) + 64px); left: var(--left); max-width: min(236px, 50% - 180px);
 }
 .reward-chip, .reward-notice {
   background: #101e32ee; border: 2px solid var(--ink);
@@ -103,13 +103,11 @@
   .reward-rack[data-dense=true] .reward-chip { padding: 3px }
   .victory-wing { width: 36px; height: 22px }
   .combo { position: absolute; left: 0; top: calc(100% + 6px); background: var(--ink); padding: 0 4px }
-  .flight-screen:has(.combo) .reward-rack { left: calc(var(--left) + 62px); max-width: min(24%, 100% - 80px) }
 }
 @container (width < 720px) and (height >= 525px) {
-  .reward-hud { padding: calc(var(--top) + 40px) var(--right) 0 var(--left) }
+  .reward-hud { padding: calc(var(--top) + 64px) var(--right) 0 var(--left) }
   .reward-hud .reward-rack { position: static; max-width: 100% }
   .reward-hud .battle-messages { position: static; translate: none; margin: 10px auto 0; max-width: 100% }
-  .flight-screen:has(.combo) .reward-rack { margin-left: 62px; max-width: calc(100% - 62px) }
   .reward-rack[data-dense=true] .reward-chip { padding: 2px }
   .reward-rack[data-dense=true] svg { width: 14px; height: 14px }
 }
@@ -125,6 +123,14 @@
   .reward-notice p { display: none }
   .score-title strong, .score-banner[data-tier="3"] .score-title strong { font-size: 24px; line-height: 26px }
 }
+.reward-chip[data-expiring=true] {
+  animation: last-seconds 750ms steps(1) infinite;
+  border-color: var(--amber); color: var(--amber);
+}
+@keyframes last-seconds {
+  48% { border-color: var(--ink); color: var(--light); background: #512937; box-shadow: inset 0 -2px var(--red), var(--shadow) }
+}
 @media (prefers-reduced-motion: reduce) {
+  .reward-chip[data-expiring=true] { animation: none; border-color: var(--red); color: var(--red) }
   .reward-chip, .reward-notice, .victory-wing, .score-banner, .debrief { animation: none }
 }

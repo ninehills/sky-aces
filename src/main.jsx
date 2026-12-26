@@ -9,6 +9,7 @@ import { defaults, terrains, tunable } from './controls.js'
 import { aircraft, countAvailable, byType } from './lib/aircraft.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
 import { prepareGraphics } from './lib/gpu/device.js'
+import { createCampaign } from './lib/eject/scene.js'
 import { createSound } from './lib/sound.js'
 import './style.css'
 
@@ -69,7 +70,7 @@ function App() {
     const noise = createSound(settings)
     noise.unlock()
     setOpen(false)
-    setSession({ id: ++serial.current, training, noise, waiting })
+    setSession({ id: ++serial.current, training, noise, waiting, campaign: session?.campaign ?? createCampaign() })
   }
   const toggleSound = () => {
     const next = !settings.sound

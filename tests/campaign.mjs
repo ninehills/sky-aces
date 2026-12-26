@@ -27,7 +27,7 @@ function promotions(type) {
   const { serial } = scene.radar.foes[0]
   let count = 0, last
   const causes = new Set()
-  for (let i = 0; i < 60 * 1080 && count < 16; i++) {
+  for (let i = 0; i < 60 * 2400 && count < 16; i++) {
     if (type === 'bomber' && i % 120 === 0) scene.setKeys(0.33, 0, false)
     scene.step(1 / 60)
     scene.takeSounds()
@@ -35,13 +35,18 @@ function promotions(type) {
     if (event?.id !== 'debrief' || event === last) continue
     last = event
     count++
-    const rank = [1, 3, 7, 15].filter(n => n <= count).length
+    const xp = Math.min(75, count * 6)
+    const rank = [3, 7, 12, 18, 25, 33, 42, 52, 63, 75].filter(n => n <= xp).length
+    assert.equal(scene.command.xp, xp)
+    assert.equal(scene.command.rank, rank)
     const f = scene.radar.foes[0]
-    assert.deepEqual(event.killer, { type, serial, rank, victories: count })
+    assert.deepEqual(event.killer, { type, serial, rank, leader: true, victories: count })
     assert.equal(f.serial, serial)
     assert.equal(f.rank, rank)
     assert.equal(f.victories, count)
-    assert.equal(f.hpMax, Math.round(model.hp * (1 + rank * 0.25)))
+    const hullTier = type !== 'bomber' || rank < 7 ? 0 : rank < 9 ? 1 : 2
+    assert.equal(f.perks.hull ?? 0, hullTier)
+    assert.equal(f.hpMax, Math.round(model.hp * (1 + hullTier * 0.15)))
     assert.equal(f.hp, f.hpMax)
     assert.equal(scene.kills, 0)
     causes.add(event.cause)
@@ -58,7 +63,8 @@ function promotions(type) {
   scene.setParams(settings)
   const [fresh] = scene.radar.foes
   assert.notEqual(fresh.serial, serial)
-  assert.deepEqual([fresh.rank, fresh.victories, fresh.hpMax, fresh.hp], [0, 0, model.hp, model.hp])
+  const max = type === 'bomber' ? 23 : 7
+  assert.deepEqual([fresh.leader, fresh.rank, fresh.victories, fresh.hpMax, fresh.hp], [true, 10, 0, max, max])
   return causes
 }
 
@@ -76,7 +82,11 @@ function wingLoss() {
   assert.equal(scene.did.out, false)
   const promoted = scene.radar.foes.filter(f => f.victories)
   assert.equal(promoted.length, 1)
-  assert.equal(promoted[0].rank, 1)
+  const leaders = scene.radar.foes.filter(f => f.leader)
+  assert.equal(leaders.length, 1)
+  assert.equal(scene.command.xp, 4)
+  assert.equal(leaders[0].rank, 1)
+  assert.ok(scene.radar.foes.every(f => f.leader || !f.rank && f.hpMax === byType[f.type].hp))
   assert.equal(promoted[0].victories, 1)
 }
 
@@ -115,6 +125,42 @@ function damagedSortie() {
   assert.equal(hit.hull, hit.hullMax)
   const { grade, thrust, turn, climb } = hit.condition
   assert.deepEqual([Math.abs(grade), thrust, turn, climb], [0, 1, 1, 1])
+}
+
+function consecutiveRolls() {
+  for (const playerType of Object.keys(byType)) {
+    for (const hz of [60, 120]) {
+      const flight = sortie({ ...calm, playerType, wingmen: 2 })
+      const advance = frames => {
+        for (let i = 0; i < frames; i++) flight.step(1 / hz)
+      }
+      const length = hz * 0.85
+      flight.roll()
+      advance(length - hz * 0.2 - 1)
+      flight.roll()
+      advance(hz * 0.2 + 1)
+      assert.equal(flight.did.rolls, 1)
+      assert.equal(flight.takeStunt(), 'rollRight')
+      flight.roll()
+      advance(length - hz * 0.2)
+      flight.roll()
+      assert.equal(flight.did.rolls, 2)
+      advance(hz * 0.2)
+      assert.equal(flight.did.rolls, 3)
+      assert.equal(flight.takeStunt(), 'rollRight')
+      advance(length - 3)
+      for (let i = 0; i < 3; i++) {
+        flight.press()
+        flight.release()
+      }
+      advance(3)
+      assert.equal(flight.did.rolls, 4)
+      advance(2 * length)
+      assert.equal(flight.did.rolls, 4)
+      assert.equal(flight.takeSounds().filter(e => (e.name ?? e) === 'roll').length, 4)
+      assert.equal(flight.career.xp, 0)
+    }
+  }
 }
 
 function maneuvers() {
@@ -227,6 +273,8 @@ assert.deepEqual(surfaces, new Set([false, true]))
 console.log('通过同航线击落后坠机位置、海面水环、陆地残迹及定时清理验证')
 wingReports()
 console.log('通过僚机目视敌情、规避通报、重复合并和紧急告警优先级验证')
+consecutiveRolls()
+console.log('通过三种机型 60 / 120 Hz 提前输入、缓冲边界、单击与重复按键验证')
 maneuvers()
 console.log('通过手动与指令特技、动作完成提示、自动表演静默和战绩不变验证')
 damagedSortie()
@@ -235,4 +283,4 @@ wingLoss()
 const attacks = promotions('interceptor')
 assert.ok(attacks.has('missile'))
 promotions('bomber')
-console.log('通过机炮、导弹、轰炸机炮塔击落玩家与僚机的归属，四级晋升、生命上限、编队重排和新机重置验证')
+console.log('通过机炮、导弹、轰炸机炮塔击落玩家与僚机的归属，长机十级晋升、机体强化、编队重排和继任验证')

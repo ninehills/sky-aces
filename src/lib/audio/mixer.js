@@ -40,14 +40,15 @@ export function createMixer(context) {
   compressor.attack.value = 0.004
   compressor.release.value = 0.14
   compressor.connect(master)
-  const duck = gain(1, compressor)
+  const game = gain(1, compressor)
+  const duck = gain(1, game)
   const world = filter(duck)
   const ambient = gain(1, world)
   const cockpit = filter(ambient)
-  const voices = gain(1, compressor)
+  const voices = gain(1, game)
   const channels = {
     engine: gain(1, cockpit), air: gain(1, cockpit), world: gain(1, cockpit), cannon: gain(1, world),
-    alerts: gain(1, compressor), radio: gain(1, voices), speech: gain(1, voices),
+    alerts: gain(1, game), promotion: gain(1, compressor), radio: gain(1, voices), speech: gain(1, voices),
   }
 
   const wing = gain(0, channels.radio)
@@ -58,6 +59,7 @@ export function createMixer(context) {
     for (const group of ['engine', 'air']) glide(channels[group].gain, settings.engineVolume, 0.04)
     for (const group of ['world', 'cannon']) glide(channels[group].gain, settings.combatVolume, 0.04)
     glide(channels.alerts.gain, settings.alertVolume, 0.04)
+    glide(channels.promotion.gain, settings.alertVolume, 0.04)
     glide(voices.gain, settings.voiceVolume, 0.025)
     glide(channels.radio.gain, Number(settings.radio), 0.018)
     glide(channels.speech.gain, Number(settings.announcer), 0.018)
@@ -115,15 +117,15 @@ export function createMixer(context) {
     return duration + delay
   }
 
-  function signal(frequency, end, level, duration, delay, pan) {
+  function signal(frequency, end, level, duration, delay, pan, channel = 'alerts') {
     const osc = context.createOscillator()
     osc.type = 'triangle'
     const stereo = pan && context.createStereoPanner ? context.createStereoPanner() : null
     if (stereo) {
       stereo.pan.value = pan
-      stereo.connect(channels.alerts)
+      stereo.connect(channels[channel])
     }
-    const levelNode = gain(0, stereo || channels.alerts)
+    const levelNode = gain(0, stereo || channels[channel])
     const t = context.currentTime + delay
     osc.frequency.setValueAtTime(frequency, t)
     osc.frequency.exponentialRampToValueAtTime(end, t + duration * 0.54)
@@ -144,6 +146,9 @@ export function createMixer(context) {
   loadRecordings(context, load)
   return {
     adjust, loop, play, signal,
+    focus(active) {
+      glide(game.gain, active ? 0 : 1, active ? 0.035 : 0.085)
+    },
     transmit(call) {
       glide(wing.gain, Number(!!call), 0.012)
       return call ? play(call.cue, 'wing', 0.64, 1, call.pan, 0) : 0

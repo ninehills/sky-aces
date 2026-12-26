@@ -77,6 +77,7 @@ export function createRewards(choose) {
   let noticeTime = 0
   let hud = null
   let extra = 0
+  let protection = 0
   const has = (id) => items.has(id)
 
   function publish() {
@@ -101,6 +102,15 @@ export function createRewards(choose) {
     return { effect, key, refreshed }
   }
 
+  function protect(duration) {
+    protection = duration
+    if ((items.get('immune')?.left || 0) >= duration) return
+    const effect = { ...rewards.find(effect => effect.id === 'immune'), seconds: Math.ceil(duration - 1e-8) }
+    activate(effect)
+    items.get('immune').left = duration
+    publish()
+  }
+
   function award(state) {
     const effect = choose(rewards.filter(({ id }) => available(id, state)))
     if (noticeTime >= MIN_NOTICE && notices[0]?.effect !== superReward) {
@@ -123,6 +133,7 @@ export function createRewards(choose) {
 
   function tick(dt) {
     if (!hud) return 0
+    protection = Math.max(0, protection - dt)
     let changed = false
     let healing = 0
     for (const [id, item] of items) {
@@ -176,6 +187,7 @@ export function createRewards(choose) {
     for (const [id, item] of items) if (!item.effect.ally) items.delete(id)
     notices.length = 0
     extra = 0
+    protection = 0
     noticeTime = 0
     publish()
   }
@@ -188,6 +200,8 @@ export function createRewards(choose) {
   return {
     award,
     awardAll,
+    protect,
+    get protection() { return protection },
     setAllyHealth,
     resetPilot,
     tick,

@@ -175,15 +175,20 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
     }
     if (age < 0.21) burst(frame, x, y, size, age, f.state !== 0)
     if (f.state !== 0) continue
-    if (f.rank) {
+    if (f.leader) {
       const row = y - size - (i === lockOn ? 6 : 12)
       const color = time - f.promoted < 1 && Math.floor(time * 7) % 2 ? HUD_WHITE : HUD_SEEK
-      for (let k = 0; k < f.rank; k++) {
-        const u = x + (2 * k - f.rank + 1) * 2
-        box(u - 2, row - 1, u + 3, row + 2, HUD_INK, far)
-        box(u - 1, row - 2, u + 2, row + 3, HUD_INK, far)
-        box(u - 1, row, u + 2, row + 1, color, far)
-        box(u, row - 1, u + 1, row + 2, color, far)
+      const bars = f.rank >= 8 ? 3 : f.rank >= 4 ? 2 : 1
+      for (let k = 0; k < bars; k++) {
+        const top = row - k * 3
+        for (let dx = -4; dx <= 4; dx++) {
+          const v = top + (Math.abs(dx) >> 1)
+          box(x + dx - 1, v - 1, x + dx + 2, v + 2, HUD_INK, far)
+        }
+        for (let dx = -4; dx <= 4; dx++) {
+          const v = top + (Math.abs(dx) >> 1)
+          box(x + dx, v, x + dx + 1, v + 1, color, far)
+        }
       }
     }
     if ((age < 1.15 || i === lockOn) && f.hp < f.hpMax) {

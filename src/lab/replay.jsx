@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { ranks } from '../lib/career.js'
+import { perkIcon, perkName } from '../lib/perks.js'
 import { byType } from '../lib/aircraft.js'
 import { PixelIcon } from '../components/pixel-icon.jsx'
 import { causes, effects } from './export.js'
@@ -52,9 +54,11 @@ export function Replay({ trial, close, connect }) {
       <canvas ref={screen} width="320" height="180"/>
       {status === 'loading' ? <b>准备飞行场景…</b> :
         <div className="telemetry"><span>生命 {state.hp}</span><span>击落 {state.kills}</span>
+          <span>{ranks[state.rank]} · {state.xp} XP</span>
+          <span>长机 · {ranks[state.commander]}</span>
           {state.award && <span>{effects[state.award]?.name ?? '超级全特效'}</span>}
         </div>}
-      {ended && <b>{state.report.frame === trial.frame && state.report.kills === trial.kills && state.report.cause === trial.cause
+      {ended && <b>{state.report.frame === trial.frame && state.report.kills === trial.kills && state.report.cause === trial.cause && state.report.rank === trial.rank && state.report.xp === trial.xp && state.report.commander === trial.commander
         ? '回放结束 · ' + causes[trial.cause] + ' · 击落 ' + trial.kills + ' 架' : '本次重放与样本有差异'}</b>}
     </div>
     <div className="playback">
@@ -67,6 +71,11 @@ export function Replay({ trial, close, connect }) {
       <div className="tabs">{[1, 2, 4].map(v => <button key={v} aria-pressed={speed === v}
         onClick={() => { setSpeed(v); worker.current.postMessage({ kind: 'speed', speed: v }) }}>{v}×</button>)}</div>
     </div>
+    {!!trial.promotions?.length && <div className="history"><span>晋升记录</span>
+      {trial.promotions.map(({ frame, id }, i) => <span key={i} data-received={head >= frame}>
+        <PixelIcon name={perkIcon(id, trial.type)} scale={1}/>{time(frame)} {ranks[i + 1]} · {perkName(id, trial.type)}
+      </span>)}
+    </div>}
     <div className="history"><span>奖励顺序</span>
       {trial.rewards.map(({ frame, id }, i) => <span key={i} data-received={head >= frame} title={effects[id].detail}>
         <PixelIcon name={id} scale={1}/>{time(frame)} {effects[id].name}

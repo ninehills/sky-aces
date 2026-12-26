@@ -13,6 +13,7 @@ export function createSound(initial) {
   let mixer = null
   let flight = null
   let suspended = false
+  let choosing = false
   let retired = false
   let spokenUntil = 0
   let wingUntil = 0
@@ -33,6 +34,7 @@ export function createSound(initial) {
         context = new Audio({ latencyHint: 'interactive' })
         mixer = createMixer(context)
         mixer.adjust(settings)
+        mixer.focus(choosing)
         flight = createFlightSound(mixer)
       } catch {
         dispose()
@@ -126,6 +128,30 @@ export function createSound(initial) {
     reward(effect) {
       if (!audible()) return
       mixer.play(pickupCue(effect), 'alerts', 0.34, 1, 0, 0.24)
+    },
+    promotion(rank) {
+      choosing = !!rank
+      mixer?.focus(choosing)
+      if (!rank || !audible()) return
+      const general = rank >= 8
+      const stamp = rank === 10 ? 0.82 : general ? 0.72 : 0.63
+      mixer.play(general ? 'epic' : 'major', 'promotion', stamp, general ? 0.91 : 1.08, 0, 0.19)
+      mixer.signal(92, 630, 0.11, 0.32, 0, 0, 'promotion')
+      mixer.signal(210, 47, 0.28, 0.48, 0.23, 0, 'promotion')
+      for (const side of [-1, 1]) {
+        mixer.play('ignition', 'promotion', 0.16, 1.57, side * 0.68, 0.11)
+        mixer.signal(960, 2020 + 55 * side, 0.057, 0.47, 0.29, side * 0.72, 'promotion')
+        if (general) mixer.signal(2640, 3540 + 70 * side, 0.036, 0.61, 0.52, side * 0.58, 'promotion')
+      }
+    },
+    hover(index) {
+      if (audible()) mixer.signal(1280, 710, 0.047, 0.049, 0, (index - 1) * 0.32, 'promotion')
+    },
+    choose() {
+      if (!audible()) return
+      mixer.signal(420, 1510, 0.1, 0.18, 0, 0, 'promotion')
+      mixer.signal(1560, 2120, 0.08, 0.26, 0.054, 0, 'promotion')
+      mixer.play('minor', 'promotion', 0.45, 1.26, 0, 0.068)
     },
     chime(count) {
       if (!audible()) return

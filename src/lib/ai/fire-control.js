@@ -26,14 +26,14 @@ function shoot(f, axis, context, pattern) {
     if (f.cool > 0) return
     f.burst = pattern.burst
     f.due = 0
-    f.cool = f.burst + pattern.rest * (0.85 + hash8(f.slot * 17 + ((time * 10) | 0)) / 850)
+    f.cool = f.burst + pattern.rest * f.mods.rest * (0.85 + hash8(f.slot * 17 + ((time * 10) | 0)) / 850)
   }
   f.burst -= dt
   f.due -= dt
   const { j } = f
-  const round = (x, y, z, fx, fy, fz) => fire(x, y, z, fx, fy, fz, f.serial)
+  const round = (x, y, z, fx, fy, fz) => fire(x, y, z, fx, fy, fz, f.serial, f.mods.spread)
   while (f.due <= 0) {
-    f.due += 1 / (byType[f.type].gunRate * pattern.fraction)
+    f.due += 1 / (byType[f.type].gunRate * pattern.fraction * f.mods.rate)
     if (f.type === 'bomber') {
       fireForward(j, f.turrets, axis, sc, axis, 230, round)
     } else {
@@ -53,7 +53,7 @@ function seekMissile(f, contact, axis, aim, context, profile) {
     return false
   }
   b.lock += dt
-  if (b.lock < context.lockTimes[f.type] + profile.settle || f.airborne < profile.ready || time < f.nextLaunch) return false
+  if (b.lock < context.lockTimes[f.type] * f.mods.lock + profile.settle || f.airborne < profile.ready || time < f.nextLaunch) return false
   if (time - target.incomingAt < profile.gap) return false
   let assigned = 0
   for (const m of guided) {
@@ -92,7 +92,7 @@ export function engage(f, contact, aim, wing, context, skill) {
   b.lock = 0
   f.missiles--
   f.launched++
-  f.nextLaunch = time + skill.missile.cooldown
+  f.nextLaunch = time + skill.missile.cooldown * f.mods.rest
   contact.source.incomingAt = time
   return contact.source
 }

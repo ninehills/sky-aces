@@ -6,6 +6,7 @@
 @import './styles/departure.css';
 @import './styles/controller.css';
 @import './styles/foundation.css';
+@import './styles/promotion.css';
 
 .workspace {
   --ui-scale: 1;

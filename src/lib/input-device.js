@@ -26,6 +26,7 @@ export function createInputDevice(initial, notify) {
   const masks = []
   const suppressed = []
   const layers = new Set()
+  let initialPoll = true
   let probe = null
   const frame = {
     pad: null, mask: 0, edge: 0, direction: '',
@@ -81,6 +82,7 @@ export function createInputDevice(initial, notify) {
         continue
       }
       const raw = buttonsOf(pad)
+      if (initialPoll) suppressed[i] = raw
       suppressed[i] &= raw
       const mask = raw & ~suppressed[i]
       const edge = mask & ~masks[i]
@@ -92,6 +94,7 @@ export function createInputDevice(initial, notify) {
       change(lastPad)
       frame.edge = edge
     }
+    initialPoll = false
     if (active < 0 || document.hidden) return null
     const pad = pads[active]
     frame.pad = pad

@@ -103,6 +103,7 @@ export function createRewardEffects(bonuses) {
   let healAge = Infinity
   let amount = 0
   let age = Infinity
+  let promotionAge = Infinity, grade = 0, strength = 0
   let burst = null
   let impact = Infinity
 
@@ -118,7 +119,7 @@ export function createRewardEffects(bonuses) {
   }
 
   function reset() {
-    healAge = age = impact = Infinity
+    healAge = age = impact = promotionAge = Infinity
     burst = null
   }
 
@@ -126,13 +127,37 @@ export function createRewardEffects(bonuses) {
     healAge += dt
     age += dt
     impact += dt
+    promotionAge += dt
+  }
+
+  function promotion(frame, x, y, rx, ry, fade) {
+    const t = promotionAge / 1.38
+    const spread = 1 - (1 - t) ** 3
+    const reach = Math.min(frame.W, frame.H) * 0.26
+    const alpha = (1 - t) * fade * strength
+    const tint = grade >= 8 ? amber : cyan
+    const width = rx + reach * spread
+    const height = ry + reach * 0.55 * spread
+    for (const side of [-1, 1]) {
+      const start = side === 1 ? -0.84 : Math.PI - 0.84
+      arc(frame, x, y, width, height, start, 1.68, gold, alpha)
+      arc(frame, x, y, width * 1.12, height * 1.09, start + 0.33, 1.02, tint, alpha * 0.8)
+      for (let i = 0; i < 9 + grade; i++) {
+        const a = i * 1.73
+        const u = x + side * (rx * 0.68 + reach * (0.23 + (i * 19 % 11) * 0.1) * spread)
+        const v = y + Math.cos(a) * height * 0.76 - spread * (i % 4 + 1) * 3
+        const color = i % 2 ? gold : tint
+        star(frame, u, v, 1 + i % 3, color, alpha * (0.8 + 0.2 * Math.sin(a + t * 28)))
+        streak(frame, { x: u, y: v }, { x: u - side * (1 - t) * 13, y: v + 3 }, color, alpha)
+      }
+    }
   }
 
   function draw(frame, jet, sc, time, fade, light) {
     const boost = has('speed') || has('agility') || has('afterburn')
     const attack = has('power') || has('rapid') || has('spread') || has('precision')
     const protection = has('immune') || has('armor') || has('shield')
-    if (!boost && !attack && !protection && age > 1.6 && healAge > 1.9 && !has('jam')) return
+    if (!boost && !attack && !protection && age > 1.6 && promotionAge >= 1.38 && healAge > 1.9 && !has('jam')) return
     const center = frame.screenPoint(jet)
     if (!center || jet.away || fade < 0.08) return
     const { x, y } = center
@@ -196,6 +221,7 @@ export function createRewardEffects(bonuses) {
         for (const a of [-0.48, Math.PI - 0.48]) arc(frame, x, y, rx + 23 * t, ry + 15 * t, a, 0.96, violet, fade * (1 - t))
       }
     }
+    if (promotionAge < 1.38) promotion(frame, x, y, rx, ry, fade)
     const full = burst === 'super'
     const t = age / (full ? 1.55 : 0.72)
     if (t < 1 && pulseColors[burst]) {
@@ -219,12 +245,18 @@ export function createRewardEffects(bonuses) {
     else if (has('shield') || has('armor')) {
       plates(frame, W * 0.5, H * 0.37, W * 0.32, H * 0.26, bonuses.hud.extra, has('armor'), 1 - impact * 2.6, fade)
     }
+    if (promotionAge < 1.38) promotion(frame, W / 2, H * 0.45, W * 0.24, H * 0.21, fade)
     if (healAge < 1.9) crosses(frame, W * 0.5, H * 0.47, W * 0.29, healAge, amount, fade)
   }
 
   return {
     step, activate, heal, reset, draw, cockpit,
+    promote(rank, intensity) {
+      grade = rank
+      strength = clamp(intensity * 1.5, 0, 1)
+      promotionAge = strength ? 0 : Infinity
+    },
     hit(direction) { bearing = direction; impact = 0 },
-    get onGlass() { return healAge < 1.9 || (!has('immune') && (has('shield') || has('armor'))) },
+    get onGlass() { return promotionAge < 1.38 || healAge < 1.9 || (!has('immune') && (has('shield') || has('armor'))) },
   }
 }

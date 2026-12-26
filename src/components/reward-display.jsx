@@ -44,7 +44,7 @@ function ScoreBanner({ banner, score }) {
   if (banner.id === 'debrief') return (
     <div className="debrief pixel-box" role="status">
       <div className="debrief-title">{byType[banner.type].label}　·　{causes[banner.cause]}</div>
-      {banner.killer && <div className="debrief-enemy">击落者　{ranks[banner.killer.rank]} · {byType[banner.killer.type].label}</div>}
+      {banner.killer && <div className="debrief-enemy">击落者　{banner.killer.leader ? '长机 · ' + ranks[banner.killer.rank] : '敌机'} · {byType[banner.killer.type].label}</div>}
       <strong>击落 {banner.total} 架</strong>
       <span>最高 {banner.best} 连杀</span>
       <SortieBreakdown report={banner} />
@@ -56,7 +56,7 @@ function ScoreBanner({ banner, score }) {
       <div className="score-title">
         <div>{banner.line}</div>
         <strong>{banner.title}</strong>
-        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}{banner.reinforcements > 0 && '　敌机 +' + banner.reinforcements}</span>
+        <span>击落 {score.total} 架{score.chain > 1 && '　' + score.chain + ' 连杀'}</span>
       </div>
       <Wings />
     </div>
@@ -69,7 +69,7 @@ function RewardChip({ item, extra }) {
   const hp = effect.id === 'shield' ? '+' + extra : ''
   const fraction = effect.ally ? health / byType[effect.ally].hp : seconds / effect.seconds
   return (
-    <div className="reward-chip" role="listitem" data-group={effect.group}
+    <div className="reward-chip" role="listitem" data-group={effect.group} data-expiring={seconds > 0 && seconds <= 5}
       aria-label={[effect.name, text, hp].join(' ')} data-reward={effect.id}>
       <PixelIcon name={effect.id} className="reward-icon" />
       {hp && <b>{hp}</b>}

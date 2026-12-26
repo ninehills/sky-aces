@@ -83,11 +83,11 @@ function Group({ group, stats, onRound, round }) {
       {!top.length && <small>本组尚未获得奖励</small>}
     </div>
     <div className="section-key">逐局记录 · {onRound ? '选择一行回放' : '停止或完成试飞后可回放'}</div>
-    <div className="log-row log-head"><span>局次</span><span>存活</span><span>击落</span><span>奖励</span><span>结局</span></div>
+    <div className="log-row log-head"><span>局次</span><span>存活</span><span>击落</span><span>奖励</span><span>等级</span><span>经验</span><span>结局</span></div>
     <div className="log">
       {group.map(r =>
         <button key={r.round} disabled={!onRound} className="log-row" onClick={() => onRound(r.round)} aria-pressed={round === r.round}>
-          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span>
+          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{r.kills}</span><span>{r.rewards.length}</span><span>{r.rank}</span><span>{r.xp}</span>
           <span className={r.cause === 'survived' ? 'safe' : 'loss'}>{causes[r.cause]}</span>
         </button>)}
     </div>

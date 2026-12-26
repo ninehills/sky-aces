@@ -53,7 +53,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       }
       if (target.current) {
         const f = scene.tracked
-        const label = f ? ranks[f.rank] + '  ' + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax + '  距离 ' + f.range : ''
+        const label = f ? (f.leader ? '长机 · ' + ranks[f.rank] + '  ' : '') + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax + '  距离 ' + f.range : ''
         if (target.current.textContent !== label) target.current.textContent = label
       }
       if (!radar) return

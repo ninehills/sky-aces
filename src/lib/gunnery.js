@@ -180,7 +180,7 @@ function aimTurret(turret, ax, origin, targets, dt, length, focus) {
 
 export const defensiveFire = { burst: 3, rest: 3.1 }
 
-export function stepTurrets({ j, turrets, wob, serial, brain }, ax, targets, scale, dt, fire, pattern) {
+export function stepTurrets({ j, turrets, wob, serial, brain, mods }, ax, targets, scale, dt, fire, pattern) {
   const length = BARREL_LENGTH * scale
   let active = false
   for (const turret of turrets) {
@@ -196,7 +196,7 @@ export function stepTurrets({ j, turrets, wob, serial, brain }, ax, targets, sca
       y: j.y + (x * ax.ry + y * ax.fy + z * ax.uy) * scale,
       z: j.z + (x * ax.rz + y * ax.fz + z * ax.uz) * scale,
     }
-    if (!aimTurret(turret, ax, origin, targets, dt, length, brain?.focus)) {
+    if (!aimTurret(turret, ax, origin, targets, dt * mods.tracking, length, brain?.focus)) {
       turret.burst = 0
       continue
     }
@@ -208,11 +208,11 @@ export function stepTurrets({ j, turrets, wob, serial, brain }, ax, targets, sca
     const vx = ax.rx * r + ax.fx * f + ax.ux * u
     const vy = ax.ry * r + ax.fy * f + ax.uy * u
     const vz = ax.rz * r + ax.fz * f + ax.uz * u
-    fire(origin.x + vx * length, origin.y + vy * length, origin.z + vz * length, vx, vy, vz, serial)
+    fire(origin.x + vx * length, origin.y + vy * length, origin.z + vz * length, vx, vy, vz, serial, mods.spread)
     turret.fired++
     turret.flash = 0.075
-    turret.burst = (turret.burst + 1) % pattern.burst
-    turret.cooldown = turret.burst ? 0.18 : pattern.rest * (1 + Math.sin(wob + turret.fired + x) * 0.22)
+    turret.burst = (turret.burst + 1) % (pattern.burst + mods.payload)
+    turret.cooldown = turret.burst ? 0.18 : pattern.rest * mods.rest * (1 + Math.sin(wob + turret.fired + x) * 0.22)
   }
   return active
 }

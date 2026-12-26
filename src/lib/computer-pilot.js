@@ -1,6 +1,7 @@
+import { baseline, trainPilot } from './perks.js'
 import { byType, newTurrets } from './aircraft.js'
 import { createCondition, condition } from './eject/condition.js'
-import { makeJet } from './eject/kinematics.js'
+import { makeJet, ROLL_T } from './eject/kinematics.js'
 import { newPilot, resetOrders, scan, track } from './ai/awareness.js'
 import { skills } from './ai/profiles.js'
 import { decide, steer } from './ai/maneuvers.js'
@@ -12,6 +13,9 @@ export function equipPilot(f, serial) {
   f.serial = serial
   f.victories = 0
   f.rank = 0
+  f.leader = false
+  f.mods = baseline
+  f.tiers = {}
   f.promoted = -Infinity
   f.brain = newPilot(f.slot, !!f.friendly)
   f.hitAt = -Infinity
@@ -37,7 +41,7 @@ export function equipPilot(f, serial) {
   f.vz = 0
 }
 
-export function reinforce(allies, type, me, groundAt) {
+export function reinforce(allies, type, me, groundAt, rank) {
   const slot = { fighter: 0, interceptor: 1, bomber: 2 }[type]
   const side = [-62, 62, 0][slot]
   const ahead = [55, 80, 118][slot]
@@ -46,6 +50,7 @@ export function reinforce(allies, type, me, groundAt) {
   const j = makeJet(x, y, Math.max(groundAt(x, y) + 40, me.z + 8 + slot * 6), me.yaw)
   const ally = { type, j, slot, wob: 2.1 + slot * 2.4, friendly: true }
   equipPilot(ally, 0)
+  trainPilot(ally, rank)
   const index = allies.findIndex((unit) => unit.type === type)
   if (index >= 0) allies[index] = ally
   else allies.push(ally)
@@ -71,7 +76,7 @@ function missileWarning(f, index, context) {
 export function flyCombatJet(f, index, wing, targets, context) {
   const { time, dt, level, player, drill, canEngage } = context
   if (f.j.stunt >= 0) {
-    f.j.stunt += dt / 0.85
+    f.j.stunt += dt / ROLL_T
     if (f.j.stunt >= 1) f.j.stunt = -1
   }
   condition(f.j.condition, f.hp, f.hpMax, f.slot % 2 ? 1 : -1)

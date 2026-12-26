@@ -1,15 +1,5 @@
 export const COMBO_WINDOW = 6
 export const SUPER_KILLS = 100
-export const reinforcementKills = [2, 4, 8, 16, 32, 64]
-
-function reinforcementsFor(kills) {
-  let count = 0
-  for (const threshold of reinforcementKills) {
-    if (kills < threshold) break
-    count += 2
-  }
-  return count
-}
 
 const calls = {
   first: ['首杀', 'FIRST BLOOD'],
@@ -48,10 +38,10 @@ export function createScore() {
   let remaining = 0
   let serial = 0
   let banner = null
-  let hud = { total, chain, best, banner, reinforcements: 0 }
+  let hud = { total, chain, best, banner }
 
   function publish() {
-    hud = { total, chain, best, banner, reinforcements: reinforcementsFor(total) }
+    hud = { total, chain, best, banner }
   }
 
   function credit(source) {
@@ -67,11 +57,10 @@ export function createScore() {
     const milestone = milestones.find(([n]) => reported < n && total >= n)
     const combo = combos[chain - 1] ?? 'rampage'
     const id = reported === 0 ? 'first' : milestone?.[0] === 5 && chain >= 5 ? combo : milestone?.[1] ?? combo
-    const reinforcements = reinforcementsFor(total) - reinforcementsFor(reported)
     if (banner?.id !== 'century') {
       const [title, line] = calls[id]
       const tier = id === 'century' ? 3 : milestone || chain >= 4 ? 2 : id === 'target' ? 0 : 1
-      banner = { id, key: ++serial, tier, reinforcements, title: id === 'rampage' ? chain + ' 连杀' : title, line }
+      banner = { id, key: ++serial, tier, title: id === 'rampage' ? chain + ' 连杀' : title, line }
       remaining = tier === 3 ? 3.6 : tier === 0 ? 1.4 : 2.5
     }
     reported = total
