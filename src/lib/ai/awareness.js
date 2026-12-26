@@ -1,3 +1,4 @@
+import { MISSILE_RANGE } from '../gunnery.js'
 import { clamp, hash8, wrapAngle } from '../eject/math.js'
 
 export function newPilot(slot, friendly) {
@@ -117,8 +118,8 @@ export function scan(f, wing, targets, context, skill) {
     const lead = target.j
     const dx = lead.x - j.x, dy = lead.y - j.y
     const range = Math.hypot(dx, dy, lead.z - j.z)
-    if (range > 1620 || !clearView(j, lead, range, groundAt)) continue
-    if (clouds.transmission(j, lead) < 0.35) continue
+    if (range > MISSILE_RANGE + 1150 || !clearView(j, lead, range, groundAt)) continue
+    if (!clouds.visible(j, lead)) continue
     const k = b.contacts.length
     const contact = b.pool[k] ??= { j: {}, state: 0 }
     contact.source = target

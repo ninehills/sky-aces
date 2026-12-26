@@ -5,8 +5,8 @@ import { useTerrain } from './components/use-terrain.js'
 import { InputProvider } from './components/input.jsx'
 import { Hangar } from './components/menus.jsx'
 import { Controls } from './components/controls.jsx'
-import { defaults, terrains } from './controls.js'
-import { aircraft, countAvailable } from './lib/aircraft.js'
+import { defaults, terrains, tunable } from './controls.js'
+import { aircraft, countAvailable, byType } from './lib/aircraft.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
 import { prepareGraphics } from './lib/gpu/device.js'
 import { createSound } from './lib/sound.js'
@@ -19,6 +19,7 @@ function randomTerrain(previous) {
 
 function App() {
   const [settings, setSettings] = useState(loadSettings)
+  const [flyingType, setFlyingType] = useState('fighter')
   const [saved, setSaved] = useState(true)
   const [record, setRecord] = useState(loadRecord)
   const [open, setOpen] = useState(false)
@@ -29,6 +30,7 @@ function App() {
   const terrain = settings.terrain === 'shuffle' ? region : settings.terrain
   const { map, loading, progress } = useTerrain({ ...settings, terrain })
   const display = { ...settings, ...map?.settings }
+  const selectedType = byType[settings.playerType]?.type ?? (session ? flyingType : 'fighter')
   const toggle = () => setOpen(value => !value)
   const home = () => {
     setOpen(false)
@@ -37,6 +39,13 @@ function App() {
   }
   const update = (prop, value) => {
     setSettings(old => {
+      if (prop === 'playerType') {
+        return value === old.playerType ? old : { ...old, playerType: value, tuning: null }
+      }
+      if (tunable.some(c => c.prop === prop)) {
+        const tuning = old.tuning?.type === selectedType ? old.tuning : { type: selectedType }
+        return { ...old, tuning: { ...tuning, [prop]: value } }
+      }
       if (!old.clouds && (prop === 'initialWeather' || (prop === 'weather' && value !== 'clear'))) {
         return { ...old, [prop]: value, clouds: defaults.clouds }
       }
@@ -116,7 +125,7 @@ function App() {
         <div className="game" aria-label="游戏画面">
           {session?.waiting ? null : session && map ? (
             <FighterJetEject key={session.id} {...display} map={map} session={session} controls={controls}
-              record={record} track={track} launch={launch} home={home} onViewChange={view => update('view', view)} />
+              onAircraftChange={setFlyingType} record={record} track={track} launch={launch} home={home} onViewChange={view => update('view', view)} />
           ) : (
             <Hangar controls={controls} settings={settings} map={map} loading={loading}
               launch={launch} update={update} record={record} />
@@ -132,7 +141,7 @@ function App() {
       {open && (
         <>
           <button className="scrim" aria-label="收起参数设置" onClick={toggle} />
-          <Controls terrain={map?.settings.terrain} settings={settings} update={update} close={toggle} reset={() => setSettings(defaults)} saved={saved} />
+          <Controls selectedType={selectedType} terrain={map?.settings.terrain} settings={settings} update={update} close={toggle} reset={() => setSettings(defaults)} saved={saved} />
         </>
       )}
     </div>

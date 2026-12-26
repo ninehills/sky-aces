@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { sections, optionLabels } from '../controls.js'
+import { defaults, sections, tunable, optionLabels } from '../controls.js'
 import { reinforcementKills } from '../lib/eject/score.js'
-import { aircraft, countAvailable, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
+import { aircraft, loadout, countAvailable, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
 import { NumberEntry } from './number-entry.jsx'
 import { AircraftCounter } from './aircraft-counter.jsx'
 import { AircraftStats } from './aircraft-stats.jsx'
@@ -79,12 +79,16 @@ function Parameter({ control, value, change }) {
   return <Numeric control={control} value={value} change={change} />
 }
 
-export function Controls({ terrain, settings, update, reset, close, saved }) {
+export function Controls({ selectedType, terrain, settings, update, reset, close, saved }) {
   const [confirm, setConfirm] = useState(false)
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState({})
   const { pad } = useInput()
-  const panel = usePanelPad(settings, update, close, query)
+  const stock = loadout(selectedType, defaults)
+  const model = loadout(selectedType, settings)
+  const values = { ...settings }
+  for (const c of tunable) values[c.prop] = model[c.prop]
+  const panel = usePanelPad(values, update, close, query)
   const filter = query.trim().toLowerCase()
   const total = aircraft.reduce((sum, m) => sum + settings[m.prop], 0)
   return (
@@ -136,7 +140,8 @@ export function Controls({ terrain, settings, update, reset, close, saved }) {
                           change={(value) => update(c.prop, value)}
                         />
                       ) : (
-                        <Parameter control={c} value={settings[c.prop]} change={(value) => update(c.prop, value)} />
+                        <Parameter control={c.perAircraft ? { ...c, default: stock[c.prop] } : c}
+                          value={values[c.prop]} change={(value) => update(c.prop, value)} />
                       )}
                       {c.control === 'aircraft' && c === visible.at(-1) && (
                         <div className="ai-key">累计击落 {reinforcementKills.join('、')} 架时，敌方各增援 2 架。重生后恢复初始编队。设为 0 架可自由飞行。</div>
@@ -153,14 +158,11 @@ export function Controls({ terrain, settings, update, reset, close, saved }) {
                       {c.prop === 'clouds' && (
                         <div className="ai-key">云量设为 0 时关闭云、雾、降雨和雷击。重新选择自动天气或有云天气时恢复默认云量。</div>
                       )}
-                      {c.prop === 'autoRepair' && (
-                        <div className="ai-key">连续 6 秒未受击恢复 1 格生命，此后每 6 秒再恢复 1 格。无敌或装甲挡下命中也会重新计时。维修会恢复飞行性能。</div>
-                      )}
                       {c.prop === 'allyDifficulty' && (
                         <div className="ai-key">难度影响追击、预判、开火时机和编队配合。敌机累计击落我方 1、3、7、15 架时晋升，生命上限最高翻倍。金色标记显示晋升级数。</div>
                       )}
                       {c.prop === 'padCurve' && pad && <StickPreview settings={settings} />}
-                      {c.prop === 'playerType' && <AircraftStats settings={settings} />}
+                      {c.prop === 'playerType' && <AircraftStats settings={settings} current={model} />}
                       {c.prop === 'gunSight' && settings.gunSight && (
                         <div className="sight-key">
                           <span>

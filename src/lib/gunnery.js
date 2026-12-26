@@ -1,6 +1,6 @@
 import { BARREL_LENGTH } from './aircraft.js'
 
-export const LOCK_TIME = 0.8
+export const MISSILE_RANGE = 1800
 export const PARRY = 0.6
 export const CANNON_SPEED = 620
 export const ENEMY_SHOT_SPEED = 380

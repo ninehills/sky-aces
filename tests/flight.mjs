@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defaults, sections } from '../src/controls.js'
+import { defaults, fixed, sections } from '../src/controls.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { createTutorial } from '../src/lib/eject/tutorial.js'
 
@@ -12,7 +12,10 @@ for (const { logicalPath, byteSize, sha256 } of assets) {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), sha256, logicalPath)
 }
 assert.equal(assets.length, 32)
-assert.equal(sections.flatMap((s) => s.controls).length, Object.keys(defaults).length)
+const editable = sections.flatMap(s => s.controls.map(c => c.prop))
+assert.deepEqual([...editable, ...Object.keys(fixed)].sort(), Object.keys(defaults).sort())
+assert.ok(editable.includes('intro') && !defaults.intro)
+assert.ok(Object.keys(fixed).every(prop => !editable.includes(prop)))
 
 const scene = createScene({ ...defaults, foeFire: false })
 scene.resize(270, 190)

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { buttonName, PadKey, useControllerLayer, useInput } from './input.jsx'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
+import { MISSILE_RANGE } from '../lib/gunnery.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
 
@@ -40,7 +41,7 @@ function lessonsFor(input, params, ammo) {
   if (params.gunSight) fight.push(['提前量', '将十字准星对准青色圆环，绿色表示已对准'])
   if (params.aimAssist > 0) fight.push(['辅助瞄准', `仅修正玩家手动机炮，最大偏角 ${params.aimAssist}°`])
   if (ammo.hasRails) {
-    fight.push(['锁定目标', '保持敌机在正前方，等待目标框变红'])
+    fight.push(['锁定目标', `距离不超过 ${MISSILE_RANGE} 时，将敌机保持在正前方 ${ammo.lockTime} 秒，等目标框变红`])
     fight.push(['发射导弹', first('M', '导弹', '○', 'B')])
   } else {
     fight.push(['自动炮塔', '机头和两翼三门前炮同步向前射击。机尾和机腹独立防御，无导弹'])
@@ -52,7 +53,7 @@ function lessonsFor(input, params, ammo) {
   if (ammo.roundsMax || ammo.missilesMax) {
     fight.push(['重新装填', `弹药耗尽后自动装填，耗时 ${params.reload} 秒`])
   }
-  if (params.autoRepair) fight.push(['自动回血', '连续 6 秒未受击恢复 1 格。绿色进度显示在下一格生命内，命中护盾也会打断恢复'])
+  if (params.autoRepair) fight.push(['自动回血', `未受击时每 ${ammo.repairInterval} 秒恢复 1 格。绿色进度显示在下一格生命内，无敌期间受击不影响计时`])
   if (params.killRewards) fight.push(['友军增援', '蓝色标记为友机。己方机炮和导弹不会误伤友军。重复增援时同型友机满血重置'])
   sections.push(['空战', fight])
   return sections

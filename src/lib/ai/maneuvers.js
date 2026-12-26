@@ -1,6 +1,6 @@
 import { byType } from '../aircraft.js'
 import { clamp, wrapAngle } from '../eject/math.js'
-import { ENEMY_SHOT_SPEED, cannonIntercept, SHOT_LIFE } from '../gunnery.js'
+import { ENEMY_SHOT_SPEED, cannonIntercept, interceptTime, SHOT_LIFE } from '../gunnery.js'
 
 const geometry = {
   fighter:     { turn: 1.1, bank: 0.94, climb: 76, reaction: 2.2, max: 1.62, min: 0.65 },
@@ -139,7 +139,14 @@ function attackRoute(f, target, cruise, skill, aim) {
         speed = cruise * (off < 0.26 ? 1.23 : 0.8)
         return { heading, speed, height: height + 14, pitch: aim.pitch, rate: aim.rate }
       }
-      const approachYaw = approach(0, 0)
+      let approachYaw = approach(0, 0)
+      if (distance > 480 && Math.abs(target.turn) < 0.1) {
+        const t = interceptTime(aim.dx, aim.dy, 0, lead.vx, lead.vy, 0, cruise * 1.23)
+        if (t < 16) {
+          const ahead = t * skill.track
+          approachYaw = Math.atan2(aim.dx + lead.vx * ahead, -aim.dy - lead.vy * ahead)
+        }
+      }
       const turn = wrapAngle(approachYaw - j.yaw)
       heading = Math.abs(turn) > 2.74 ? j.yaw + 2.8 * (Math.sign(j.yawRate) || Math.sign(turn)) : approachYaw
       speed = cruise * (Math.abs(turn) > 1.1 ? 0.8 : 1.23)

@@ -87,10 +87,10 @@ export function flyCombatJet(f, index, wing, targets, context) {
     return canEngage && player.state === 0 && launch ? player : null
   }
   f.airborne += dt
-  const skill = skills[level]
+  const skill = context.skill ?? skills[level]
   if (b.focus && b.next > time && time - b.seen > 0.085 && time >= (b.sightDue ?? 0)) {
     b.sightDue = time + 0.08
-    if (context.clouds.transmission(f.j, b.focus.j) < 0.35) b.next = time
+    if (!context.clouds.visible(f.j, b.focus.j)) b.next = time
   }
   if (time >= b.next || (b.focus && (b.focus.state !== 0 || !targets.includes(b.focus)))) {
     const selected = scan(f, wing, targets, context, skill)

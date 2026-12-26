@@ -53,7 +53,7 @@ function seekMissile(f, contact, axis, aim, context, profile) {
     return false
   }
   b.lock += dt
-  if (b.lock < profile.lock || f.airborne < profile.ready || time < f.nextLaunch) return false
+  if (b.lock < context.lockTimes[f.type] + profile.settle || f.airborne < profile.ready || time < f.nextLaunch) return false
   if (time - target.incomingAt < profile.gap) return false
   let assigned = 0
   for (const m of guided) {

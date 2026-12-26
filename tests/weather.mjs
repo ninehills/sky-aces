@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { generateMap } from '../src/lib/eject/world.js'
-import { createScene } from '../src/lib/eject/scene.js'
+import { dogfight } from './encounter.mjs'
 import { weatherNames } from '../src/lib/weather/climate.js'
 
 const base = {
@@ -12,7 +12,7 @@ const base = {
 const map = generateMap(base)
 function sortie(options, reward, terrain) {
   const choose = pool => pool.find(effect => effect.id === reward)
-  const scene = createScene({ ...base, ...options }, choose, undefined, terrain ?? map)
+  const scene = dogfight({ ...base, ...options }, choose, undefined, terrain ?? map)
   scene.resize(320, 190)
   scene.setKeys(0.1, 0, false)
   scene.setKeys(0, 0, false)

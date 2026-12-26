@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
 import { createScene } from '../src/lib/eject/scene.js'
+import { dogfight } from './encounter.mjs'
 
 const calm = { ...defaults, enemies: 0, interceptors: 0, bombers: 0, stunts: false }
 const formation = { ...calm, bombers: 10, foeFire: false }
@@ -45,7 +46,7 @@ function deployment(types) {
 
 function checkSelection() {
   const fixed = { ...calm, playerType: 'bomber' }
-  const scene = createScene(fixed, undefined, () => byType.interceptor)
+  const scene = dogfight(fixed, undefined, () => byType.interceptor)
   scene.resize(270, 190)
   assert.equal(scene.aircraft.type, 'bomber')
   assert.equal(scene.ammo.rounds, 1200)
@@ -87,14 +88,14 @@ function checkSelection() {
 
 function checkCollisions() {
   const params = { ...calm, foeFire: false, crash: false, jetScale: 1.6 }
-  const group = createScene({ ...params, enemies: 10 })
+  const group = dogfight({ ...params, enemies: 10 })
   group.resize(270, 190)
   group.setKeys(0.1, 0, false)
   group.setKeys(0, 0, false)
   advance(group, 310)
   assert.equal(group.radar.foes.filter(f => f.state === 1).length, 2)
   assert.equal(group.kills, 0)
-  const scene = createScene({ ...params, bombers: 1, invertY: false })
+  const scene = dogfight({ ...params, bombers: 1, invertY: false })
   scene.resize(270, 190)
   for (let i = 0; i < 600 && !scene.did.out; i++) {
     const { me, foes: [target] } = scene.radar
@@ -110,7 +111,7 @@ checkSelection()
 checkCollisions()
 
 for (const type of ['fighter', 'interceptor', 'bomber']) {
-  const scene = createScene(calm, undefined, () => byType[type])
+  const scene = dogfight(calm, undefined, () => byType[type])
   scene.resize(270, 190)
   assert.equal(scene.aircraft.type, 'fighter')
   rescue(scene)
@@ -163,6 +164,8 @@ for (const type of ['fighter', 'interceptor', 'bomber']) {
   scene.render()
   const [ally] = scene.radar.allies
   assert.equal(ally.type, type)
+  assert.equal(scene.did.alliedMissiles, ally.launched)
+  assert.equal(scene.did.enemyMissiles, 0)
   assert.equal(ally.hp, byType[type].hp)
   assert.equal(scene.hull, scene.hullMax)
   assert.ok(Math.hypot(ally.x - start.x, ally.y - start.y) > 50)
@@ -199,7 +202,7 @@ function automaticFire(aimAssist) {
 assert.deepEqual(automaticFire(10), automaticFire(0), '玩家机炮辅助设置不应改变友军或敌军交战结果')
 
 function bomberDefense(aimAssist) {
-  const scene = createScene(calm, undefined, () => byType.bomber)
+  const scene = dogfight(calm, undefined, () => byType.bomber)
   scene.resize(270, 190)
   rescue(scene)
   scene.setParams({ ...formation, bombers: 5, aimAssist, killRewards: false, weather: 'clear', clouds: 0 })
@@ -227,7 +230,7 @@ for (let i = 0; i < 60; i++) {
   advance(squad, 60)
   assert.equal(squad.radar.lock, -1)
   assert.equal(squad.hull, squad.hullMax)
-  assert.deepEqual(squad.radar.allies.map(a => a.hp), [6, 5, 18])
+  assert.deepEqual(squad.radar.allies.map(a => a.hp), [9, 7, 18])
 }
 squad.setFire(false)
 for (const playerType of ['fighter', 'interceptor', 'bomber']) {

@@ -36,7 +36,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
     const ctx = canvas.current.getContext('2d')
     const image = ctx.createImageData(DIAMETER, DIAMETER)
     const pixels = new Uint32Array(image.data.buffer)
-    let last = -Infinity, condition = '', speed = -1
+    let last = -Infinity, condition = '', speed = -1, bearing = -1, stamp = -1
     return (scene, now, force) => {
       if (!force && now - last < 75) return
       last = now
@@ -52,7 +52,7 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       }
       if (target.current) {
         const f = scene.tracked
-        const label = f ? ranks[f.rank] + '  ' + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax : ''
+        const label = f ? ranks[f.rank] + '  ' + byType[f.type].label + '  ' + f.hp + '/' + f.hpMax + '  距离 ' + f.range : ''
         if (target.current.textContent !== label) target.current.textContent = label
       }
       if (!radar) return
@@ -61,8 +61,14 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       const yaw = scene.paintRadar(pixels)
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360
       const minutes = Math.floor(scene.hour * 60) % 1440
-      heading.current.textContent = String(angle).padStart(3, '0') + '°'
-      clock.current.textContent = two(Math.floor(minutes / 60)) + ':' + two(minutes % 60)
+      if (angle !== bearing) {
+        heading.current.textContent = String(angle).padStart(3, '0') + '°'
+        bearing = angle
+      }
+      if (minutes !== stamp) {
+        clock.current.textContent = two(Math.floor(minutes / 60)) + ':' + two(minutes % 60)
+        stamp = minutes
+      }
       ctx.putImageData(image, 0, 0)
     }
   }, [radar, combat])

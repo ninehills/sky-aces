@@ -5,51 +5,8 @@
 @import './styles/radar.css';
 @import './styles/departure.css';
 @import './styles/controller.css';
+@import './styles/foundation.css';
 
-@font-face {
-  font-family: 'Fusion Pixel';
-  font-display: swap;
-  src: url('@fontsource/fusion-pixel-12px-proportional-sc/files/fusion-pixel-12px-proportional-sc-latin-400-normal.woff2') format('woff2');
-}
-
-:root {
-  --ink: #071123;
-  --navy: #101e32;
-  --panel: #162941;
-  --tile: #203854;
-  --raised: #2b496a;
-  --line: #395979;
-  --light: #edfbff;
-  --muted: #aac5d9;
-  --cyan: #76efeb;
-  --amber: #ffcc70;
-  --green: #8df399;
-  --red: #ff826f;
-  --bevel: inset 0 2px var(--line), inset 0 -2px #12223b;
-  --shadow: 2px 2px #07112380;
-  color-scheme: dark;
-  font: 12px/18px 'Fusion Pixel', monospace;
-  font-synthesis: none;
-  -webkit-font-smoothing: none;
-  color: var(--light);
-  background: var(--ink);
-}
-* { box-sizing: border-box; scrollbar-color: var(--line) var(--navy); scrollbar-width: thin }
-body, p, h2, h3, dl, dd, ul { margin: 0 }
-body { overflow: hidden }
-b, strong, h2, h3, th, small { font: inherit }
-ul { padding: 0; list-style: none }
-button, input { margin: 0; border: 0; border-radius: 0; padding: 0; font: inherit; color: inherit; background: none }
-button, summary, input[type=range], input[type=color] { cursor: pointer }
-button, summary, a { touch-action: manipulation }
-a { color: inherit; text-decoration: none }
-button:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px }
-::selection { background: var(--cyan); color: var(--ink) }
-input::placeholder { color: #90afc7; opacity: 1 }
-input[type=number] { appearance: textfield }
-input::-webkit-inner-spin-button, input::-webkit-outer-spin-button, input::-webkit-search-cancel-button { appearance: none }
-svg { display: block; flex: none }
-canvas { image-rendering: pixelated }
 .workspace {
   --ui-scale: 1;
   height: calc(100dvh / var(--ui-scale)); zoom: var(--ui-scale);

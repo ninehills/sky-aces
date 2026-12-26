@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
-import { createScene } from '../src/lib/eject/scene.js'
+import { dogfight } from './encounter.mjs'
 import { FOCUS_GAIN } from '../src/lib/eject/flight-controls.js'
 
 const empty = { ...defaults, enemies: 0, interceptors: 0, bombers: 0, stunts: false }
 function flight(options) {
-  const scene = createScene({ ...empty, ...options })
+  const scene = dogfight({ ...empty, ...options })
   scene.resize(270, 190)
   return scene
 }

@@ -46,38 +46,34 @@ export const sections = [
   {
     title: '空战',
     controls: [
-      { prop: 'weapons', control: 'switch', label: '启用武器（右键机炮，M 键导弹）', default: true },
       {
         prop: 'autoRepair',
         control: 'switch',
-        label: '自动回血（每 6 秒 1 格）',
+        label: '自动回血',
         keywords: '自动恢复生命 生命值 回复 维修 自愈',
         default: true,
-        visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'gunRate',
+        perAircraft: true,
         control: 'slider',
         label: '机炮射速（发/秒）',
         min: 1,
         max: MAX_RATE,
         step: 1,
         default: byType.fighter.gunRate,
-        visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'gunSight',
         control: 'switch',
         label: '机炮准星与提前量',
         default: true,
-        visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'gunFocus',
         control: 'switch',
         label: '开火精瞄（灵敏度 40%，放大 1.16 倍）',
         default: true,
-        visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'aimAssist',
@@ -87,61 +83,18 @@ export const sections = [
         max: 10,
         step: 0.5,
         default: 5,
-        visibleWhen: { prop: 'weapons', equals: true },
       },
       {
         prop: 'killRewards',
         control: 'switch',
         label: '击落奖励',
         default: true,
-        visibleWhen: { prop: 'weapons', equals: true },
-      },
-      {
-        prop: 'ammo',
-        control: 'slider',
-        label: '机炮备弹量（0 为无限）',
-        min: 0,
-        max: 1000,
-        step: 10,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: byType.fighter.ammo,
-      },
-      {
-        prop: 'missiles',
-        control: 'slider',
-        label: '导弹挂载量（0 为无限）',
-        min: 0,
-        max: 12,
-        step: 1,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: byType.fighter.missiles,
-      },
-      {
-        prop: 'reload',
-        control: 'slider',
-        label: '机炮和导弹装填时间（秒）',
-        min: 0,
-        max: 15,
-        step: 0.5,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 5,
       },
       {
         prop: 'foeFire',
         control: 'switch',
         label: '允许敌机开火',
-        visibleWhen: { prop: 'weapons', equals: true },
         default: true,
-      },
-      {
-        prop: 'slowMo',
-        control: 'slider',
-        label: '闪避慢动作时长（秒，0 为关闭）',
-        min: 0,
-        max: 2.5,
-        step: 0.05,
-        visibleWhen: { prop: 'weapons', equals: true },
-        default: 1.3,
       },
     ],
   },
@@ -205,8 +158,9 @@ export const sections = [
   {
     title: '飞行',
     controls: [
+      { prop: 'intro', control: 'switch', label: '开场时逐层组装飞机', default: false },
       { prop: 'crash', control: 'switch', label: '俯冲触地后弹射逃生', default: true },
-      { prop: 'speed', control: 'slider', label: '巡航速度', min: 20, max: 220, step: 1, default: byType.fighter.speed },
+      { prop: 'speed', perAircraft: true, control: 'slider', label: '巡航速度', min: 20, max: 220, step: 1, default: byType.fighter.speed },
       {
         prop: 'boost',
         control: 'slider',
@@ -217,7 +171,7 @@ export const sections = [
         default: 2.05,
       },
       { prop: 'boostSeconds', control: 'slider', label: '连续加力（秒，0 为无限）', min: 0, max: 30, step: 1, default: 12 },
-      { prop: 'agility', control: 'slider', label: '转向速率', min: 0.3, max: 3, step: 0.05, default: 1.25 },
+      { prop: 'agility', perAircraft: true, control: 'slider', label: '转向速率', min: 0.3, max: 3, step: 0.0125, default: 1.25 },
       { prop: 'bank', control: 'slider', label: '最大倾斜角（°）', min: 0, max: 80, step: 1, default: 52 },
       { prop: 'altitude', control: 'slider', label: '巡航高度', min: 10, max: 300, step: 1, default: 110 },
       {
@@ -242,15 +196,6 @@ export const sections = [
       { prop: 'followPointer', control: 'switch', label: '跟随鼠标飞行', default: true },
       { prop: 'invertY', control: 'switch', label: '向后拉杆爬升，向前推杆俯冲', default: true },
       { prop: 'stunts', control: 'switch', label: '自动驾驶时翻滚', default: true },
-    ],
-  },
-  {
-    title: '像素模型',
-    controls: [
-      { prop: 'jetScale', control: 'slider', label: '飞机尺寸', min: 0.6, max: 1.6, step: 0.05, default: 0.6 },
-      { prop: 'spread', control: 'slider', label: '模型切片间距', min: 1, max: 7, step: 0.1, default: 1 },
-      { prop: 'pixelSize', control: 'slider', label: '像素大小（0 为自动）', min: 0, max: 12, step: 1, default: 0 },
-      { prop: 'intro', control: 'switch', label: '开场时逐层组装飞机', default: false },
     ],
   },
   {
@@ -428,7 +373,13 @@ export const sections = [
   },
 ]
 
-export const defaults = Object.fromEntries(sections.flatMap((group) => group.controls.map((c) => [c.prop, c.default])))
+export const fixed = {
+  weapons: true, ammo: byType.fighter.ammo, missiles: byType.fighter.missiles, reload: 5, slowMo: 1.3,
+  jetScale: 0.6, spread: 1, pixelSize: 0,
+}
+const controls = sections.flatMap(group => group.controls)
+export const defaults = { ...fixed, ...Object.fromEntries(controls.map(c => [c.prop, c.default])) }
+export const tunable = controls.filter(c => c.perAircraft)
 
 export const optionLabels = {
   mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',

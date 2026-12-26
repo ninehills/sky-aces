@@ -1,6 +1,7 @@
 import { clamp, hash8 } from '../eject/math.js'
 import { deckNoise, deckOpacity } from './ceiling.js'
 import { createShowers } from './showers.js'
+import { createSlices, indexParts, mass } from './density.js'
 import { maxParts, sculpt } from './shapes.js'
 import { COUNT, SIDE, GRID } from './field.js'
 
@@ -8,9 +9,11 @@ const wrap = x => x - SIDE * Math.round(x / SIDE)
 const smooth = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x)
 export function createCloudLayer(world, air) {
   const clouds = Array.from({ length: COUNT }, () => ({
+    slices: createSlices(),
     parts: Array.from({ length: maxParts }, () => ({})),
     shaft: { x: 0, y: 0, floor: -2, r: 0, h: 0 },
   }))
+  const active = []
   const rain = createShowers(air, clouds, mass)
   const cuts = new Uint8Array(GRID * GRID)
   const touched = new Uint16Array(GRID * GRID)
@@ -25,6 +28,7 @@ export function createCloudLayer(world, air) {
     if (layout === key) return
     layout = key
     shapeRevision++
+    active.length = 0
     for (let i = 0; i < COUNT; i++) {
       const bank = clouds[i]
       const off = i * 8
@@ -47,6 +51,8 @@ export function createCloudLayer(world, air) {
       bank.radius = r
       const updraft = growth * smooth((variety - 0.21) / 0.55) * smooth((storm - 0.65) / 0.35)
       sculpt(bank, i, angle, variety, h * (high ? 1 + 0.2 * storm : 1), air.ceiling, updraft)
+      indexParts(bank)
+      active.push(bank)
       bank.shaft.h = bank.base + 10
       bank.shaft.r = r * 1.09
     }
@@ -106,24 +112,11 @@ export function createCloudLayer(world, air) {
     }
     revision++
   }
-  function mass(bank, x, y, z) {
-    let high = 0
-    for (let i = 0; i < bank.count; i++) {
-      const part = bank.parts[i]
-      const dz = (z - part.floor) * part.invHeight
-      if (dz < -part.skirt || dz >= 1) continue
-      const dx = x - part.x, dy = y - part.y
-      const val = 1 - (dx * dx + dy * dy) * part.invRadius2 - dz * dz
-      if (val > 0.32) return 1
-      high = Math.max(high, val * 3.125)
-    }
-    return high
-  }
   function sample(x, y, z, charged) {
     x -= air.x
     y -= air.y
-    for (const bank of clouds) {
-      if (!bank.on || z < bank.low || z > bank.top) continue
+    for (const bank of active) {
+      if (z < bank.low || z > bank.top) continue
       if (charged && bank.storm < 0.25) continue
       const dx = wrap(x - bank.cx), dy = wrap(y - bank.cy)
       if (dx * dx + dy * dy > bank.span * bank.span) continue
@@ -164,12 +157,13 @@ export function createCloudLayer(world, air) {
     revision++
     return amount
   }
-  function transmission(a, b) {
+  function trace(a, b, limit) {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z
     const length = Math.hypot(dx, dy, dz)
-    const fog = air.fog * clamp((290 - Math.min(a.z, b.z)) / 180, 0, 1)
+    const bottom = Math.min(a.z, b.z), top = Math.max(a.z, b.z)
+    const fog = air.fog * clamp((290 - bottom) / 180, 0, 1)
     let depth = length * fog * 0.0027
-    if (depth >= 4) return 0
+    if (depth >= 4 || depth > limit) return 0
     let transmittance = 1
     if (air.deck > 0.42 && (a.z - air.ceiling) * (b.z - air.ceiling) < 0) {
       const t = (air.ceiling - a.z) / dz
@@ -177,14 +171,14 @@ export function createCloudLayer(world, air) {
       transmittance -= deckOpacity(mass, air.deck) * smooth(Math.min(t, 1 - t) * length / 50)
     }
     const horizontal = Math.max(0.001, dx * dx + dy * dy)
-    for (const bank of clouds) {
-      if (!bank.on || Math.min(a.z, b.z) > bank.top) continue
+    for (const bank of active) {
+      if (bottom > bank.top || (top < bank.low && !(air.showers && bank.storm))) continue
       const cx = wrap(bank.cx + air.x - a.x - dx * 0.5) + dx * 0.5
       const cy = wrap(bank.cy + air.y - a.y - dy * 0.5) + dy * 0.5
       const t = clamp((cx * dx + cy * dy) / horizontal, 0, 1)
       const range = bank.span
       if ((cx - t * dx) ** 2 + (cy - t * dy) ** 2 > range * range) continue
-      if (air.showers && bank.storm && Math.min(a.z, b.z) < bank.base) {
+      if (air.showers && bank.storm && bottom < bank.base) {
         const dx0 = cx - t * dx, dy0 = cy - t * dy
         const half = Math.sqrt(Math.max(0, bank.shaft.r ** 2 - dx0 * dx0 - dy0 * dy0) / horizontal)
         let start = Math.max(0, t - half), end = Math.min(1, t + half)
@@ -193,7 +187,7 @@ export function createCloudLayer(world, air) {
         const edge = Math.max(0, 1 - (dx0 * dx0 + dy0 * dy0) / bank.shaft.r ** 2)
         depth += length * Math.max(0, end - start) * edge * bank.size * bank.storm * air.showers * 0.008
       }
-      if (Math.max(a.z, b.z) < bank.low) continue
+      if (top < bank.low) continue
       if (length > 18 && bank.size >= 0.72 && (cx * cx + cy * cy < range * range || (cx - dx) ** 2 + (cy - dy) ** 2 < range * range)) {
         const atEnd = Math.max(mass(bank, -cx, -cy, a.z), mass(bank, dx - cx, dy - cy, b.z))
         if (atEnd * bank.size >= 0.72) return 0
@@ -208,19 +202,25 @@ export function createCloudLayer(world, air) {
         if (d <= 0) continue
         const gap = count ? wake(a.x + dx * step, a.y + dy * step) : 0
         depth += length * stride * d * bank.size * (1 - gap) * 0.036
-        if (depth > 4) return 0
+        if (depth > limit) return 0
       }
     }
     return transmittance * Math.exp(-depth)
   }
+  function transmission(a, b) {
+    return trace(a, b, 4)
+  }
+  function visible(a, b) {
+    return trace(a, b, -Math.log(0.35)) >= 0.35
+  }
   function loseTrack(missile, target, dt) {
-    if (transmission(missile, target) < 0.17) missile.blind += dt
+    if (trace(missile, target, -Math.log(0.17)) < 0.17) missile.blind += dt
     else missile.blind = 0
     return missile.blind > 0.32
   }
   return {
     shower: rain.shower, rainAt: rain.rainAt, rain,
-    loseTrack, align, arrange, clouds, sample, density, transmission, pierce, step, clear, cuts, wake,
+    loseTrack, align, arrange, clouds, sample, density, transmission, visible, pierce, step, clear, cuts, wake,
     get shapeRevision() { return shapeRevision },
     get revision() { return revision },
     get disturbed() { return count > 0 },

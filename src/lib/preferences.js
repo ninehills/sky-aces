@@ -1,5 +1,5 @@
-import { defaults, sections } from '../controls.js'
-import { MAX_INITIAL_ENEMIES } from './aircraft.js'
+import { defaults, sections, tunable } from '../controls.js'
+import { MAX_INITIAL_ENEMIES, byType, loadout } from './aircraft.js'
 
 const settingsKey = 'sky-aces.settings.v1'
 const recordKey = 'sky-aces.record.v1'
@@ -41,12 +41,22 @@ export function loadSettings() {
   let slots = MAX_INITIAL_ENEMIES
   for (const { controls } of sections) {
     for (const control of controls) {
+      if (control.perAircraft) continue
       let value = valueOf(control, saved)
       if (control.control === 'aircraft') {
         value = Math.min(slots, Math.max(0, value))
         slots -= value
       }
       result[control.prop] = value
+    }
+  }
+  const type = byType[result.playerType]?.type ?? 'fighter'
+  if (saved.tuning?.type === type) {
+    const model = loadout(type, defaults)
+    result.tuning = { type }
+    for (const control of tunable) {
+      const { prop } = control
+      if (prop in saved.tuning) result.tuning[prop] = valueOf({ ...control, default: model[prop] }, saved.tuning)
     }
   }
   return result

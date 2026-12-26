@@ -20,7 +20,7 @@ function fly(config, roll) {
 function sortie(scene, route) {
   const amplitude = (route % 4) * 0.21
   const frequency = 0.22 + Math.floor(route / 4) * 0.17
-  let hits = 0, elapsed = 0, missiles = 0, peak = 0
+  let hits = 0, elapsed = 0, peak = 0
   for (let i = 0; i < hz * 42; i++) {
     elapsed += 1 / hz
     if (i % 4 === 0) scene.setKeys(
@@ -31,10 +31,10 @@ function sortie(scene, route) {
     scene.step(1 / hz)
     const sounds = scene.takeSounds()
     if (sounds.includes('hit')) hits++
-    for (const cue of sounds) if ((cue.name ?? cue) === 'foeMissile') missiles++
     if (i % 12 === 0) peak = Math.max(peak, scene.radar.inbound.length)
     if (scene.did.out) break
   }
+  const missiles = scene.did.enemyMissiles
   return { elapsed, hits, missiles, peak, loss: Number(scene.did.out) }
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
-import { createScene } from '../src/lib/eject/scene.js'
+import { dogfight } from './encounter.mjs'
 import { rewards } from '../src/lib/rewards.js'
 
 const formation = { ...defaults, autoRepair: false, enemyDifficulty: 'hard', enemies: 0, interceptors: 0, bombers: 3 }
@@ -8,7 +8,7 @@ const fps = 60
 
 function sortie(settings, choices) {
   let rolls = 0
-  const scene = createScene(settings, (pool) => {
+  const scene = dogfight(settings, (pool) => {
     const id = choices[rolls++]
     const picked = pool.find((effect) => effect.id === id)
     assert.ok(picked, '奖励抽取异常 ' + id)
@@ -42,20 +42,18 @@ function protectedRepair() {
   const damaged = scene.hull
   assert.ok(damaged > 0 && damaged < scene.hullMax)
   scene.takeSounds()
-  let impact = false
-  for (let i = 0; i < fps * 6; i++) {
+  const due = Math.round((1 - scene.repairProgress) * fps * 5)
+  let deflected = 0
+  for (let i = 0; i < due; i++) {
+    const before = scene.repairProgress
     scene.step(1 / fps)
-    if (!scene.takeSounds().includes('deflect')) continue
-    assert.equal(scene.hull, damaged)
-    assert.equal(scene.repairProgress, 0)
-    impact = true
-    break
+    if (scene.takeSounds().includes('deflect')) deflected++
+    if (i + 1 < due) {
+      assert.ok(scene.repairProgress > before)
+      assert.equal(scene.hull, damaged)
+    }
   }
-  assert.ok(impact)
-  scene.setParams({ ...settings, bombers: 0, foeFire: false })
-  advance(scene, 6 - 1 / fps)
-  assert.equal(scene.hull, damaged)
-  scene.step(1 / fps)
+  assert.ok(deflected > 0)
   assert.equal(scene.hull, damaged + 1)
 }
 
@@ -151,7 +149,7 @@ sustainedThrust()
 
 for (const spent of [3, 10]) {
   const params = { ...formation, foeFire: false, ammo: 10, gunRate: 10, reload: 15, aimAssist: 0 }
-  const scene = createScene(params, pool => pool.find(effect => effect.id === 'rapid'))
+  const scene = dogfight(params, pool => pool.find(effect => effect.id === 'rapid'))
   scene.resize(270, 190)
   scene.setKeys(0.1, 0, false)
   scene.setKeys(0, 0, false)
@@ -181,7 +179,7 @@ for (const spent of [3, 10]) {
 const damaged = sortie(formation, ['rapid'])
 const health = damaged.hull
 damaged.setParams({ ...formation, playerType: 'bomber' })
-assert.equal(damaged.hull, health * 3)
+assert.equal(damaged.hull, health * 2)
 assert.equal(damaged.kills, 1)
 assert.equal(damaged.ammo.roundsMax, 0)
 damaged.setParams({ ...formation, playerType: 'fighter' })
@@ -208,16 +206,16 @@ assert.ok(low < damagedFlight.hullMax)
 assert.equal(damagedFlight.hull, low)
 damagedFlight.setParams({ ...clearSky, autoRepair: true })
 assert.equal(defaults.autoRepair, true)
-advance(damagedFlight, 5)
+advance(damagedFlight, 5 - 1 / fps)
 assert.equal(damagedFlight.hull, low)
 assert.ok(damagedFlight.repairProgress > 0.8)
-advance(damagedFlight, 1)
+advance(damagedFlight, 1 / fps)
 assert.equal(damagedFlight.hull, low + 1)
 
 function defaultReinforcements() {
   const settings = { ...defaults, terrain: 'ocean', weather: 'clear', clouds: 0, stunts: false, foeFire: false,
     killRewards: false, missiles: 0, crash: false, ammo: 0, gunRate: 60, aimAssist: 10, playerType: 'fighter' }
-  const scene = createScene(settings)
+  const scene = dogfight(settings)
   scene.resize(320, 180)
   scene.setKeys(0.01, 0, false)
   scene.setKeys(0, 0, false)
@@ -274,7 +272,7 @@ function hundredKills(last) {
   const empty = { ...formation, terrain: 'ocean', weather: 'clear', clouds: 0, bombers: 0, stunts: false, foeFire: false, missiles: 0 }
   const group = { ...empty, bombers: 10 }
   let rolls = 0
-  const scene = createScene(group, pool => {
+  const scene = dogfight(group, pool => {
     rolls++
     const count = scene.kills
     const id = count < 94 ? 'salvo' : count < 98 || last === 'player' ? 'lock' : last

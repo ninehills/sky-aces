@@ -1,5 +1,6 @@
 export const MAX_INITIAL_ENEMIES = 10
 export const MAX_RATE = 60
+export const lockTimes = { fighter: 0.8, interceptor: 0.5 }
 
 export const BARREL_LENGTH = 6
 const nose = { name: 'nose', x: 0, y: 31, z: 0, bearing: 0, forward: true }
@@ -10,7 +11,8 @@ export const aircraft = [
     prop: 'enemies',
     label: '普通战斗机',
     detail: '双翼固定机炮，交替前射',
-    hp: 6,
+    hp: 9,
+    repairInterval: 5,
     speed: 92,
     agility: 1,
     gunRate: 18,
@@ -29,7 +31,8 @@ export const aircraft = [
     prop: 'interceptors',
     label: '高速截击机',
     detail: '机头固定机炮，高速突击',
-    hp: 5,
+    hp: 7,
+    repairInterval: 4,
     speed: 146,
     agility: 0.82,
     gunRate: 24,
@@ -49,6 +52,7 @@ export const aircraft = [
     label: '重型轰炸机',
     detail: '三门前炮联射，机尾与机腹自动防御',
     hp: 18,
+    repairInterval: 6,
     speed: 56,
     agility: 0.55,
     gunRate: 12,
@@ -70,7 +74,8 @@ export const randomAircraft = (models) => models[Math.floor(Math.random() * mode
 
 export function loadout(type, params) {
   const model = byType[type]
-  const scaled = (key) => params[key] * model[key] / byType.fighter[key]
+  const tuning = params.tuning?.type === type ? params.tuning : null
+  const scaled = (key) => tuning?.[key] ?? params[key] * model[key] / byType.fighter[key]
   const capacity = (key) => params[key] && model[key] ? Math.max(1, Math.round(scaled(key))) : 0
   const volleySize = type === 'bomber' ? 3 : 1
   return {
@@ -78,6 +83,8 @@ export function loadout(type, params) {
     volleySize,
     label: model.label,
     hp: model.hp,
+    repairInterval: model.repairInterval,
+    lockTime: model.missiles ? (params.lockTimes ?? lockTimes)[type] : Infinity,
     speed: scaled('speed'),
     agility: scaled('agility'),
     gunRate: Math.min(MAX_RATE, Math.max(1, Math.round(scaled('gunRate')))),

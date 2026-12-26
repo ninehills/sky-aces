@@ -1,6 +1,6 @@
 import { pack } from '../palette.js'
 import { byType } from '../aircraft.js'
-import { LOCK_TIME, PARRY } from '../gunnery.js'
+import { PARRY } from '../gunnery.js'
 import { clamp } from './math.js'
 
 export const HUD_FOE = pack(255, 96, 84)
@@ -136,7 +136,7 @@ export function drawCannonSight(frame, { solution, me, foes, gunLoad, scale }) {
   line(bx, by, bx, by, cross)
 }
 
-export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, time, sc, outlineCol }) {
+export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTime, armed, time, sc, outlineCol }) {
   const { W, H, cam, vCos, vSin, thread, box, screenPoint } = frame
   const far = -1e9 // (the marks are on the glass, not in the world: nothing hides them)
   for (let i = 0; i < foes.length + allies.length; i++) {
@@ -193,8 +193,8 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, armed, 
       box(left, bottom, left + Math.ceil(w * f.hp / f.hpMax), bottom + 1, age < 0.1 ? HUD_WHITE : HUD_FOE, far)
     }
     if (i === lockOn && armed) {
-      const locked = lockT >= LOCK_TIME
-      const u = clamp(lockT / LOCK_TIME, 0, 1)
+      const locked = lockT >= lockTime
+      const u = clamp(lockT / lockTime, 0, 1)
       // closing in while it is being locked on to; shut tight, and red, once it is
       const h = Math.round(size * (locked ? 1 : 2 - u))
       const c = Math.max(3, Math.round(h * 0.45))

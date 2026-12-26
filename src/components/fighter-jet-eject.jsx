@@ -43,7 +43,7 @@ export default function FighterJetEject({
   sound,
   volume,
   radio, announcer, engineVolume, combatVolume, alertVolume, voiceVolume,
-  map, onViewChange, controls, session, launch, home, track, record,
+  map, onViewChange, onAircraftChange, controls, session, launch, home, track, record,
   ...params
 }) {
   // the sound waits for a click, a touch or a key before it may start
@@ -89,6 +89,7 @@ export default function FighterJetEject({
     missileLoad: 0,
     boostLevel: 12, boostFree: false, boosting: false,
   })
+  useEffect(() => { onAircraftChange(ammo.type) }, [ammo.type, onAircraftChange])
   const ammoRef = useRef('')
   // a word in the middle of the frame for a moment: a missile thrown off, a counter-attack made
   const [note, setNote] = useState(null)
@@ -298,6 +299,8 @@ export default function FighterJetEject({
           ammoRef.current = sig
           setAmmo({
             type: a.type,
+            lockTime: a.lockTime,
+            repairInterval: a.repairInterval,
             hasRails: a.hasRails,
             focused,
             rounds: a.rounds,

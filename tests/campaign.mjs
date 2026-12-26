@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { byType } from '../src/lib/aircraft.js'
 import { indexOf } from '../src/lib/eject/world-grid.js'
-import { createScene } from '../src/lib/eject/scene.js'
+import { dogfight } from './encounter.mjs'
 import { generateClouds } from '../src/lib/weather/field.js'
 import { generateMap } from '../src/lib/eject/world.js'
 
@@ -13,7 +13,7 @@ const calm = {
 }
 const map = generateMap(calm)
 function sortie(settings, reward) {
-  const scene = createScene(settings, reward, undefined, map)
+  const scene = dogfight(settings, reward, undefined, map)
   scene.resize(320, 180)
   scene.setKeys(0.1, 0, false)
   scene.setKeys(0, 0, false)
@@ -28,6 +28,7 @@ function promotions(type) {
   let count = 0, last
   const causes = new Set()
   for (let i = 0; i < 60 * 1080 && count < 16; i++) {
+    if (type === 'bomber' && i % 120 === 0) scene.setKeys(0.33, 0, false)
     scene.step(1 / 60)
     scene.takeSounds()
     const event = scene.score.banner
@@ -84,7 +85,7 @@ function damagedSortie() {
   const prepared = { ...map, volume: generateClouds(p.seed) }
   const route = { ...p, clouds: 0, weather: 'clear' }
   const flights = [false, true].map(weapons => {
-    const scene = createScene({ ...p, weapons }, undefined, undefined, prepared)
+    const scene = dogfight({ ...p, weapons }, undefined, undefined, prepared)
     scene.resize(320, 180)
     scene.setKeys(0.1, 0, false)
     scene.setKeys(0, 0, false)
@@ -96,9 +97,9 @@ function damagedSortie() {
   })
   const [sound, hit] = flights
   const a = sound.radar.me, b = hit.radar.me
-  assert.equal(sound.hull, 6)
-  assert.equal(hit.hull, 3)
-  assert.equal(Math.abs(hit.condition.grade), 2)
+  assert.equal(sound.hull, 9)
+  assert.equal(hit.hull, 6)
+  assert.equal(Math.abs(hit.condition.grade), 1)
   const speed = m => Math.hypot(m.vx, m.vy, m.vz)
   assert.ok(speed(b) < speed(a) * 0.98 && speed(b) > speed(a) * 0.89)
   assert.ok(b.yaw < a.yaw - 0.04)
@@ -106,7 +107,7 @@ function damagedSortie() {
   hit.setParams({ ...route, autoRepair: true })
   hit.setKeys(0, 0, false)
   for (let missing = 3; missing > 0; missing--) {
-    for (let i = 0; i < 359; i++) hit.step(1 / 60)
+    for (let i = 0; i < 299; i++) hit.step(1 / 60)
     assert.equal(hit.hull, hit.hullMax - missing)
     hit.step(1 / 60)
     assert.equal(hit.hull, hit.hullMax - missing + 1)
@@ -149,7 +150,7 @@ function maneuvers() {
   }
   assert.deepEqual(calls, ['rollRight', 'rollLeft', 'back', 'back', 'front'])
   assert.deepEqual(scene.score, before)
-  const show = createScene({ ...calm, stunts: true }, undefined, undefined, map)
+  const show = dogfight({ ...calm, stunts: true }, undefined, undefined, map)
   show.resize(320, 180)
   tick(show, 650)
   assert.ok(show.takeSounds().some(e => (e.name ?? e) === 'roll'))
@@ -166,7 +167,8 @@ function wingReports() {
       scene.step(1 / 60)
       assert.equal(scene.transmission, null)
     }
-    scene.setParams({ ...flightPlan, interceptors: 4, bombers: 4, enemies: 2, foeFire: true })
+    const escorts = type === 'bomber' ? 0 : 3
+    scene.setParams({ ...flightPlan, interceptors: escorts, bombers: 10 - 2 * escorts, enemies: escorts, foeFire: true })
     let last = null, at = -Infinity
     const targets = new Set()
     for (let frame = 0; frame < 1200; frame++) {
@@ -191,7 +193,7 @@ function wingReports() {
 function impacts(terrain) {
   const settings = { ...calm, terrain, foeFire: false, bombers: 7, playerType: 'fighter', killRewards: false }
   const region = generateMap(settings)
-  const scene = createScene(settings, undefined, undefined, region)
+  const scene = dogfight(settings, undefined, undefined, region)
   scene.resize(320, 180)
   scene.setKeys(0.1, 0, false)
   scene.setKeys(0, 0, false)
