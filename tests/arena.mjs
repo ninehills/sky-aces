@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' }
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { lockTimes } from '../src/lib/aircraft.js'
@@ -7,7 +8,7 @@ import { schedule, experiments, summarize, levels, modes } from '../src/lab/seri
 const [count = '12', duration = '60', seed = '7531', out = 'dist/arena.json', mode = 'solo', scenario = 'patrol'] = process.argv.slice(2)
 if (!Object.hasOwn(modes, mode)) throw Error('未知试飞方式')
 if (!['patrol', 'carrier'].includes(scenario)) throw Error('未知场景')
-const config = { mode, scenario, rounds: Number(count), duration: Number(duration), seed: Number(seed), pairs: experiments(mode, lockTimes.interceptor, undefined, scenario) }
+const config = { version: pkg.version, mode, scenario, rounds: Number(count), duration: Number(duration), seed: Number(seed), pairs: experiments(mode, lockTimes.interceptor, undefined, scenario) }
 if (![config.rounds, config.duration, config.seed].every(Number.isSafeInteger) || config.rounds < 1 || config.duration < 1) throw Error('试飞参数无效')
 mkdirSync(dirname(out), { recursive: true })
 const results = []

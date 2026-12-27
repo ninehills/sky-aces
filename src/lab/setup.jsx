@@ -1,11 +1,13 @@
+import pkg from '../../package.json'
 import { useState } from 'react'
 import { byType, lockTimes } from '../lib/aircraft.js'
 import { PixelIcon } from '../components/pixel-icon.jsx'
 import { experiments, modes, levels, runCount } from './series.js'
-import { fieldSpecs, stock, scenarios, testTypes, invalid, counts } from './tuning.js'
+import { fieldSpecs, stock, scenarios, testTypes, invalid, counts, oldCapacity } from './tuning.js'
 import { Select, Numeric, Parameters } from './parameter-fields.jsx'
 
 const aircraftOptions = { '': '全部机型', ...Object.fromEntries(testTypes.map(type => [type, byType[type].label])) }
+const previousRolls = testTypes.map(type => oldCapacity[type]).join(' / ')
 const levelsOptions = { '': '全部难度', ...levels }
 const comparison = {
   drones: '仅切换无人机导弹，母舰防空导弹和双方机炮均保留。',
@@ -25,11 +27,11 @@ export function Setup({ defaults, start, stop, running, restore }) {
   })
   const battle = scenario === 'carrier'
   const pairs = experiments(mode, run.interceptor, values, scenario)
-  const config = { mode, seed: run.seed, rounds: run.rounds, duration: run.duration, pairs, type: run.type, level: run.level, scenario }
+  const config = { version: pkg.version, mode, seed: run.seed, rounds: run.rounds, duration: run.duration, pairs, type: run.type, level: run.level, scenario }
   const warning = invalid(values, scenario)
   const changed = Object.keys(pairs.at(-1).changes ?? {}).length
   const same = (mode === 'custom' && !changed && run.interceptor === lockTimes.interceptor)
-    || (mode === 'roll' && counts(values) === '4 / 3 / 2')
+    || (mode === 'roll' && counts(values) === previousRolls)
   const alert = warning || (same ? '两组参数相同，请先调整。' : '')
   const change = key => value => update({ ...run, [key]: value })
   function selectScenario(value) {
@@ -66,7 +68,7 @@ export function Setup({ defaults, start, stop, running, restore }) {
       {alert ? <strong role="alert">{alert}</strong> : <span>{comparison[mode] ??
         [fieldSpecs.terrain[2][values.terrain], fieldSpecs.weather[2][values.weather], battle ? '上将 · ' + fieldSpecs.attempts[2][values.attempts] : '初始敌机 ' + (values.interceptors + values.enemies + values.bombers) + ' 架',
           values.autoRepair === 'on' ? '自动回血' : '关闭回血', values.killRewards === 'on' ? '随机奖励' : '关闭奖励', '战斗机锁定 0.80 秒'].join(' · ')}
-        {mode === 'roll' && <b>　4 / 3 / 2 → {counts(values)}</b>}
+        {mode === 'roll' && <b>　{previousRolls} → {counts(values)}</b>}
       </span>}
       <button type="button" disabled={running} onClick={restore}>恢复默认</button>
       {running ? <button key="stop" type="button" className="stop" onClick={stop}><PixelIcon name="pause"/>停止试飞</button> :

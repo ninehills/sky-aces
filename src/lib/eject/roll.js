@@ -1,5 +1,5 @@
 export const MAX_STAMINA = 120
-export const ROLL_CAPACITY = { interceptor: 5, fighter: 4, bomber: 3 }
+export const ROLL_CAPACITY = { interceptor: 4, fighter: 3, bomber: 2 }
 export const ROLL_REST = 0.35
 export const ROLL_REFILL = 8
 

@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { aircraft } from '../src/lib/aircraft.js'
-import { balanced, endurance } from '../src/lib/perks.js'
+import { selectPromotion } from '../src/lib/promotion.js'
+import { balanced, endurance, passiveNames } from '../src/lib/perks.js'
 import { createScene, createCampaign } from '../src/lib/eject/scene.js'
+import { generateMap } from '../src/lib/eject/world.js'
 import { mulberry32 } from '../src/lib/eject/noise.js'
 import { createPilot } from '../src/lab/pilot.js'
 
@@ -13,7 +15,7 @@ const settings = {
   killRewards: true, autoRepair: true, playerType: 'random',
 }
 const quiet = { ...settings, enemies: 0, interceptors: 0, bombers: 0, stunts: false, foeFire: false, killRewards: false }
-const thresholds = [0, 50, 130, 240, 380, 550, 750, 980, 1240, 1530, 1850]
+const thresholds = [0, 43, 97, 162, 238, 325, 423, 532, 652, 783, 925]
 const tick = (scene, frames) => {
   for (let f = 0; f < frames; f++) scene.step(1 / hz)
 }
@@ -23,7 +25,7 @@ function fullCampaign() {
   const seed = 3000348850
   const rewards = mulberry32(seed ^ 0xa76d1f8b)
   const planes = mulberry32(seed ^ 8739999)
-  const campaign = createCampaign()
+  const campaign = createCampaign(undefined, { seed })
   const scene = createScene({ ...settings, campaign, ingressSeed: seed },
     pool => pool[Math.floor(rewards() * pool.length)], pool => pool[Math.floor(planes() * pool.length)])
   scene.resize(320, 180)
@@ -74,13 +76,16 @@ function fullCampaign() {
       assert.ok(scene.career.xp >= thresholds[rank])
       assert.equal(scene.radar.foes.length, rank + 2)
       const before = [scene.combatSeconds, scene.radar, scene.hull, scene.rewards, scene.career, scene.score, scene.hour]
-      assert.equal(scene.promote(rank < 9 ? 'recovery' : 'speed'), false)
+      const { options } = scene.career
+      assert.equal(options.length, 3)
+      assert.equal(new Set(options).size, 3)
+      assert.equal(scene.promote(Object.keys(passiveNames).find(key => !options.includes(key))), false)
       scene.missile()
       scene.roll()
       tick(scene, hz)
       assert.deepEqual([scene.combatSeconds, scene.radar, scene.hull, scene.rewards, scene.career, scene.score, scene.hour], before)
       const left = protection(scene)
-      const key = balanced[rank - 1]
+      const key = selectPromotion(scene.career, balanced)
       assert.equal(scene.promote(key), true)
       assert.equal(scene.promote(key), false)
       assert.equal(scene.career.rank, rank)
@@ -115,7 +120,7 @@ function fullCampaign() {
     if (scene.ended || graduated && scene.combatSeconds >= graduated + 60) break
   }
   assert.equal(promotions, 10)
-  assert.equal(scene.career.xp, 1850)
+  assert.equal(scene.career.xp, thresholds[10])
   assert.ok(relief > 0 && auto > 0 && manual > 0 && repairs > 0)
   assert.equal(auto, scene.did.autoRolls)
   assert.equal(repairs, scene.did.killRepairs)
@@ -130,8 +135,8 @@ function fullCampaign() {
 }
 
 function switches() {
-  const campaign = createCampaign()
-  const scene = createScene({ ...quiet, campaign, playerType: 'fighter' })
+  const campaign = createCampaign(undefined, { seed: 10931 })
+  const scene = createScene({ ...quiet, foeFire: true, campaign, playerType: 'fighter' })
   scene.resize(300, 180)
   const path = ['speed', 'precision', 'payload', 'lock', 'payload', 'lock', 'hull', 'roll', 'hull', 'roll']
   for (let n = 0; n < path.length; n++) {
@@ -147,7 +152,7 @@ function switches() {
   for (const model of aircraft) {
     scene.setParams({ ...quiet, playerType: model.type })
     const stats = scene.aircraft
-    assert.equal(stats.hp, { fighter: 12, interceptor: 9, bomber: 23 }[model.type])
+    assert.equal(stats.hp, { fighter: 14, interceptor: 11, bomber: 29 }[model.type])
     assert.equal(stats.speed, model.speed * 1.05)
     assert.equal(stats.missiles, model.missiles ? model.missiles + 2 : 0)
     assert.equal(stats.mods.spread, 0.8)
@@ -162,7 +167,7 @@ function switches() {
   assert.equal(scene.aircraft.hp, 9)
   scene.drill('')
   assert.equal(scene.career, saved)
-  assert.equal(scene.aircraft.hp, 23)
+  assert.equal(scene.aircraft.hp, 29)
   scene.setParams({ ...quiet, playerType: 'bomber', enemies: 4, interceptors: 4, bombers: 2 })
   assert.equal(scene.boss.stage, 'withdraw')
   assert.equal(scene.radar.foes.length, 0)
@@ -176,14 +181,57 @@ function switches() {
   for (let frame = 0; frame < 60 * hz && scene.rescuing; frame++) scene.step(1 / hz)
   assert.ok(!scene.rescuing)
   assert.equal(scene.career, rescued)
-  assert.equal(scene.hull, 23)
+  assert.equal(scene.hull, 29)
   console.log('通过三机型被动换算、自动翻滚冷却、训练隔离、弹射保留和自定义编队上限验证')
 }
 
+function promotionCards() {
+  const hp = { fighter: [9, 12, 14, 17], interceptor: [7, 9, 11, 13], bomber: [18, 23, 29, 34] }
+  const map = generateMap(quiet)
+  for (const playerType of Object.keys(hp)) {
+    const openingHands = new Set(), positions = new Set()
+    for (let seed = 1; seed <= 8; seed++) {
+      const campaign = createCampaign(undefined, { seed })
+      const params = { ...quiet, campaign, playerType, foeFire: true }
+      const scene = createScene(params, undefined, undefined, map)
+      const unlimited = { ...params, ammo: 0, missiles: 0, boostSeconds: 0, foeFire: false }
+      for (let rank = 1; rank <= 10; rank++) {
+        for (let k = 0; k < 60 && !scene.promotion; k++) campaign.career.kill(playerType)
+        assert.equal(scene.promotion, rank)
+        const { options, levels } = scene.career
+        assert.equal(options.length, 3)
+        assert.equal(new Set(options).size, 3)
+        assert.equal(options.includes('life'), rank % 3 === 0)
+        if (rank === 1) openingHands.add([...options].sort().join())
+        if (rank === 3) positions.add(options.indexOf('life'))
+        if (rank < 9) assert.ok(!options.includes('recovery'))
+        if (rank < 8) assert.ok(!options.includes('roll'))
+        for (const id of options) assert.ok((levels[id] ?? 0) < (['recovery', 'roll'].includes(id) ? 2 : 3))
+        scene.setParams(unlimited)
+        assert.equal(scene.career.options.length, 3)
+        for (const key of ['reload', 'boost', 'roll']) assert.equal(scene.promote(key), false)
+        if (playerType !== 'bomber') assert.equal(scene.promote('payload'), false)
+        scene.setParams(params)
+        assert.deepEqual(scene.career.options, options)
+        const key = ['life', 'hull', 'stamina'].find(id => options.includes(id)) ?? options[0]
+        assert.ok(scene.promote(key))
+        assert.equal(scene.promote(key), false)
+        assert.equal(scene.score.lives, 5 + Math.floor(rank / 3))
+        assert.equal(scene.hullMax, hp[playerType][scene.career.levels.hull ?? 0])
+        assert.equal(scene.hull, scene.hullMax)
+      }
+      assert.equal(scene.career.levels.hull, 3)
+      assert.equal(scene.match.extraLives, 3)
+    }
+    assert.ok(openingHands.size > 1 && positions.size > 1)
+  }
+  console.log('通过三机型随机三选一、无效选项过滤、三级生命强化和三次备用战机验证')
+}
+
 function staminaCampaign() {
-  const counts = { interceptor: [5, 6, 8, 9], fighter: [4, 5, 6, 7], bomber: [3, 3, 4, 5] }
+  const counts = { interceptor: [4, 5, 6, 7], fighter: [3, 3, 4, 5], bomber: [2, 2, 3, 3] }
   for (const [playerType, ready] of Object.entries(counts)) {
-    const campaign = createCampaign()
+    const campaign = createCampaign(undefined, { seed: 854123 })
     const scene = createScene({ ...quiet, campaign, playerType })
     scene.resize(320, 180)
     scene.setKeys(0, 0.001, false)
@@ -191,11 +239,9 @@ function staminaCampaign() {
     let tier = 0
     for (let i = 0; i < 8; i++) {
       for (let j = 0; j < 120 && !scene.promotion; j++) campaign.career.kill('fighter')
-      const card = endurance[i]
-      const drawn = [2, 5, 8].includes(i + 1)
-      assert.equal(scene.career.options.includes('stamina'), drawn)
-      assert.equal(scene.career.options.filter(key => key !== 'life').length, 3)
-      if (drawn) tier++
+      const card = selectPromotion(scene.career, endurance)
+      assert.equal(scene.career.options.length, 3)
+      if (card === 'stamina') tier++
       else assert.equal(scene.promote('stamina'), false)
       assert.ok(scene.promote(card))
       assert.equal(scene.career.levels.stamina ?? 0, tier)
@@ -260,5 +306,6 @@ assert.equal(slowRoll(end - 25).rolls, 1)
 assert.equal(slowRoll(end - 20).rolls, 2)
 console.log('通过慢动作期间横滚预输入的实际时间边界验证')
 switches()
+promotionCards()
 staminaCampaign()
 fullCampaign()

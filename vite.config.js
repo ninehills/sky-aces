@@ -1,3 +1,4 @@
+import pkg from './package.json' with { type: 'json' }
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
@@ -24,6 +25,7 @@ const licenses = {
 
 function encodeResults(file) {
   const { config, results } = JSON.parse(readFileSync(file, 'utf8'))
+  if (config.version !== pkg.version || !results.length) return null
   const keys = Object.keys(results[0])
   const ids = new Map(config.pairs.map((p, i) => [JSON.stringify(p), i]))
   const records = results.map(r => {
@@ -40,7 +42,7 @@ const sample = {
   load(id) {
     if (id !== '\0arena-sample') return
     const files = Object.values(samples)
-    const batches = files.filter(existsSync).map(encodeResults)
+    const batches = files.filter(existsSync).map(encodeResults).filter(Boolean)
     return 'export default ' + JSON.stringify(batches)
   },
 }

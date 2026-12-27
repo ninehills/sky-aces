@@ -165,12 +165,12 @@ function configuredRuns() {
       const scene = flight.scene
       const old = trial.pair.variant === 'old'
       const boss = scenario === 'carrier'
-      assert.equal(scene.aircraft.hp, boss ? 14 : 12)
+      assert.equal(scene.aircraft.hp, boss ? 16 : 12)
       assert.equal(scene.aircraft.repairInterval, 3)
       assert.equal(scene.aircraft.speed, 131)
       assert.equal(scene.ammo.staminaMax, boss ? 228 : 120)
-      assert.equal(scene.ammo.cost, 120 / (old ? 4 : 7))
-      assert.equal(scene.ammo.rolls, boss ? old ? 7 : 13 : old ? 4 : 7)
+      assert.equal(scene.ammo.cost, 120 / (old ? 5 : 7))
+      assert.equal(scene.ammo.rolls, boss ? old ? 9 : 13 : old ? 5 : 7)
       if (!boss) {
         assert.equal(scene.aircraft.lockTime, 0.55)
         assert.equal(scene.aircraft.gunRate, 29)
@@ -190,9 +190,9 @@ function configuredRuns() {
     const samples = Array.from(schedule({ ...config, pairs: self }))
     const [normal, customized] = samples.map(t => startTrial(t).scene)
     assert.equal(normal.ammo.staminaMax, 120)
-    assert.equal(normal.ammo.cost, 24)
+    assert.equal(normal.ammo.cost, 30)
     assert.equal(customized.ammo.cost, 120 / 7)
-    assert.equal(normal.aircraft.hp, scenario === 'carrier' ? 8 : 7)
+    assert.equal(normal.aircraft.hp, scenario === 'carrier' ? 9 : 7)
   }
 }
 

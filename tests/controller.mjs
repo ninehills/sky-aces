@@ -143,7 +143,7 @@ async function run() {
   await frames(10)
   check(released === bullets() && stamina() === 120 && $('.boost-track').dataset.on === 'false', '松开左键停火，未触发加力或翻滚')
   key('Space')
-  await until(() => stamina() === 90, '空格触发翻滚')
+  await until(() => stamina() === 80, '空格触发翻滚')
   check(view() === 'cockpit', '空格保持当前视角')
   key('Enter')
   await until(() => view() === 'top', '回车切换视角')

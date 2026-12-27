@@ -49,6 +49,8 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 .hp-ticks i[data-filled=false] { box-shadow: inset 0 calc(0px - var(--repair, 0px)) #5eeaaa }
 .hp-ticks i[data-filled=true], .rails i[data-filled=true] { background: currentColor; box-shadow: inset 0 -2px #0711234d }
 .hp-ticks:has(i:nth-child(9)) i, .rails i { width: 3px }
+.hp-ticks:has(i:nth-child(24)) { gap: 1px }
+.hp-ticks:has(i:nth-child(24)) i { width: 2px }
 .ordnance { bottom: var(--bottom) }
 .ordnance svg { color: var(--amber) }
 .ordnance .auto-guns, .ordnance .aiming { color: var(--cyan) }

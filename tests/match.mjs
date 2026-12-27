@@ -3,6 +3,7 @@ import { defaults } from '../src/controls.js'
 import { createCampaign, createScene } from '../src/lib/eject/scene.js'
 import { deploy } from '../src/lib/eject/ingress.js'
 import { balanced } from '../src/lib/perks.js'
+import { selectPromotion } from '../src/lib/promotion.js'
 import { createLeaderboard } from '../src/lib/leaderboard.js'
 import { generateMap } from '../src/lib/eject/world.js'
 
@@ -40,12 +41,12 @@ function completeRound(extra) {
       for (let k = 0; k < 160 && !scene.promotion; k++) campaign.career.kill('fighter')
       const offered = [3, 6, 9].includes(rank)
       assert.equal(scene.promote('life'), offered)
-      if (!offered) assert.equal(scene.promote(balanced[rank - 1]), true)
+      if (!offered) assert.equal(scene.promote(selectPromotion(scene.career, balanced)), true)
       assert.equal(scene.promote('life'), false)
       assert.equal(scene.score.lives, 5 + Math.floor(rank / 3))
       assert.equal(scene.hull, scene.hullMax)
     }
-    assert.equal(scene.career.levels.life, undefined)
+    assert.equal(scene.career.levels.life, 3)
     assert.equal(scene.match.extraLives, 3)
   }
   const limit = extra ? 8 : 5
@@ -120,7 +121,7 @@ function squadron() {
   assert.ok(scene.radar.foes.every((f, i) => f.serial !== first[i].serial))
   for (let rank = 1; rank <= 9; rank++) {
     for (let i = 0; i < 160 && !scene.promotion; i++) campaign.career.kill('fighter')
-    assert.ok(scene.promote(balanced[rank - 1]))
+    assert.ok(scene.promote(selectPromotion(scene.career, balanced)))
     assert.equal(scene.command.rank, 0)
     assert.equal(scene.command.generals, rank + 2)
     for (let i = 0; i < 13; i++) credit(true)

@@ -1,3 +1,4 @@
+import { version as gameVersion } from '../../package.json'
 import { createRoot } from 'react-dom/client'
 import { useCallback, useReducer, useRef, useState } from 'react'
 import { PixelIcon } from '../components/pixel-icon.jsx'
@@ -95,7 +96,7 @@ function App() {
   return <main className="laboratory">
     <div className="mast">
       <div className="brand"><div className="wing"><PixelIcon name="training" scale={4}/></div>
-        <div><span>长空王牌 / SKY ACES 1.0.0</span><h1>难度测试场</h1></div>
+        <div><span>长空王牌 / SKY ACES {gameVersion}</span><h1>难度测试场</h1></div>
       </div>
       <div className="tools">{['csv','json'].map(fmt =>
         <button key={fmt} disabled={!results.length} onClick={() => download(data, fmt)}>导出 {fmt.toUpperCase()}</button>)}</div>
@@ -121,7 +122,7 @@ function App() {
         <PairSelection pairs={config.pairs} results={results} index={scheme} onChange={setScheme}/>
         <details className="lab-box method"><summary>试飞规则与统计方法</summary>
           <p>常规空战按单条命测试，母舰专项可选择五条命或单条命。自动驾驶员使用玩家的操纵、瞄准、加力、翻滚和武器接口，保留机型属性、受损操控、自动回血、击落奖励和晋升规则。轰炸机没有导弹。</p>
-          <p>体力优先路线在第 2、5、8 次晋升选择翻滚体力，上限分别增加 30%、60%、90%。每次消耗与每秒恢复量固定。基础回满时间不含恢复等待和翻滚动作时间。</p>
+          <p>常规空战按种子抽取三张晋升卡，体力优先路线在抽到翻滚体力时优先选择。母舰专项按预设路线直接升至上将。体力上限三级分别增加 30%、60%、90%。每次消耗与每秒恢复量固定。基础回满时间不含恢复等待和翻滚动作时间。</p>
           <p>常规空战从学员开始，晋升后满血补弹并无敌 10 秒，增加一架敌机，最多 13 架。一名敌方长机升至上将后由下一架继续晋升。母舰专项从上将开始，过场不占模拟时间。无人机导弹对照只切换无人机挂弹，母舰的防空导弹和所有机炮照常工作。</p>
           <p>同一轮使用相同的试飞种子，机型、入场方向、操纵、交战和奖励均由模拟推进。每秒 120 步。常规统计到达时限的存活比例，母舰专项统计限时内击沉母舰的比例。</p>
           <p>翻滚对照只替换三种飞机的连续翻滚次数。默认与自定对照使用同一试飞种子。锁定对照保留原有战术，战术对照固定截击机锁定时间为 0.50 秒。战斗机固定为 0.80 秒。</p>

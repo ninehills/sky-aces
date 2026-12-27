@@ -7,7 +7,7 @@ import { combatProfile } from './tactics.js'
 
 export const levels = { easy: '简单', medium: '中等', hard: '困难' }
 export const testTypes = ['interceptor', 'fighter', 'bomber']
-export const oldCapacity = { interceptor: 4, fighter: 3, bomber: 2 }
+export const oldCapacity = { interceptor: 5, fighter: 4, bomber: 3 }
 export const scenarios = { patrol: '常规空战', carrier: '母舰专项' }
 export const groups = {
   agility: '翻滚体力', plane: '机型参数', gun: '飞行与武器', training: '模拟驾驶',

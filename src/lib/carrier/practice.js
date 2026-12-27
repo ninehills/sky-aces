@@ -1,17 +1,17 @@
 import { createCampaign } from '../eject/scene.js'
-import { createCareer, threshold, MAX_RANK } from '../career.js'
+import { threshold, MAX_RANK } from '../career.js'
 import { balanced } from '../perks.js'
 
+function practice(plan, rank) {
+  return createCampaign(undefined, { initialXP: threshold(MAX_RANK), preset: plan.slice(0, rank) })
+}
+
 export function finalApproach(plan = balanced) {
-  const campaign = createCampaign()
-  campaign.career = createCareer(threshold(MAX_RANK))
-  for (let i = 0; i < MAX_RANK - 1; i++) campaign.career.promote(plan[i])
-  return campaign
+  return practice(plan, MAX_RANK - 1)
 }
 
 export function bossPractice(opponent, plan = balanced) {
-  const campaign = finalApproach(plan)
-  campaign.career.promote(plan[MAX_RANK - 1])
+  const campaign = practice(plan, MAX_RANK)
   campaign.practice = opponent
   return campaign
 }

@@ -110,19 +110,24 @@ const SPRAY = [pack(255, 255, 255), pack(206, 232, 250)]
 const DUST = pack(196, 180, 150)
 const BRASS = [pack(255, 240, 170), pack(232, 184, 78), pack(150, 106, 40)] // a spent case: its glint, its side, its shade
 
-export function createCampaign(lives = START_LIVES) {
-  return { career: createCareer(), command: createCommand(), score: createScore(lives), encounter: null }
+export function createCampaign(lives = START_LIVES, careerOptions) {
+  return { career: createCareer(careerOptions), command: createCommand(), score: createScore(lives), encounter: null }
 }
 
 export function createScene(initial, chooseReward = randomReward, chooseAircraft = randomAircraft, initialMap = null, place = deploy) {
   let p = { ...initial }
   const rolls = initial.rollProfile ?? standardRoll
-  const campaign = initial.campaign ?? createCampaign()
+  const campaign = initial.campaign ?? createCampaign(START_LIVES, { seed: initial.ingressSeed })
   const { career, command, score } = campaign
   let carrier = null, drawCarrier = null
   const falling = () => carrier?.stage === 'fall' || carrier?.stage === 'victory'
   career.resetWindow()
-  let stats = upgradedLoadout(byType[p.playerType]?.type ?? 'fighter', p, career.mods)
+  function equip(type, training) {
+    const loadout = upgradedLoadout(type, p, training ? baseline : career.mods)
+    if (!training) career.equip(loadout, p)
+    return loadout
+  }
+  let stats = equip(byType[p.playerType]?.type ?? 'fighter', false)
   let prizes = 0, century = false, assistedKill = false
   const allies = []
   const radio = createRadio()
@@ -623,7 +628,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     p = { ...next }
     const previous = stats
     const type = drill ? 'fighter' : byType[p.playerType]?.type ?? previous.type
-    stats = upgradedLoadout(type, p, drill ? baseline : career.mods)
+    stats = equip(type, drill)
     if (type !== previous.type) switchAircraft(previous)
     if ((prev.killRewards && !p.killRewards) || (prev.weapons && !p.weapons)) {
       const remaining = bonuses.protection
@@ -1993,7 +1998,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     const old = jets[0]
     if (score.lives) {
       const next = drill ? byType.fighter : byType[p.playerType] ?? chooseAircraft(aircraft)
-      stats = upgradedLoadout(next.type, p, drill ? baseline : career.mods)
+      stats = equip(next.type, drill)
       hull = stats.hp
       rearm()
     } else {
@@ -2888,7 +2893,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function promote(key) {
     if (!pending() || !career.promote(key)) return false
     if (key === 'life') score.addLife()
-    stats = upgradedLoadout(stats.type, p, career.mods)
+    stats = equip(stats.type, false)
     setStaminaLimit(jets[0], stats.mods.staminaMax)
     hull = stats.hp
     condition(jets[0].condition, hull, stats.hp, 1)
@@ -3660,7 +3665,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
       if (!drill) combatType = stats.type
       const type = mode ? 'fighter' : byType[p.playerType]?.type ?? combatType
       if (stats.type !== type || !drill || !mode) {
-        stats = upgradedLoadout(type, p, mode ? baseline : career.mods)
+        stats = equip(type, mode)
         configurePlayer(jets[0])
         rearm()
       }

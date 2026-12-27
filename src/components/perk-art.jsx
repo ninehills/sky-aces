@@ -8,6 +8,7 @@ const tau = 2 * Math.PI
 
 function paintBadge(context, key, type) {
   const w = 64, h = 40
+  context.clearRect(0, 0, w, h)
   const box = (x, y, width, height, color) => {
     context.fillStyle = color
     context.fillRect(Math.round(x), Math.round(y), width, height)
@@ -131,6 +132,16 @@ function paintBadge(context, key, type) {
     plus(49, 11, 7, ink)
     plus(49, 11, 5, gold)
     spark(11, 29, 3, ice)
+  } else if (key === 'life') {
+    beam(18, 13, 13, blue)
+    beam(26, 21, 20, cyan)
+    jet(0.67, 5, 2)
+    plus(48, 23, 11, ink)
+    plus(48, 23, 9, leaf)
+    plus(48, 21, 9, green)
+    plus(48, 19, 6, '#d5ffbc')
+    spark(51, 6, 3, white)
+    spark(14, 31, 2, ice)
   } else if (key === 'hull') {
     for (let i = -16; i <= 16; i++) {
       const top = 2 + Math.floor(Math.abs(i) / 3), bottom = 37 - Math.floor(Math.abs(i) * 0.55) - Math.max(0, Math.abs(i) - 12)

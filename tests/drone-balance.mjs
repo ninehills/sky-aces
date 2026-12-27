@@ -1,3 +1,4 @@
+import pkg from '../package.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -40,7 +41,7 @@ if (!isMainThread) {
   assert.ok(Number.isSafeInteger(seed) && seed >= 0 && seed < 2 ** 32)
   const out = process.argv[5]
   const pairs = experiments('drones', lockTimes.interceptor, stock, 'carrier')
-  const config = { mode: 'drones', scenario: 'carrier', seed, duration: 600, rounds, pairs }
+  const config = { version: pkg.version, mode: 'drones', scenario: 'carrier', seed, duration: 600, rounds, pairs }
   const pool = Array.from({ length: Math.min(workers, rounds) }, () => [])
   for (const trial of schedule(config)) pool[(trial.round - 1) % pool.length].push(trial)
   const total = runCount(config)

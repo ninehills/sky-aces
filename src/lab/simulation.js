@@ -1,3 +1,4 @@
+import { selectPromotion } from '../lib/promotion.js'
 import { balanced, endurance } from '../lib/perks.js'
 import { bossPractice } from '../lib/carrier/practice.js'
 import { strikePilot } from './assault.js'
@@ -39,8 +40,8 @@ export function startTrial(trial) {
       const before = scene.hull
       scene.step(1 / hz)
       if (scene.promotion) {
-        const id = plan[scene.promotion - 1]
-        scene.promote(id)
+        const id = selectPromotion(scene.career, plan)
+        if (!scene.promote(id)) throw new Error('试飞晋升选择无效')
         promotions.push({ frame: frame + 1, id })
       }
       frame++

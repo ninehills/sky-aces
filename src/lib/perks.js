@@ -1,30 +1,9 @@
 import { byType, loadout } from './aircraft.js'
 import { staminaLimit, setStaminaLimit } from './eject/roll.js'
 
-const choices = [
-  [],
-  ['rate', 'reload', 'speed'],
-  ['precision', 'turn', 'stamina'],
-  ['reload', 'speed', 'payload', 'life'],
-  ['rate', 'lock', 'turn'],
-  ['precision', 'stamina', 'payload'],
-  ['boost', 'lock', 'speed', 'life'],
-  ['hull', 'payload', 'turn'],
-  ['roll', 'precision', 'stamina'],
-  ['recovery', 'hull', 'lock', 'life'],
-  ['recovery', 'roll', 'rate'],
-]
-
-export function promotionOptions(rank, levels) {
-  if (rank === 2 && !levels.speed) return ['boost', 'turn', 'stamina']
-  if (rank === 5 && (levels.reload || 0) > (levels.precision || 0)) return ['reload', 'stamina', 'payload']
-  if (rank === 8 && (levels.boost || 0) > (levels.precision || 0)) return ['roll', 'boost', 'stamina']
-  return choices[rank]
-}
-
 export const balanced = ['rate', 'turn', 'reload', 'rate', 'payload', 'lock', 'hull', 'roll', 'recovery', 'recovery']
 
-export const endurance = balanced.map((key, i) => choices[i + 1].includes('stamina') ? 'stamina' : key)
+export const endurance = balanced.map((key, i) => [2, 5, 8].includes(i + 1) ? 'stamina' : key)
 
 const tactics = {
   fighter: ['rate', 'turn', 'reload', 'rate', 'precision', 'lock', 'hull', 'roll', 'recovery', 'rate'],
@@ -40,7 +19,7 @@ export const ROLL_WARNING = 0.2
 export const passiveNames = {
   rate: '机炮射速', reload: '装填时间', speed: '巡航提速', precision: '机炮散布',
   payload: '额外挂载', turn: '灵活转向', lock: '锁定时间', boost: '加力续航',
-  stamina: '翻滚体力', life: '备用战机', hull: '机体强化', roll: '自动翻滚', recovery: '击杀回血',
+  stamina: '翻滚体力', life: '备用战机', hull: '生命上限', roll: '自动翻滚', recovery: '击杀回血',
 }
 
 const glyphs = {
@@ -62,7 +41,7 @@ export function perkIcon(key, type) {
   return glyphs[key]
 }
 
-export function modifiers(levels) {
+function buildModifiers(levels, hullStep) {
   return {
     staminaMax: staminaLimit(levels.stamina || 0),
     rate: 1 + (levels.rate || 0) * 0.1,
@@ -75,12 +54,13 @@ export function modifiers(levels) {
     lock: 1 - (levels.lock || 0) * 0.1,
     tracking: 1 + (levels.lock || 0) * 0.15,
     boost: 1 + (levels.boost || 0) * 0.2,
-    hull: 1 + (levels.hull || 0) * 0.15,
+    hull: 1 + (levels.hull || 0) * hullStep,
     roll: rollTimes[levels.roll || 0],
     recovery: recoveryTimes[levels.recovery || 0],
   }
 }
 
+export const modifiers = levels => buildModifiers(levels, 0.3)
 export const baseline = modifiers({})
 
 export function upgradedLoadout(type, settings, mods) {
@@ -102,7 +82,7 @@ function pilotUpgrades(type) {
   for (const key of tactics[type]) {
     const previous = plan.at(-1).tiers
     const tiers = { ...previous, [key]: (previous[key] || 0) + 1 }
-    plan.push({ tiers, mods: modifiers(tiers) })
+    plan.push({ tiers, mods: buildModifiers(tiers, 0.15) })
   }
   return plan
 }

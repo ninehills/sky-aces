@@ -5,6 +5,7 @@ import { createScene } from '../src/lib/eject/scene.js'
 import { generateMap } from '../src/lib/eject/world.js'
 import { mulberry32 } from '../src/lib/eject/noise.js'
 import { balanced, endurance } from '../src/lib/perks.js'
+import { selectPromotion } from '../src/lib/promotion.js'
 import { createPilot } from '../src/lab/pilot.js'
 import { strikePilot } from '../src/lab/assault.js'
 import { hz } from '../src/lab/series.js'
@@ -39,9 +40,8 @@ function play({ type, level, seed, reserves, stamina }, map) {
     }
     waiting = scene.rescuing
     if (scene.promotion) {
-      const rank = scene.promotion
       grades.push(Math.round(scene.combatSeconds))
-      const choice = reserves && [3, 6, 9].includes(rank) ? 'life' : (stamina ? endurance : balanced)[rank - 1]
+      const choice = reserves && scene.career.options.includes('life') ? 'life' : selectPromotion(scene.career, stamina ? endurance : balanced)
       assert.ok(scene.promote(choice))
       if (scene.boss) {
         inFinale = true

@@ -1,20 +1,30 @@
-import { promotionOptions, modifiers, baseline, passiveTimers } from './perks.js'
+import { drawPromotion, eligiblePerks } from './promotion.js'
+import { modifiers, baseline, passiveTimers } from './perks.js'
 
 export const ranks = ['飞行学员', '少尉', '中尉', '上尉', '少校', '中校', '上校', '大校', '少将', '中将', '上将']
 export const MAX_RANK = ranks.length - 1
 export const MAX_ENEMIES = 13
 export const PROTECTION = 10
-export const threshold = rank => rank * (50 + 15 * (rank - 1))
+export const threshold = rank => rank * (86 + 11 * (rank - 1)) / 2
 export const commandThreshold = rank => rank * (rank + 5) / 2
 const cap = threshold(MAX_RANK)
 
-export function createCareer(initialXP = 0) {
+export function createCareer({ initialXP = 0, seed = Math.floor(Math.random() * 2 ** 32), preset = [] } = {}) {
   let xp = initialXP, rank = 0, levels = {}, mods = baseline
   let seconds = 0, windowTime = 0
   let engaged = false, assisted = false, dodged = false
   let hud = null
   const timers = passiveTimers()
-  let last = null
+  let last = null, eligible = null, offer = null
+  for (const key of preset) learn(key)
+
+  function equip(stats, settings) {
+    const next = eligiblePerks(stats, settings)
+    if (eligible && Object.keys(next).every(key => next[key] === eligible[key])) return
+    eligible = next
+    offer = null
+    if (hud?.pending) hud = null
+  }
 
   function resetWindow() {
     windowTime = 0
@@ -55,16 +65,25 @@ export function createCareer(initialXP = 0) {
 
   const pending = () => rank < MAX_RANK && xp >= threshold(rank + 1) ? rank + 1 : 0
 
-  function promote(key) {
+  function options() {
     const next = pending()
-    if (!next || !promotionOptions(next, levels).includes(key)) return false
-    rank = next
+    if (!next || !eligible) return []
+    return offer ??= drawPromotion(next, levels, eligible, seed)
+  }
+
+  function learn(key) {
+    rank++
     last = key
-    if (key === 'life') return true
+    offer = null
     levels = { ...levels, [key]: (levels[key] || 0) + 1 }
     const upgraded = modifiers(levels)
     timers.learn(mods, upgraded, seconds)
     mods = upgraded
+  }
+
+  function promote(key) {
+    if (!options().includes(key)) return false
+    learn(key)
     return true
   }
 
@@ -74,12 +93,12 @@ export function createCareer(initialXP = 0) {
     if (hud && hud.xp === xp && hud.rank === rank && hud.roll === roll && hud.heal === heal) return hud
     const current = threshold(rank)
     const next = rank < MAX_RANK ? threshold(rank + 1) : cap
-    hud = { xp, rank, levels, current, next, roll, heal, last, pending: pending(), options: promotionOptions(pending(), levels) }
+    hud = { xp, rank, levels, current, next, roll, heal, last, pending: pending(), options: options() }
     return hud
   }
 
   return {
-    advance, hit, kill, assist, evade, promote, resetWindow,
+    advance, hit, kill, assist, evade, promote, resetWindow, equip,
     tryRoll() { return timers.roll(seconds, mods.roll) },
     tryHeal() { return timers.heal(seconds, mods.recovery) },
     get hud() { return status() },

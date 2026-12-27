@@ -16,7 +16,7 @@ const percent = ratio => `${ratio > 1 ? '+' : ''}${Math.round((ratio - 1) * 100)
 const menuKeys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function compare(id, a, b) {
+function compare(id, a, b, lives) {
   const mods = b.mods
   const bomber = a.type === 'bomber'
   switch (id) {
@@ -33,18 +33,19 @@ function compare(id, a, b) {
     case 'lock': return bomber
       ? [percent(mods.tracking), '机尾、机腹跟踪提速']
       : [percent(mods.lock), change(a.lockTime, b.lockTime, '秒')]
-    case 'hull': return [percent(mods.hull), '生命上限　' + change(a.hp, b.hp, '')]
+    case 'life': return ['+1 条命', '剩余　' + change(lives, lives + 1, '条命')]
+    case 'hull': return [percent(mods.hull), change(a.hp, b.hp, '格生命')]
     case 'stamina': return [percent(mods.staminaMax / MAX_STAMINA), '体力上限　' + change(a.mods.staminaMax, mods.staminaMax, '')]
     case 'roll': return [mods.roll + ' 秒', '冷却后自动躲避来弹']
     case 'recovery': return ['+1 生命', '亲自击落 · 冷却 ' + mods.recovery + ' 秒']
   }
 }
 
-function UpgradeCard({ id, tier, index, before, after, active, picked, select, accept, pad }) {
+function UpgradeCard({ id, tier, index, before, after, lives, active, picked, select, accept, pad }) {
   const name = perkName(id, before.type)
-  const [value, description] = compare(id, before, after)
+  const [value, description] = compare(id, before, after, lives)
   return (
-    <button className="upgrade-card" type="button" data-active={active} data-picked={picked}
+    <button className="upgrade-card" type="button" data-perk={id} data-active={active} data-picked={picked}
       aria-label={`${name} ${tiers[tier]}　${value}　${description}`}
       tabIndex={active ? 0 : -1}
       onPointerMove={event => { if (!active && event.pointerType === 'mouse') select(index) }}
@@ -108,7 +109,7 @@ export function Promotion({ rank, career, lives, type, params, noise, promote, p
   keys.current = event => {
     if (event.altKey || event.metaKey || event.ctrlKey) return
     const code = event.code
-    const number = /^(Digit|Numpad)[1234]$/.test(code) && Number(code.at(-1)) <= count
+    const number = /^(Digit|Numpad)[123]$/.test(code) && Number(code.at(-1)) <= count
     const move = code === 'Tab' ? event.shiftKey ? -1 : 1 : menuKeys[code]
     if (!move && !number && !['Enter', 'NumpadEnter', 'Space'].includes(code)) return
     event.preventDefault()
@@ -137,26 +138,12 @@ export function Promotion({ rank, career, lives, type, params, noise, promote, p
             <span>{rank === MAX_RANK ? '最高军衔' : '等级 ' + rank + ' / ' + MAX_RANK}</span>
           </div>
         </header>
-        <div className="promotion-instruction">{count === 4 ? '选择被动或增援' : '选择一项永久被动'}<span>{rank === MAX_RANK ? '最终战 · 空中母舰' : '弹射换机后保留'}</span></div>
+        <div className="promotion-instruction">{options.includes('life') ? '选择一项被动或备用战机' : '选择一项永久被动'}<span>{rank === MAX_RANK ? '最终战 · 空中母舰' : '弹射换机后保留'}</span></div>
         <div className="upgrade-rack" ref={rack}>
           {options.map((id, n) => {
-            if (id === 'life') return (
-              <button key={id} type="button" className="upgrade-card reserve-card" data-active={index === n}
-                data-picked={picked === n} tabIndex={index === n ? 0 : -1}
-                aria-label={`备用战机，增加 1 条命，剩余 ${lives} → ${lives + 1} 条，放弃本级被动`}
-                onPointerMove={event => { if (event.pointerType === 'mouse') select(n) }}
-                onFocus={() => select(n)} onClick={() => accept(n)}>
-                <span className="reserve-print">
-                  <span className="upgrade-index">{pad && index === n ? <PadKey index={0} /> : n + 1}</span>
-                  <PixelIcon name="life" />备用战机 <strong>+1 条命</strong>
-                  <span>剩余 {lives} → {lives + 1} 条</span>
-                  <small>放弃本级被动</small>
-                </span>
-              </button>
-            )
             const tier = (career.levels[id] || 0) + 1
             const after = upgradedLoadout(type, params, modifiers({ ...career.levels, [id]: tier }))
-            return <UpgradeCard key={id} id={id} tier={tier} index={n} before={before} after={after}
+            return <UpgradeCard key={id} id={id} tier={tier} index={n} before={before} after={after} lives={lives}
               active={index === n} picked={picked === n} select={select} accept={accept} pad={pad} />
           })}
         </div>
@@ -167,7 +154,7 @@ export function Promotion({ rank, career, lives, type, params, noise, promote, p
         </div>
         <div className="promotion-hint">
           {pad ? <>方向键选择　<PadKey index={0} /> 确认</> :
-            device === 'touch' ? '轻触卡片确认' : <><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd>{count === 4 && <kbd>4</kbd>} 直接选择　方向键切换　<kbd>Enter</kbd> 确认</>}
+            device === 'touch' ? '轻触卡片确认' : <><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 直接选择　方向键切换　<kbd>Enter</kbd> 确认</>}
         </div>
       </div>
     </div>

@@ -63,10 +63,10 @@ export function Parameters({ values, edit, battle, compareMissiles, running }) {
         <span>{{
           plane: '仅作用于模拟驾驶的玩家飞机。轰炸机每轮消耗 3 发。',
           gun: '加力续航填 0 可无限加力。辅助瞄准只对玩家生效。',
-          training: '100% 表示标准值。体力优先在第 2、5、8 次晋升增加体力上限。',
+          training: '100% 表示标准值。选择体力优先时，只要抽到翻滚体力就会选取。',
           enemies: '初始合计 ' + (+values.interceptors + +values.enemies + +values.bombers) + ' / 10 架。频率按各难度的基准值计算。',
           carrier: '五个节点按顺序开放。无人机同时在空最多 10 架，总计 80 架。',
-          map: '地图种子控制地形，试飞种子控制交战与奖励。云量设为 0 可关闭云团。',
+          map: '地图种子控制地形，试飞种子控制交战、奖励与晋升卡片。云量设为 0 可关闭云团。',
         }[active]}</span>
         <button type="button" onClick={() => reset(active)}>重置本组</button>
       </div>
