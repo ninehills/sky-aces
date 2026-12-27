@@ -42,8 +42,8 @@ export function TouchControls({
           <AmmoReadout ammo={ammo} missile={false} />
         </TouchButton>
       )}
-      {weapons && ammo.hasRails && (
-        <TouchButton icon="missiles" label="导弹" press={missileTap}>
+      {weapons && (
+        <TouchButton icon={ammo.hasRails ? 'missiles' : 'bomb'} label={ammo.hasRails ? '导弹' : '投弹'} press={missileTap}>
           <AmmoReadout ammo={ammo} missile />
         </TouchButton>
       )}

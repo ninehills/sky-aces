@@ -18,6 +18,7 @@ const time = seconds => two(Math.floor(seconds / 60)) + ':' + two(seconds % 60)
 
 function Points({ result, place, practice }) {
   const { cannon, missile, ally, bonus, best, seconds, total, rank, points, chainPoints, difficulty } = result
+  const ground = practice && result.ground
   return (
     <section className="round-sheet" aria-label="本局战绩">
       <div className="points-total">
@@ -27,17 +28,28 @@ function Points({ result, place, practice }) {
       </div>
       <div className="round-strip">
         <span><Insignia rank={rank} />{ranks[rank]}</span>
-        <span>击落 {total} 架</span>
-        <span>最高 {best} 连杀</span>
+        {ground ? <>
+          <span>剩余 {result.lives} 架</span>
+          <span>核心 {Math.ceil(ground.hp)} / {ground.hpMax}</span>
+        </> : <>
+          <span>击落 {total} 架</span>
+          <span>最高 {best} 连杀</span>
+        </>}
         <span><PixelIcon name="clock" scale={1} />{time(seconds)}</span>
       </div>
       <dl className="points-detail">
-        <dt>亲自击落</dt><dd>{cannon + missile} × {DIRECT_POINTS}</dd><dd>{format((cannon + missile) * DIRECT_POINTS)}</dd>
-        <dt>友机与奖励击落</dt><dd>{ally + bonus} × {ASSIST_POINTS}</dd><dd>{format((ally + bonus) * ASSIST_POINTS)}</dd>
-        <dt>连杀加分</dt><dd /><dd>+{format(chainPoints)}</dd>
+        {ground ? <>
+          <dt>机炮命中</dt><dd>{result.hits} / {result.shots}</dd><dd>{result.shots ? Math.round(result.hits * 100 / result.shots) + '%' : '—'}</dd>
+          {ground.bombs > 0 && <><dt>炸弹命中</dt><dd>{ground.bombHits} / {ground.bombs}</dd><dd>伤害 {format(ground.bombDamage)}</dd></>}
+          <dt>主炮应对</dt><dd>挡炮 {ground.interceptions} 次</dd><dd>打断 {ground.interrupts} 次</dd>
+        </> : <>
+          <dt>亲自击落</dt><dd>{cannon + missile} × {DIRECT_POINTS}</dd><dd>{format((cannon + missile) * DIRECT_POINTS)}</dd>
+          <dt>友机与奖励击落</dt><dd>{ally + bonus} × {ASSIST_POINTS}</dd><dd>{format((ally + bonus) * ASSIST_POINTS)}</dd>
+          <dt>连杀加分</dt><dd /><dd>+{format(chainPoints)}</dd>
+        </>}
         {result.finale && <>
-          <dt>护盾节点</dt><dd>{result.nodes} / 5</dd><dd>+{format(result.objectivePoints - (result.victory ? CARRIER_POINTS : 0))}</dd>
-          {result.victory && <><dt>击沉母舰</dt><dd>任务完成</dd><dd>+{format(CARRIER_POINTS)}</dd></>}
+          <dt>{result.boss === 'zhulong' ? '导弹兽与肩炮' : '护盾节点'}</dt><dd>{result.nodes} / {result.boss === 'zhulong' ? 6 : 5}</dd><dd>+{format(result.objectivePoints - (result.victory ? CARRIER_POINTS : 0))}</dd>
+          {result.victory && <><dt>{result.boss === 'zhulong' ? '摧毁烛龙' : '击沉母舰'}</dt><dd>任务完成</dd><dd>+{format(CARRIER_POINTS)}</dd></>}
         </>}
       </dl>
     </section>
@@ -69,7 +81,7 @@ function Standings({ rows, savedPlace, level, select, table }) {
               {rows.map((row, i) => (
                 <tr key={i} data-current={savedPlace === i + 1}>
                   <td><b>{two(i + 1)}</b></td>
-                  <td><span dir="auto" title={row.name}>{row.victory && <i aria-label="击沉母舰" title="击沉母舰"><PixelIcon name="carrier" scale={1} /></i>}{row.name}</span></td>
+                  <td><span dir="auto" title={row.name}>{row.victory && <i aria-label={row.boss === 'zhulong' ? '摧毁烛龙' : '击沉母舰'} title={row.boss === 'zhulong' ? '摧毁烛龙' : '击沉母舰'}><PixelIcon name={row.boss === 'zhulong' ? 'dragon' : 'carrier'} scale={1} /></i>}{row.name}</span></td>
                   <td><span><Insignia rank={row.rank} />{ranks[row.rank]}</span></td>
                   <td>{row.total}</td><td>{row.best}</td><td>{format(row.points)}</td>
                 </tr>
@@ -181,7 +193,7 @@ export function Scoreboard({ leaderboard, level: initial, result, restart, close
     return () => window.removeEventListener('keydown', key)
   })
 
-  const heading = summary ? (result.victory ? '击沉空中母舰' : result.lives ? '本局结算' : '战机耗尽') : '积分排行榜'
+  const heading = summary ? (result.victory ? (result.boss === 'zhulong' ? '烛龙已摧毁' : '击沉空中母舰') : result.lives ? '本局结算' : '战机耗尽') : '积分排行榜'
   const note = receipt && !receipt.place ? '榜单已更新，本局未进前十' :
     leaderboard.temporary ? '浏览器无法保存，成绩仅在当前页面保留' : '本机记录 · 各难度前 ' + PLACES + ' 名 · 同分按上榜顺序排列'
   return (

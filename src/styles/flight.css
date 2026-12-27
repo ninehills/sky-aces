@@ -137,7 +137,7 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
 .touch-button svg { color: var(--amber) }
 .touch-button[aria-pressed=true] { border-color: var(--accent) }
 .touch-button:is([data-button=view],[data-button=loop]) { left: var(--left); right: auto }
-.touch-button:is([data-button=loop],[data-button=missiles]) { bottom: calc(var(--bottom) + 64px) }
+.touch-button:is([data-button=loop],[data-button=missiles],[data-button=bomb]) { bottom: calc(var(--bottom) + 64px) }
 .touch-button[data-button=gun] { right: calc(var(--right) + 76px) }
 @container (width < 950px) {
   .lesson { top: calc(var(--top) + 40px) }
@@ -165,7 +165,7 @@ button.pixel-box:active, button.pixel-box[aria-pressed=true], button.pixel-box[a
   .lesson { padding: 8px }
   .lesson h2 { font-size: 12px; line-height: 16px; margin: 2px 0 }
   .touch-button { height: 46px }
-  .touch-button:is([data-button=loop],[data-button=missiles]) { bottom: calc(var(--bottom) + 52px) }
+  .touch-button:is([data-button=loop],[data-button=missiles],[data-button=bomb]) { bottom: calc(var(--bottom) + 52px) }
 }
 @media (prefers-reduced-motion: reduce) {
   .flight-note { animation: hide-note 2.4s steps(1) forwards }

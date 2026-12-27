@@ -59,8 +59,8 @@ export function FlightInstruments({ ref, touch, radar, combat }) {
       if (!radar) return
       const name = optionLabels[scene.region]
       if (terrain.current.textContent !== name) terrain.current.textContent = name
-      const { yaw, count, nearest, sector, drones } = scene.paintRadar(pixels)
-      const report = drones != null ? (sector >= 0 ? '节点 ' + (sector + 1) : '母舰') + '　无人机 ' + drones :
+      const { yaw, count, nearest, sector, drones, beasts } = scene.paintRadar(pixels)
+      const report = beasts != null ? '烛龙　导弹兽 ' + beasts : drones != null ? (sector >= 0 ? '节点 ' + (sector + 1) : '母舰') + '　无人机 ' + drones :
         count ? `敌机 ${count}  最近 ${nearest}` : '空域安全'
       if (contacts.current && contacts.current.textContent !== report) contacts.current.textContent = report
       const angle = (Math.round(yaw * 180 / Math.PI) % 360 + 360) % 360

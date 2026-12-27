@@ -23,7 +23,7 @@ function flightDescription(device, buttons, missiles, weapons) {
   const key = (index, text) => pad ? buttonName(device, index) : text
   const pilot = pad ? '左摇杆驾驶' : '鼠标、方向键或 WASD 驾驶'
   const gun = weapons ? key(2, '左键或 J') + ' 机炮射击，' : ''
-  const launch = weapons && missiles ? key(1, '右键或 M') + ' 发射导弹，' : ''
+  const launch = weapons ? key(1, '右键或 M') + (missiles ? ' 发射导弹，' : ' 对地投弹，') : ''
   return '像素空战。' + pilot + '，' + key(7, 'Shift') + ' 加力，' + key(0, '空格或 R') + ' 翻滚，' + key(3, '回车') + ' 切换视角，' +
     gun + launch + key(10, 'I') + ' 查看操作说明，' + key(9, 'Esc') + ' 暂停。'
 }
@@ -203,7 +203,7 @@ export default function FighterJetEject({
     const wrap = wrapRef.current
     const canvas = canvasRef.current
     if (!wrap || !canvas) return
-    const scene = createScene({ ...paramsRef.current, campaign: session.campaign }, undefined, undefined, map)
+    const scene = createScene({ ...paramsRef.current, firstAircraft: session.firstAircraft, campaign: session.campaign }, undefined, undefined, map)
     sceneRef.current = scene
     const noise = session.noise
     soundRef.current = noise
@@ -254,6 +254,7 @@ export default function FighterJetEject({
     let lastCue = ''
     let lastRewards = null
     let lastScore = null
+    let lastVolley = null
     let rescuing = false
     const frame = (now) => {
       raf = requestAnimationFrame(frame)
@@ -322,15 +323,21 @@ export default function FighterJetEject({
         hullRef.current = health
         setHull([scene.hull, scene.hullMax, repair])
       }
+      const a = scene.ammo
+      const impact = a.bombResult && a.bombResult !== lastVolley
+      lastVolley = a.bombResult
       {
         // (the bars of a reload move in twentieths: no more often than that is the readout redrawn)
-        const a = scene.ammo
         const gl = Math.ceil(a.gunLoad * 20) / 20
         const ml = Math.ceil(a.missileLoad * 20) / 20
+        const bombTime = Math.ceil(a.bombTime * 10) / 10
+        const bombEta = Math.ceil(a.bombEta * 10) / 10
+        const bombResult = a.bombResult
+        const inRange = !a.hasRails && scene.bombSight?.slot >= 0
         const focused = scene.magnification > 1.02
         const boostLevel = Math.ceil(a.boostReserve * 12 - 1e-8)
         const stamina = Math.floor(a.stamina + 1e-7)
-        const sig = `${stamina}|${a.staminaMax}|${a.rolls}|${a.denied}|${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}|${a.boostFree}|${boostLevel}|${a.boosting}`
+        const sig = `${stamina}|${a.staminaMax}|${a.rolls}|${a.denied}|${a.type}|${focused}|${a.rounds}|${a.roundsMax}|${gl}|${a.missiles}|${a.missilesMax}|${ml}|${bombTime}|${bombEta}|${bombResult?.hits}|${bombResult?.damage}|${inRange}|${a.boostFree}|${boostLevel}|${a.boosting}`
         if (sig !== ammoRef.current) {
           ammoRef.current = sig
           setAmmo({
@@ -342,7 +349,7 @@ export default function FighterJetEject({
             gunLoad: gl,
             missiles: a.missiles,
             missilesMax: a.missilesMax,
-            missileLoad: ml,
+            missileLoad: ml, bombTime, bombLoad: a.bombLoad, bombEta, bombResult, inRange,
             boostLevel, boostFree: a.boostFree, boosting: a.boosting, stamina, denied: a.denied,
             staminaMax: a.staminaMax, rolls: a.rolls, cost: a.cost,
           })
@@ -357,7 +364,7 @@ export default function FighterJetEject({
           text: model.label,
           sub: model.hasRails
             ? `巡航 ${Math.round(model.speed)}　机炮 ${+model.gunRate.toFixed(1)} 发/秒　导弹 ${model.missiles || '∞'}`
-            : '前炮 ×3 同步射击　机尾、机腹自动防御',
+            : '三门前炮　自动防御炮塔　对地投弹 ×5',
         })
       }
       rescuing = scene.rescuing
@@ -386,7 +393,7 @@ export default function FighterJetEject({
       output.render(now, blockedRef.current)
       if (!clip) {
         instruments.current?.(scene, now, force || changed)
-        objective.current?.(scene, now, force || changed)
+        objective.current?.(scene, now, force || changed || impact)
       }
       if (scene.ended) {
         cancelAnimationFrame(raf)

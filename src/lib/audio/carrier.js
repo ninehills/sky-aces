@@ -1,5 +1,44 @@
 export function carrierCue(mixer, name, pan, level) {
   switch (name) {
+    case 'bombs':
+      for (let i = 0; i < 5; i++) {
+        mixer.play('seat', 'world', 0.19, 1.1 - i * 0.076, i % 2 ? -0.44 : 0.44, i * 0.057)
+      }
+      mixer.signal(750, 105, 0.042, 1.26, 0.13, -0.2, 'world')
+      break
+    case 'stomp':
+      mixer.play('crack', 'world', 0.44, 0.59, -0.3, 0)
+      mixer.play('rumble', 'world', 0.61, 0.66, 0.1, 0.06)
+      mixer.signal(122, 35, 0.23, 0.78, 0, 0, 'world')
+      break
+    case 'dragonCharge':
+      mixer.play('arc', 'world', 0.37, 0.62, 0, 0)
+      for (const side of [-1,1]) {
+        mixer.signal(75, 470 + 9*side, 0.058, 1.78, 0.06, 0.56*side, 'world')
+        mixer.signal(193, 1060 + 12*side, 0.033, 1.25, 1.18, 0.35*side)
+      }
+      break
+    case 'dragonLock':
+      for (let i = 0; i < 3; i++) mixer.signal(1040, 720, 0.084, 0.115, i*0.164, 0)
+      mixer.play('scan', 'alerts', 0.28, 0.78, 0, 0.26)
+      break
+    case 'dragonBeam':
+      mixer.play('arc', 'world', 0.52, 0.61, -0.25, 0)
+      mixer.play('crack', 'world', 0.41, 0.76, 0.18, 0.02)
+      mixer.play('rumble', 'world', 0.44, 0.86, 0, 0.06)
+      mixer.signal(840, 69, 0.12, 0.87, 0.02, 0, 'world')
+      break
+    case 'pulse':
+      mixer.play('skim', 'air', 0.43, 0.62, 0, 0)
+      mixer.signal(92, 43, 0.18, 0.73, 0, 0, 'world')
+      break
+    case 'laserWarn':
+      mixer.signal(480, 1280, 0.058, 0.2, 0, 0)
+      break
+    case 'laserSweep':
+      mixer.play('arc', 'world', 0.37 * level, 1.18, pan, 0)
+      mixer.signal(1380, 340, 0.074 * level, 0.79, 0, pan, 'world')
+      break
     case 'withdraw':
       mixer.play('flyby', 'air', 0.41, 0.93, -0.7, 0)
       mixer.play('skim', 'air', 0.35, 0.75, 0.72, 0.32)

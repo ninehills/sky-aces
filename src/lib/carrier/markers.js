@@ -8,12 +8,12 @@ const cyan = pack(101, 251, 246)
 const navy = pack(5, 17, 36)
 const front = -1e9
 const digits = [
-  [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7],
+  [2,6,2,2,7], [7,1,7,4,7], [7,1,7,1,7], [5,5,7,1,1], [7,4,7,1,7], [7,4,7,5,7],
 ]
 
 export function markStructure(frame, target, x, y, size, selected, time) {
   const { box, thread } = frame
-  const core = target.type === 'carrier'
+  const core = target.type === 'carrier' || target.type === 'zhulong'
   const color = time - target.hitAt < 0.13 ? highlight : core ? down : selected ? cyan : amber
   const r = clamp(size + 2, 7, 32)
   const w = core ? 27 : 15

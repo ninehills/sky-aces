@@ -19,23 +19,113 @@
 }
 .launch-setting:has(kbd)::after { display: none }
 .launch-dialog {
-  padding: 0; margin: auto; width: min(600px, calc(100% - 18px)); max-width: none;
-  max-height: calc(100% - 18px); overflow-y: auto; overscroll-behavior: contain;
-  border-width: 3px; background: #0f2037; touch-action: pan-y;
+  padding: 0; margin: auto; width: min(798px, calc(100% - 18px)); max-width: none;
+  max-height: calc(100% - 18px); max-height: calc(100dvh - 18px);
+  border: 3px solid var(--ink); background: #0d1c33; touch-action: pan-y;
+  font: 12px/18px 'Fusion Pixel', monospace; overflow: hidden;
 }
-.launch-dialog::backdrop { background: #060f24b5 }
-.launch-body {
-  display: grid; grid-template-columns: 222px 1fr; gap: 12px 18px; padding: 12px 16px;
-}
-.launch-body header, .launch-body footer, .seed-row, .launch-body button {
+.launch-dialog[open] { display: flex; flex-direction: column }
+.launch-dialog::backdrop { background: #030b1eb8 }
+.launch-dialog header, .launch-dialog footer, .seed-row, .launch-dialog button {
   display: flex; align-items: center; gap: 8px;
 }
-.launch-body header, .launch-body footer { grid-column: 1/-1 }
-.launch-body header { font-size: 18px; color: var(--amber); border-bottom: 2px solid var(--tile); padding-bottom: 8px }
-.launch-body header button, .launch-body footer button { margin-left: auto }
-.launch-body button { justify-content: center; background: var(--tile); box-shadow: var(--bevel); min-height: 30px; padding: 4px 6px }
-.launch-body header button, .seed-row button { min-width: 32px }
+.launch-dialog header, .launch-dialog footer {
+  flex: none; padding: 9px 15px; background: var(--panel);
+}
+.launch-dialog header { color: var(--amber); box-shadow: inset 0 2px #527397; border-bottom: 2px solid var(--line) }
+.launch-dialog header h2 { font-size: 20px; letter-spacing: 2px }
+.launch-dialog header > span { color: var(--cyan); background: #08182e; padding: 2px 8px; margin-left: 5px }
+.launch-dialog button { justify-content: center; background: var(--tile); box-shadow: var(--bevel); min-height: 32px; padding: 4px 6px }
+.launch-dialog button:hover { background: #2e5379 }
+.launch-dialog header button { min-width: 32px; margin-left: auto; background: var(--ink) }
+.launch-dialog header button:hover svg { color: var(--amber) }
+.launch-body {
+  display: grid; grid-template-columns: minmax(214px, 1fr) minmax(0, 1.93fr); gap: 17px; padding: 12px 16px 15px;
+  min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px;
+}
 .chart-column, .departure-fields, .launch-body fieldset { min-width: 0 }
+.chart-column, .departure-fields { display: flex; flex-direction: column; gap: 9px; justify-content: space-between }
+.launch-body fieldset { margin: 0; padding: 0; border: 0 }
+.launch-body legend { width: 100%; padding: 0 0 4px; color: var(--light); font-size: 14px }
+.launch-body fieldset[data-current=true] legend { color: var(--amber) }
+.launch-body legend span { float: right; color: var(--muted); font-size: 12px }
+.launch-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px }
+.launch-choices button { gap: 5px; padding: 3px; white-space: nowrap }
+.launch-choices svg { color: var(--cyan) }
+.launch-body button[aria-pressed=true] { background: var(--cyan); box-shadow: inset 0 2px #bffff7, inset 0 -3px #268c89; color: var(--ink); text-shadow: none }
+.launch-body button[aria-pressed=true] svg { color: inherit }
+.launch-body [data-field=playerType] button { flex-direction: column; gap: 1px; padding-block: 3px 6px }
+.launch-body [data-field=playerType] :is(canvas,svg) { width: 55px; height: 38px; object-fit: contain }
+.launch-body [data-field=playerType] svg { width: 26px }
+.launch-body [data-field=startHour] .launch-choices { grid-template-columns: repeat(5,1fr) }
+.launch-body [data-field=terrain] .launch-choices { grid-template-columns: repeat(6,1fr) }
+.launch-body [data-field=terrain] button:first-child { grid-column: span 2 }
+.launch-body input[type=range] { width: 100%; height: 14px; appearance: none; background: linear-gradient(to right, #293970, #896faa, #fdab74, #90dcff, #87cdf4, #ff914f, #4a3760, #253665); border: 2px solid var(--ink); margin: 3px 0 7px }
+.launch-body input[type=range]::-webkit-slider-thumb { appearance: none; width: 8px; height: 20px; border: 2px solid var(--ink); background: white }
+.launch-body input[type=range]::-moz-range-thumb { width: 6px; height: 16px; border: 2px solid var(--ink); border-radius: 0; background: white }
+.seed-row input { border: 2px solid var(--line); padding: 3px 7px; min-width: 0; width: 6em; flex: 1; height: 32px; background: var(--ink); color: var(--amber) }
+.seed-row button { padding-inline: 10px }
+.seed-row:has([aria-pressed=true]) input { color: var(--muted) }
+.boss-options { grid-template-columns: repeat(2,minmax(0,1fr)) minmax(66px,.57fr); gap: 6px }
+.launch-dialog .boss-card { flex-direction: column; gap: 2px; padding: 0 0 5px; color: var(--light) }
+.boss-profile {
+  width: 100%; height: auto; border-bottom: 2px solid var(--line); margin-bottom: 2px;
+  background: linear-gradient(#41739b36 1px, transparent 1px) 50% 50% / 12px 12px,
+    linear-gradient(90deg,#41739b36 1px, transparent 1px) 50% 50% / 12px 12px, #08182e;
+}
+.boss-card:nth-child(2) .boss-profile { background-color: #211722 }
+.boss-card[aria-pressed=true] .boss-profile { box-shadow: inset 0 0 0 2px var(--cyan); border-bottom-color: var(--cyan) }
+.boss-card strong { font-size: 14px }
+.boss-card small { opacity: .87; line-height: 14px }
+.boss-card svg { margin-bottom: 5px }
+.launch-dialog footer { border-top: 2px solid var(--line); color: var(--muted); justify-content: space-between }
+.launch-dialog footer button { padding: 5px 14px 8px; min-height: 40px; color: var(--light); font-size: 14px }
+.launch-dialog footer button.launch-confirm { background: var(--amber); box-shadow: inset 0 3px #ffe699, inset 0 -4px #de8d3e; color: var(--ink); font-size: 16px }
+.launch-dialog footer button.launch-confirm:hover { background: #ffec98 }
+.launch-dialog kbd:not([data-button]) { font: 12px/14px 'Fusion Pixel', monospace; border: 1px solid currentColor; padding-inline: 3px; box-shadow: 0 1px currentColor }
+@media (max-width: 695px) {
+  .launch-dialog { width: min(469px, calc(100% - 12px)); max-height: calc(100dvh - 12px) }
+  .launch-body { display: flex; flex-direction: column; gap: 10px; padding: 10px }
+  .chart-column { order: 1; display: grid; grid-template-columns: min(32vw, 154px) minmax(0,1fr); gap: 7px 10px }
+  .chart-column .world-chart { grid-row: 1/4; align-self: center }
+  .launch-dialog footer, .launch-dialog header { padding: 6px 9px }
+  .launch-dialog footer > span { display: none }
+  .launch-dialog footer button { padding-inline: 10px }
+  .launch-dialog .launch-choices button { gap: 3px; padding-inline: 1px }
+  .launch-dialog .boss-card { gap: 2px; padding-top: 0 }
+  .boss-card small { display: none }
+  .boss-card strong { font-size: 12px }
+  .launch-body [data-field=terrain] .launch-choices { grid-template-columns: repeat(4,1fr) }
+  .seed-row { gap: 3px }
+  .seed-row button { padding-inline: 6px; gap: 3px }
+}
+@media (max-width: 405px) {
+  .chart-column .launch-choices svg, .launch-choices [aria-label="起飞时间 随机"] svg { display: none }
+  .launch-body legend span { font-size: 12px }
+  .launch-body [data-field=seed] legend span { display: none }
+}
+@media (max-width: 354px) {
+  .launch-dialog footer button { padding-inline: 6px; gap: 4px; font-size: 12px }
+  .launch-body { padding: 7px }
+  .launch-dialog .launch-choices button { font-size: 12px }
+  .chart-column { grid-template-columns: minmax(0,1fr) minmax(0,1fr) }
+  .chart-column .world-chart { width: 100%; max-width: 95px; margin: auto; grid-row: 1; order: -1 }
+  .chart-column fieldset:not([data-field=seed]) { grid-column: 1/-1 }
+  .seed-row button svg { display: none }
+}
+@media (max-height: 679px) and (min-width: 696px) {
+  .launch-body { grid-template-columns: 216px minmax(0, 1fr); padding-block: 8px }
+  .launch-body fieldset legend { padding-bottom: 2px }
+  .launch-body .launch-choices button { min-height: 28px }
+  .launch-body [data-field=playerType] :is(canvas,svg) { height: 30px }
+  .launch-dialog .boss-profile { max-height: 49px; object-fit: contain }
+  .chart-column, .departure-fields { gap: 6px }
+}
+@media (max-height: 679px) {
+  .launch-dialog header, .launch-dialog footer { padding-block: 5px }
+  .launch-dialog footer button { min-height: 34px }
+  .launch-body { padding-block: 8px }
+}
 .world-chart { position: relative; border: 3px solid #071124; box-shadow: 0 2px var(--raised) }
 .world-chart canvas { width: 100%; aspect-ratio: 1; display: block; image-rendering: pixelated }
 .world-chart::before {
@@ -47,24 +137,6 @@
   filter: drop-shadow(2px 0 #081628) drop-shadow(-2px 0 #081628) drop-shadow(0 2px #081628) drop-shadow(0 -2px #081628);
 }
 .world-chart span { position: absolute; inset: 0; display: grid; place-content: center; background: #11253ead }
-.seed-row { margin-top: 10px }
-.seed-row input { border: 2px solid var(--ink); padding: 3px 5px; min-width: 0; width: 6em; flex: 1; background: #08162b; color: var(--amber) }
-.chart-column p, .launch-body footer { color: var(--muted) }
-.chart-column p { margin-top: 6px; line-height: 16px }
-.departure-fields { display: flex; flex-direction: column; gap: 8px; justify-content: space-between }
-.launch-body fieldset { margin: 0; padding: 0; border: 0 }
-.launch-body legend { box-sizing: border-box; width: 100%; padding: 0 0 4px; color: var(--muted) }
-.launch-body fieldset[data-current=true] legend { color: var(--amber) }
-.launch-body legend span { float: right; color: var(--cyan) }
-.launch-choices { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px }
-.launch-choices button { gap: 4px; padding-inline: 3px; white-space: nowrap }
-.launch-body input[type=range] { width: 100%; height: 14px; appearance: none; background: linear-gradient(to right, #293970, #896faa, #fdab74, #90dcff, #87cdf4, #ff914f, #4a3760, #253665); border: 2px solid var(--ink); margin: 2px 0 8px; cursor: pointer }
-.launch-body input[type=range]::-webkit-slider-thumb { appearance: none; width: 8px; height: 20px; border: 2px solid var(--ink); background: white }
-.launch-body input[type=range]::-moz-range-thumb { width: 6px; height: 16px; border: 2px solid var(--ink); border-radius: 0; background: white }
-.launch-choices button[aria-pressed=true] { color: var(--ink); background: var(--cyan); box-shadow: inset 0 -3px #268c89 }
-.launch-body footer { border-top: 2px solid var(--tile); padding-top: 10px; line-height: 15px }
-.launch-body footer button { min-width: 88px; background: var(--amber); box-shadow: inset 0 3px #ffe699, inset 0 -3px #de8d3e; color: var(--ink) }
-.launch-body footer button:hover { background: #ffec98; color: var(--ink) }
 @container (width < 570px) {
   .launch-line { grid-template-columns: repeat(3, 1fr); width: min(342px, 94cqw) }
   .launch-line .pick-plane { grid-column: 1/-1; justify-self: center; min-width: 186px }
@@ -87,18 +159,6 @@
   .launch-setting svg { display: none }
   .launch-line { grid-template-columns: minmax(118px, 1.85fr) repeat(3, 1fr); gap: 2px }
 }
-@media (max-width: 560px) {
-  .launch-dialog { width: min(380px, calc(100% - 14px)) }
-  .launch-body { padding: 10px; gap: 10px; grid-template-columns: 1fr }
-  .chart-column { display: grid; grid-template-columns: min(36vw, 136px) 1fr; gap: 8px }
-  .world-chart { grid-row: 1/3; align-self: center }
-  .seed-row { display: grid; grid-template-columns: 1fr auto; margin: 0; gap: 4px }
-  .seed-row label { grid-column: 1/-1 }
-  .seed-row input { width: 100%; box-sizing: border-box }
-  .chart-column p { margin: 0 }
-  .launch-body footer button { min-width: 64px }
-}
-
 .position-map {
   align-self: stretch; display: flex; flex-direction: column; justify-content: space-between;
   gap: 10px; color: var(--cyan); padding: 10px; background: #07172d;

@@ -8,10 +8,15 @@ function render(steps) {
   const { stamina, staminaMax, rolls } = scene.ammo
   const pixels = scene.render().slice()
   const kills = scene.match.total
+  const boss = scene.boss
   self.postMessage({
     kind: 'image', pixels, frame, hp: scene.rescuing ? 0 : scene.hull, kills,
     stamina: Math.floor(stamina + 1e-7), staminaMax, rolls, refused: scene.did.rollDenied,
-    nodes: scene.boss?.remaining, losses: replay.losses, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
+    nodes: boss?.remaining, losses: replay.losses, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
+    ground: boss?.kind === 'zhulong' ? {
+      hp: Math.ceil(boss.hp), beam: boss.beams, cover: boss.interceptions, breaks: boss.interrupts, action: boss.action,
+      bombs: scene.did.bombs, hits: scene.did.bombHits, damage: scene.did.bombDamage,
+    } : null,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,
   }, [pixels.buffer])
   if (finished) clearInterval(timer)

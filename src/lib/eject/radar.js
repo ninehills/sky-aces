@@ -137,7 +137,8 @@ export function drawRadar(pixels, { carrier, time, lead, world, air, clouds, foe
   }
   pixels[center] = alert
   const radar = { yaw: lead.yaw, count, nearest: count ? Math.round(nearest) : null }
-  if (carrier) {
+  if (carrier?.kind === 'zhulong') radar.beasts = carrier.live
+  else if (carrier) {
     radar.sector = carrier.exposed
     radar.drones = carrier.active
   }

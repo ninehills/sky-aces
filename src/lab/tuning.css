@@ -5,11 +5,24 @@
   display: grid; gap: 12px; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end;
   padding: 13px 16px;
 }
-.setup select {
+.setup select, .terrain-summary select {
   display: block; width: 100%; min-width: 0; height: 38px; padding: 5px 7px; margin-top: 5px; border: 2px solid var(--line);
   color: var(--light); background: #0a1629; font: 16px/22px 'Fusion Pixel', monospace; border-radius: 0;
 }
-.setup select:focus-visible { outline-color: var(--cyan) }
+.setup select:focus-visible, .terrain-summary select:focus-visible { outline-color: var(--cyan) }
+.terrain-summary {
+  display: flex; gap: 10px 24px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;
+  padding: 9px 14px; color: var(--muted)
+}
+.terrain-summary label, .terrain-summary span { display: flex; gap: 10px; align-items: center }
+.terrain-summary select { width: auto; height: 34px; margin-top: 0 }
+.terrain-summary b { min-width: 5ch; font-size: 18px }
+.terrain-summary small { margin-left: auto }
+@media (max-width: 740px) {
+  .terrain-summary { column-gap: 12px; justify-content: space-between }
+  .terrain-summary span { gap: 5px }
+  .terrain-summary small { width: 100% }
+}
 .setup .roll-grid { background: #192845; grid-template-columns: 1.14fr repeat(5,minmax(0,1fr)); border-block: 2px solid #304767 }
 .roll-grid b { display: block; color: #d7c6ff; font-size: 16px; margin: 0 0 6px }
 .roll-grid div { align-self: center }

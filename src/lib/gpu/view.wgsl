@@ -48,6 +48,8 @@ struct View {
   carrier: vec4f,
   coating: vec4f,
   sector: vec4f,
+  groundCount: vec4f,
+  footprints: array<vec4f, 12>,
 }
 @group(0) @binding(0) var<uniform> view: View;
 

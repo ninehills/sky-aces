@@ -66,7 +66,8 @@ export function CareerSummary({ career, command, model, match }) {
       <div className="round-totals">
         剩余 {match.lives} 条命<span>本局 {match.total} 架　{match.points} 分</span>
       </div>
-      {match.finale && <p>最终战 · 空中母舰<span>已摧毁 {match.nodes} / 5 个节点</span></p>}
+      {match.finale && match.boss === 'zhulong' && <p>最终战 · 烛龙<span>已摧毁 {match.nodes} / 6 个部件</span></p>}
+      {match.finale && match.boss !== 'zhulong' && <p>最终战 · 空中母舰<span>已摧毁 {match.nodes} / 5 个节点</span></p>}
       {!match.finale && command.type && <p>长机 · {ranks[command.rank]}　{command.xp}/{command.next} XP<span>上将 {command.generals}/{command.count}</span></p>}
       {Object.keys(levels).length > 0 && (
         <ul>{Object.entries(levels).map(([key, tier]) => (

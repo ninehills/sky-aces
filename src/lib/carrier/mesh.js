@@ -10,7 +10,7 @@ export const paint = [
   0x42eeff, 0x409bff, 0xff3527, 0xffbb35, 0xfffee3, 0xff7130, 0xffde58, 0x6275ff,
 ]
 
-function builder() {
+export function builder() {
   const points = [], triangles = [], colors = [], index = new Map()
   function vertex(p) {
     const key = p.join(',')

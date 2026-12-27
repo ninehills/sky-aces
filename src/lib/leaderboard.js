@@ -38,6 +38,7 @@ export function createLeaderboard() {
   function enter(result, value) {
     const { difficulty, points, rank, total, best, seconds } = result
     const row = { name: pilotName(value), points, rank, total, best, seconds, victory: !!result.victory }
+    if (result.boss === 'zhulong') row.boss = result.boss
     if (!LEAGUES.includes(difficulty) || !valid(row)) return null
     const rows = load(difficulty)
     const place = placement(rows, points)

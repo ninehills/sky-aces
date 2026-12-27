@@ -1,3 +1,4 @@
+import { groundShadows, shadowAt, SHADOW_WORDS } from '../zhulong/shadows.js'
 import { aircraftPlan } from '../airframes.js'
 import { pack, grade } from '../palette.js'
 import { N, NM, NSHIFT } from './world.js'
@@ -62,7 +63,8 @@ export function createTerrainRenderer(world) {
     return tod
   }
 
-  function drawWorld(frame, { p, time, introT, jets, wreck, scale, air }) {
+  const shadows = new Float32Array(SHADOW_WORDS)
+  function drawWorld(frame, { p, time, introT, jets, wreck, scale, air, carrier }) {
     const { W, H, fb, zbuf, colY, colLo, colHi, rowLo, rowHi, cam, vCos, vSin, vQ, vS, vTan, vCx } = frame
     const _fb = fb
     const _zb = zbuf
@@ -85,6 +87,7 @@ export function createTerrainRenderer(world) {
     const A = cam.alt
     const bx = cam.x - Math.floor(cam.x / N) * N + N * 2
     const by = cam.y - Math.floor(cam.y / N) * N + N * 2
+    groundShadows(shadows, p.shadow && carrier, bx - cam.x, by - cam.y, light)
     const tW1 = ((time * 6) | 0) & 1023
     const tW2 = ((time * 4) | 0) & 1023
     const tF = (time * 36) | 0
@@ -177,7 +180,7 @@ export function createTerrainRenderer(world) {
         let yR = rowPrev[h]
         if (yT >= cY && yR >= cY) continue
         const mat = _m[idx]
-        let shade = 0
+        let shade = shadows[0] ? shadowAt(shadows, gx, gy) : 0
         if (shade === 0 && nShadow > 0) {
           for (let j = 0; j < nShadow; j++) {
             const dx = gx - sjx[j] + sx * h

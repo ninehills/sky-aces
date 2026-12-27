@@ -27,7 +27,7 @@ export function AircraftStats({ settings, current }) {
         </tbody>
       </table>
       <p>导弹锁定距离 {MISSILE_RANGE}。截击机锁定耗时 {lockTimes.interceptor} 秒，战斗机 {lockTimes.fighter} 秒。</p>
-      <p>切换机型会重置巡航速度、转向速率和机炮射速。战斗机两翼交替前射，截击机由机头单炮前射。轰炸机三门前炮联射，射速按单炮计算，齐射消耗 3 发。机尾和机腹独立防御。</p>
+      <p>切换机型会重置巡航速度、转向速率和机炮射速。战斗机两翼交替前射，截击机由机头单炮前射。轰炸机三门前炮联射，射速按单炮计算，齐射消耗 3 发。机尾和机腹独立防御。副武器一次投下五枚对地炸弹。</p>
     </details>
   )
 }

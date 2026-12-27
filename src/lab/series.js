@@ -1,6 +1,6 @@
 import { aircraft, lockTimes } from '../lib/aircraft.js'
 import { mulberry32 } from '../lib/eject/noise.js'
-import { changes, levels, oldCapacity, stock } from './tuning.js'
+import { changes, levels, oldCapacity, stockFor } from './tuning.js'
 
 export { levels }
 export const hz = 120
@@ -16,11 +16,13 @@ export function selectedPlan(pairs) {
   return chosen < 0 ? Math.max(0, pairs.findIndex(p => p.interceptor === lockTimes.interceptor)) : chosen
 }
 
-export function experiments(mode, interceptor, values = stock, scenario = 'patrol') {
+export function experiments(mode, interceptor, values, scenario = 'patrol') {
+  const baseline = stockFor(scenario)
+  values ??= baseline
   const setup = (base, params, variant) => {
     const delta = changes(params, scenario)
     const pair = { ...base }
-    if (scenario === 'carrier') pair.scenario = scenario
+    if (scenario !== 'patrol') pair.scenario = scenario
     if (variant) pair.variant = variant
     if (Object.keys(delta).length) pair.changes = delta
     return pair
@@ -39,7 +41,7 @@ export function experiments(mode, interceptor, values = stock, scenario = 'patro
     for (const [type, count] of Object.entries(oldCapacity)) previous[type + '_roll'] = count
     return [setup(tuned, previous, 'old'), setup(tuned, values, 'custom')]
   }
-  if (mode === 'custom') return [setup(lockTimes, stock, 'stock'), setup(tuned, values, 'custom')]
+  if (mode === 'custom') return [setup(lockTimes, baseline, 'stock'), setup(tuned, values, 'custom')]
   return [setup(tuned, values)]
 }
 
@@ -67,14 +69,18 @@ export function summarize(results, pair, type, level) {
   const group = results.filter(r => samePair(pair, r.pair) && (!type || r.type === type) && (!level || r.level === level))
   if (!group.length) return null
   const mean = get => group.reduce((s, r) => s + get(r), 0) / group.length
-  const carrier = pair.scenario === 'carrier'
-  const survived = group.filter(r => r.cause === (carrier ? 'victory' : 'survived')).length
+  const battle = pair.scenario === 'carrier' || pair.scenario === 'zhulong'
+  const survived = group.filter(r => r.cause === (battle ? 'victory' : 'survived')).length
   const seconds = mean(r => r.seconds)
   const perMinute = key => group[0][key] == null ? null : mean(r => r[key]) * 60 / seconds
   return {
     count: group.length, survived, survival: survived / group.length,
     rolls: mean(r => r.rolls), refused: mean(r => r.refused), autoRolls: mean(r => r.autoRolls || 0),
     clean: mean(r => Number(r.cause === 'victory' && !r.deaths)), deaths: mean(r => r.deaths || 0),
+    bombHits: mean(r => r.bombHits || 0), bombs: mean(r => r.bombs || 0), bombDamage: mean(r => r.bombDamage || 0),
+    beamShots: mean(r => r.beams || 0), sweepHits: mean(r => r.sweepHits || 0), waveHits: mean(r => r.waveHits || 0),
+    salvos: mean(r => r.salvos || 0), hpLeft: mean(r => r.dragonHp || 0),
+    interruptions: mean(r => r.interruptions || 0), intercepted: mean(r => r.interceptions || 0), beamHits: mean(r => r.beamHits || 0),
     samShots: mean(r => r.samShots || 0), nodes: mean(r => r.nodes || 0), droneShots: mean(r => r.droneShots || 0),
     seconds, fireRate: perMinute('enemyFire'), incomingRate: perMinute('incomingMissiles'),
     gunRate: perMinute('enemyRounds'), damageRate: perMinute('damage'),

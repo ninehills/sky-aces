@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { byType } from '../lib/aircraft.js'
-import { fieldSpecs, groups, lists, planeFields, stock, testTypes } from './tuning.js'
+import { fieldSpecs, groups, lists, planeFields, stockFor, testTypes, visibleField } from './tuning.js'
 
 export function Select({ label, options, value, change }) {
   return <label>{label}
@@ -17,12 +17,13 @@ export function Numeric({ label, min, max, step, value, change }) {
   </label>
 }
 
-export function Parameters({ values, edit, battle, compareMissiles, running }) {
+export function Parameters({ values, edit, scenario, compareMissiles, running }) {
+  const baseline = stockFor(scenario)
   const [section, show] = useState('')
-  const active = section === (battle ? 'enemies' : 'carrier') ? '' : section
-  const tabs = ['plane', 'gun', 'training', battle ? 'carrier' : 'enemies', 'map']
-  const keys = id => lists[id].filter(k => !compareMissiles || k !== 'droneMissiles')
-  const changed = id => keys(id).filter(k => values[k] !== stock[k]).length
+  const tabs = ['plane', 'gun', 'training', scenario === 'patrol' ? 'enemies' : scenario, 'map']
+  const active = tabs.includes(section) || section === 'agility' ? section : ''
+  const keys = id => lists[id].filter(k => visibleField(k, scenario) && !(compareMissiles && k === 'droneMissiles'))
+  const changed = id => keys(id).filter(k => values[k] !== baseline[k]).length
   function field(key) {
     const [label, , min, max, step] = fieldSpecs[key]
     const value = values[key]
@@ -37,7 +38,7 @@ export function Parameters({ values, edit, battle, compareMissiles, running }) {
   }
   function reset(id) {
     const update = { ...values }
-    for (const key of lists[id]) update[key] = stock[key]
+    for (const key of keys(id)) update[key] = baseline[key]
     edit(update)
   }
   return <div className="parameters">
@@ -65,8 +66,9 @@ export function Parameters({ values, edit, battle, compareMissiles, running }) {
           gun: '加力续航填 0 可无限加力。辅助瞄准只对玩家生效。',
           training: '100% 表示标准值。选择体力优先时，只要抽到翻滚体力就会选取。',
           enemies: '初始合计 ' + (+values.interceptors + +values.enemies + +values.bombers) + ' / 10 架。频率按各难度的基准值计算。',
+          zhulong: '炸弹参数仅对轰炸机生效。装填时间为基础值，装填被动会进一步缩短时间。',
           carrier: '五个节点按顺序开放。无人机同时在空最多 10 架，总计 80 架。',
-          map: '地图种子控制地形，试飞种子控制交战、奖励与晋升卡片。云量设为 0 可关闭云团。',
+          map: '轮换模式每 10 局覆盖全部地形，同一轮的机型和难度共用地形。云量设为 0 可关闭云团。',
         }[active]}</span>
         <button type="button" onClick={() => reset(active)}>重置本组</button>
       </div>

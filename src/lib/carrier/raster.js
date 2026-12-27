@@ -196,7 +196,7 @@ export function createRaster() {
         if (trails) trails.pixel(col, row, distance)
         else {
           if (distance > zbuf[i]) continue
-          zbuf[i] = distance
+          zbuf[i] = Math.max(distance, view.playerDepth ?? -1e9)
           if (atmosphere) color = atmosphere.aircraft(i, color, distance)
         }
         fb[i] = color

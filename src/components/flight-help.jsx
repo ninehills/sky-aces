@@ -4,6 +4,7 @@ import { MAX_STAMINA, standardRoll, ROLL_REST, ROLL_REFILL } from '../lib/eject/
 import { ROLL_BUFFER } from '../lib/eject/kinematics.js'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
 import { NODE_POINTS, CARRIER_POINTS, NODE_ORDER, DRONE_LIMIT, DRONE_STOCK } from '../lib/carrier/layout.js'
+import { BOMB_RELOAD, FAST_COUNTER_SPEED } from '../lib/zhulong/rules.js'
 import { MISSILE_RANGE } from '../lib/gunnery.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -51,14 +52,15 @@ function lessonsFor(input, params, model) {
     fight.push(['锁定目标', `距离不超过 ${MISSILE_RANGE} 时，将敌机保持在正前方 ${+model.lockTime.toFixed(3)} 秒，等目标框变红`])
     fight.push(['发射导弹', first('鼠标右键或 M', '导弹', '○', 'B')])
   } else {
-    fight.push(['自动炮塔', '机头和两翼三门前炮同步向前射击。机尾和机腹独立防御，无导弹'])
+    fight.push(['自动炮塔', '机头和两翼三门前炮同步向前射击。机尾和机腹独立对空防御。'])
+    fight.push(['对地投弹', first('鼠标右键或 M', '点投弹', '○', 'B') + ' 齐投五枚炸弹，随后自动装填。按地面光圈提前瞄准，绿色表示预计命中。'])
   }
   if (params.foeFire && params.enemies + params.interceptors > 0) {
     fight.push(['闪避导弹', '两道圆环重合时横滚'])
     if (model.hasRails) fight.push(['反击', '闪避成功后立即发射导弹，可免费三连射'])
   }
   if (model.ammo || model.missiles) {
-    fight.push(['重新装填', `弹药耗尽后自动装填，耗时 ${+model.reload.toFixed(2)} 秒`])
+    fight.push(['重新装填', `${model.hasRails ? '机炮与导弹' : '机炮'}耗尽后自动装填，耗时 ${+model.reload.toFixed(2)} 秒`])
   }
   if (params.autoRepair) fight.push(['自动回血', `未受击时每 ${model.repairInterval} 秒恢复 1 格。绿色进度显示在下一格生命内，无敌期间受击不影响计时`])
   if (params.killRewards) fight.push(['友军增援', '蓝色标记为友机。己方机炮和导弹不会误伤友军。重复增援时同型友机满血重置'])
@@ -73,17 +75,26 @@ function lessonsFor(input, params, model) {
     ['敌方长机', '敌方击落你得 6 点，击落友机得 4 点。长机升至上将后，下一架开始升级。替补继承军衔与被动。'],
   ]])
   sections.push(['最终战 · 空中母舰', [
-    ['模式', '正常模式晋升至上将后进入最终战。主菜单选择 BOSS 战后直接以上将和预设被动出战，成绩不计入排行榜。'],
+    ['模式', '起飞设置可指定最终 BOSS。选择随机后，正常模式在晋升上将时抽取，弹射后继续当前战斗。BOSS 战模式在出击时抽取，使用上将预设被动，成绩不计榜。'],
     ['防护罩', `依次攻击 ${NODE_ORDER.map(n => n+1).join(' → ')} 号节点。金色菱形标记当前目标，锁形标记暂时无法破坏的节点。`],
     ['目标选择', first('按 Q','点按目标栏','按 L2','按 LT') + '切换节点优先和自由瞄准。锁定时保持机头朝向目标，注意雷达上的方位。'],
     ['防空火力', '每个节点控制 4 座炮塔和 1 套防空导弹。摧毁节点后，对应区域停火，贴在外壳上的黄色护盾消失。可从失火的防区再次接近。'],
     ['无人机', `母舰搭载 ${DRONE_STOCK} 架无人机，同时最多出动 ${DRONE_LIMIT} 架。每架配备机炮和一枚导弹。无需全部击落。弹射后保留节点、舰体损伤和无人机余量。`],
     ['击沉母舰', `破坏一个节点得 ${NODE_POINTS} 分。五个节点全部摧毁后，攻击舰体，击沉母舰得 ${CARRIER_POINTS} 分并结算。`],
   ]])
+  sections.push(['最终战 · 烛龙', [
+    ['地面目标', first('按 Q', '点按目标栏', '按 L2', '按 LT') + '切换四只导弹兽、两门肩炮和核心。所有部件均可直接攻击。摧毁核心即可结束战斗。'],
+    ['导弹齐射', '翻滚可躲过整波。摧毁导弹兽能减缓齐射，烛龙背部仍有独立弹舱。烛龙看得见你时可引导导弹穿云，飞进厚云可切断追踪。'],
+    ['高速反击', `躲过导弹后立即反击，发射速度达到 ${FAST_COUNTER_SPEED} 时，三连反击对地面目标的伤害增加。`],
+    ['主炮', '黄线跟踪，红线锁向后立即横向转弯。利用导弹兽挡住主炮可击毁它、消除冲击波，并让核心多暴露 3 秒。'],
+    ['反击', '主炮发射后，翻滚穿过冲击波或爬升到提示高度以上。装甲关闭时核心只承受 20% 伤害，暴露时受到全额伤害。'],
+    ['肩炮与核心', '耐久低于 65% 时肩炮开始扫射，改变高度躲避。低于 30% 时，主炮蓄力期间对核心造成 24 点基础伤害即可打断。'],
+    ['对地投弹', '轰炸机的地面光圈随飞行速度和高度变化。使光圈覆盖导弹兽的前进方向或烛龙脚下，光圈变绿后投弹。每轮五枚，基础装填时间为 ' + BOMB_RELOAD + ' 秒。'],
+  ]])
   sections.push(['积分与排行', [
     ['本局积分', '亲自击落得 100 分，友机或奖励击落得 50 分。亲自击落时，每多一连杀加 10 分，单次最多加 50 分。'],
     ['单机战绩', '每次弹射重计击落与连杀。单条命击落数每满 100 架触发一次超级全特效。'],
-    ['排行榜', '击沉母舰、战机耗尽、返回主菜单或重新开始时结算。按本局实战中最低敌军难度分榜，各保留前十名。同分先上榜者在前。'],
+    ['排行榜', '击败最终 BOSS、战机耗尽、返回主菜单或重新开始时结算。按本局实战中最低敌军难度分榜，各保留前十名。同分先上榜者在前。'],
   ]])
   return sections
 }

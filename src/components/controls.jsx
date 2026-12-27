@@ -56,7 +56,7 @@ function Parameter({ control, value, change }) {
             {prop === 'playerType' && (
               option === 'random' ? <Icon name="help" scale={3} /> : <Icon name={`ally-${option}`} />
             )}
-            {optionLabels[option]}
+            {prop === 'playerType' && option === 'random' ? '随机重生' : optionLabels[option]}
           </button>
         ))}
       </div>

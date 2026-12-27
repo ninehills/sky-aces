@@ -66,7 +66,7 @@ export function createCarrierBatch(driver, uniform, view) {
     layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: uniform } }],
   })
   const meshes = new Map()
-  let cam, instances, staging
+  let cam, instances, staging, playerDepth
   let count = 0
 
   function reset() {
@@ -78,6 +78,7 @@ export function createCarrierBatch(driver, uniform, view) {
 
   function begin(frame) {
     cam = frame.cam
+    playerDepth = frame.playerDepth ?? -1e9
   }
 
   function model(mesh, j, ax, scale, dim, shielded) {
@@ -117,7 +118,7 @@ export function createCarrierBatch(driver, uniform, view) {
     const mask = coating(carrier)
     view.set([j.x - cam.x, j.y - cam.y, j.z - cam.alt, mask + 1,
       Math.cos(j.yaw), Math.sin(j.yaw), clock * 73 % 380, carrier.clock - carrier.ripple,
-      carrier.rippleX, shieldBands.inner, shieldBands.outer, 0], 188)
+      carrier.rippleX, shieldBands.inner, shieldBands.outer, playerDepth], 188)
   }
 
   function draw(encoder, surface) {

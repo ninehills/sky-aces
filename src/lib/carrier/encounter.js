@@ -1,3 +1,4 @@
+import { createDragon, startDragon, stepDragon, damageDragon, cycleTarget, dragonReport } from '../zhulong/encounter.js'
 import { makeJet } from '../eject/kinematics.js'
 import { clamp, wrapAngle } from '../eject/math.js'
 import { baseline } from '../perks.js'
@@ -19,20 +20,21 @@ function target(type, slot, label, hp) {
   }
 }
 
-export function createEncounter(foes) {
+export function createEncounter(foes, kind) {
+  const units = foes.filter(f => !f.state)
+  for (const f of units) {
+    f.state = 3
+    f.atk = false
+  }
+  if (kind === 'zhulong') return createDragon(units, target)
   const nodes = NODES.map((_, i) => ({
     ...target('node', i, '护盾节点 ' + (i + 1), NODE_HP),
     guns: [], launcher: { j: {}, lock: 0, cool: 0, target: null }, smoke: 0,
   }))
   const body = target('carrier', nodes.length, '空中母舰', CARRIER_HP)
   const drones = Array.from({ length: DRONE_LIMIT }, (_, n) => target('drone', n + nodes.length + 1, '无人机', 2))
-  const units = foes.filter(f => !f.state)
-  for (const f of units) {
-    f.state = 3
-    f.atk = false
-  }
   return {
-    stage: 'withdraw', arrival: -1, impactAt: -1, clock: 0, age: 0, nodes, drones, body, units, remaining: nodes.length,
+    kind: 'carrier', stage: 'withdraw', arrival: -1, impactAt: -1, clock: 0, age: 0, nodes, drones, body, units, remaining: nodes.length,
     active: 0, deployed: 0, drop: 0.8, exposed: -1, tracking: -1, nextSite: 2, cool: 1.85, selected: -1,
     nextLaunch: 0, nextDrone: 3, droneLock: null, droneShots: 0, droneRounds: 0,
     alert: '', alertUntil: 0, ripple: -1, rippleX: 0, broken: -1, fallBurst: 0, impact: false, strike: {},
@@ -83,6 +85,7 @@ function withdraw(carrier, ctx) {
     f.opacity = Math.min(f.opacity, clamp((WITHDRAW_TIME - carrier.age) * 0.95, 0, 1))
   }
   if (carrier.age >= WITHDRAW_TIME && !ctx.player.state) {
+    if (carrier.kind === 'zhulong') return startDragon(carrier, ctx)
     startCarrier(carrier, player.j, ctx.ceiling)
     ctx.sound('carrier')
   }
@@ -154,6 +157,7 @@ export function stepEncounter(carrier, ctx) {
   carrier.clock += ctx.dt
   carrier.age += ctx.dt
   if (carrier.stage === 'withdraw') return withdraw(carrier, ctx)
+  if (carrier.kind === 'zhulong') return stepDragon(carrier, ctx)
   if (carrier.stage === 'fall') return fall(carrier, ctx)
   if (carrier.stage === 'victory') return
   ctx.skill ??= tactics[ctx.difficulty]
@@ -163,6 +167,7 @@ export function stepEncounter(carrier, ctx) {
 }
 
 export function damageStructure(carrier, f, damage, source, ctx) {
+  if (carrier.kind === 'zhulong') return damageDragon(carrier, f, damage, source, ctx)
   if (f !== carrier.body && f.slot !== carrier.exposed) return
   if (f === carrier.body && carrier.remaining) return
   if (f.state || damage <= 0 || source === 'lightning' || source === 'collision') return
@@ -209,13 +214,16 @@ export function damageStructure(carrier, f, damage, source, ctx) {
 }
 
 export function selectNode(carrier) {
+  if (carrier?.kind === 'zhulong') return cycleTarget(carrier)
   if (!carrier || carrier.stage !== 'shield') return -1
   carrier.selected = carrier.selected >= 0 ? -1 : carrier.exposed
   return carrier.selected
 }
 
 export function encounterReport(c) {
+  if (c.kind === 'zhulong') return dragonReport(c)
   return {
+    kind: 'carrier',
     droneShots: c.droneShots, droneRounds: c.droneRounds, stage: c.stage, age: c.age, exposed: c.exposed, active: c.active, deployed: c.deployed, stock: DRONE_STOCK - c.deployed,
     remaining: c.remaining, hp: c.body.hp, hpMax: c.body.hpMax, selected: c.selected,
     guns: c.remaining * 4, launchers: c.remaining, tracking: c.tracking, shield: c.remaining > 0,

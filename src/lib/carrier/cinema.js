@@ -28,14 +28,16 @@ export function skipFilm(carrier, sound) {
 export function stepArrival(carrier, dt, sound) {
   const t = carrier.arrival
   const next = t + dt
-  if (t < 2.1 && next >= 2.1) sound('enginePass')
-  if (t < CHARGE[2] && next >= CHARGE[2]) sound('chargeField')
-  if (t < 4.46 && next >= 4.46) sound('shieldReady')
+  const dragon = carrier.kind === 'zhulong'
+  if (t < 2.1 && next >= 2.1) sound(dragon ? 'stomp' : 'enginePass')
+  if (t < CHARGE[2] && next >= CHARGE[2]) sound(dragon ? 'dragonCharge' : 'chargeField')
+  if (t < 4.46 && next >= 4.46) sound(dragon ? 'dragonBeam' : 'shieldReady')
   if (t < 5.8 && next >= 5.8) sound('acquire')
   carrier.arrival = next >= ARRIVAL_TIME - 1e-8 ? -1 : next
 }
 
 export function coating(carrier) {
+  if (carrier.kind === 'zhulong') return 0
   const { arrival, nodes } = carrier
   let mask = 0
   for (let i = 0; i < nodes.length; i++) {
@@ -68,10 +70,27 @@ function sinking(carrier, t) {
     840 + 140 * u, 0.5 + 0.13 * u, 0]
 }
 
+function dragonShot(intro, t) {
+  if (!intro) {
+    const u = smooth(t/4.35)
+    return [2.6 - u * 1.16, 0.21 + u * 0.38, 2.12 - 1.06*u, 450 + 260*u, 0.54 + 0.08*u, 0]
+  }
+  if (t < 2.1) {
+    const u = t/2.1
+    return [-1.2 - u*0.8, 0.24 - 0.12*u, 1.53 + u*0.43, 563, 0.53 + u*0.04, 0]
+  }
+  if (t < 4.46) {
+    const u = (t-2.1)/2.36
+    return [3.78 - 0.56*u, 0.21 - 0.22*u, 2.3 + u*0.95, 481, 0.65 + u*0.11, 0]
+  }
+  const u = smooth((t-4.46)/(ARRIVAL_TIME-4.46))
+  return [3.08 - u*0.55, 0.05 + u*0.49, 1.75 - u*1.06, 635 + u*360, 0.47 - u*0.03, 0]
+}
+
 export function cameraShot(carrier, width, height, shake) {
   const intro = carrier.arrival >= 0
   const t = intro ? carrier.arrival : carrier.age
-  const shot = intro ? approach(t) : sinking(carrier, t)
+  const shot = carrier.kind === 'zhulong' ? dragonShot(intro,t) : intro ? approach(t) : sinking(carrier, t)
   const [angle, tilt, zoom, range, line, side] = shot
   const j = carrier.body.j, a = axes(j)
   const along = side ? chord(side) : 0

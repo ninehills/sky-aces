@@ -1,6 +1,6 @@
 {
   "name": "sky-aces",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "长空王牌 · 支持离线运行的像素空战游戏",
@@ -27,7 +27,8 @@
     "lab:data": "node scripts/lab-data.mjs",
     "lab:carrier": "node tests/carrier.mjs 20",
     "lab:missiles": "node tests/drone-balance.mjs",
-    "lab:campaign": "node tests/sorties.mjs"
+    "lab:campaign": "node tests/sorties.mjs",
+    "lab:ground": "node tests/ground-balance.mjs"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "5.3.1",

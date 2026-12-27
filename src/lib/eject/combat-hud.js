@@ -177,7 +177,18 @@ export function drawSights(frame, { framed, foes, allies, lockOn, lockT, lockTim
       edgeMarker(frame, vx, vy, bearing, f.friendly ? HUD_ALLY : f.structure ? (i === selected ? HUD_ALLY : HUD_SEEK) : hostile, 256)
       continue
     }
-    const extent = f.structure ? (f.type === 'node' ? 18 : 42) : f.type === 'drone' ? 8 : byType[f.type].reach * sc
+    if (f.ground && i !== selected && i !== lockOn && age > 0.35) {
+      if (f.type === 'zhulong' || seen.scale < 0.45 || f.type === 'emitter') {
+        const level = Math.round(y - (f.type === 'zhulong' ? 62 : 19) * seen.scale) - 3
+        const color = f.type === 'zhulong' ? HUD_LOCK : HUD_SEEK
+        if (f.type !== 'zhulong' || selected < 0) for (const side of [-1,1]) {
+          thread(x,level,x+side*3,level-3,HUD_INK,far,256)
+          thread(x,level-1,x+side*3,level-4,color,far,256)
+        }
+        continue
+      }
+    }
+    const extent = f.structure ? (f.type === 'node' || f.type === 'beast' ? 18 : f.type === 'emitter' ? 13 : 42) : f.type === 'drone' ? 8 : byType[f.type].reach * sc
     const size = Math.max(7, Math.min(f.structure ? 38 : Infinity, Math.round(extent * seen.scale)))
     if (f.structure && !f.state) markStructure(frame, f, x, y, size, selected === i || lockOn === i, time)
     if (f.friendly) {

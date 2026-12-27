@@ -1,3 +1,4 @@
+import { groundShadows, SHADOW_WORDS } from '../zhulong/shadows.js'
 import { deckField, overDeck, sunlightAt } from '../weather/ceiling.js'
 import { vaporField } from '../weather/vapor.js'
 import { createWeatherMap } from '../weather/projection.js'
@@ -98,7 +99,8 @@ function shadows(view, originX, originY, frame, state) {
 }
 
 export function createProjection() {
-  const view = new Float32Array(200)
+  const view = new Float32Array(200 + SHADOW_WORDS)
+  const ground = view.subarray(200)
   const depths = new Float32Array(MAX_ROWS * 4)
   function prepare(frame, state) {
     const { world, time, sunlight: light, rolled, vRoll, turnY, air, clouds } = state
@@ -126,6 +128,7 @@ export function createProjection() {
     view.set([air.deck, air.ceiling, air.showers, visibility * air.direct], 152)
     const bx = wrap(cam.x), by = wrap(cam.y)
     const cast = shadows(view, bx, by, frame, state)
+    groundShadows(ground, state.p.shadow && state.carrier, bx - cam.x, by - cam.y, light)
     view.set([w, h, colHi - colLo, rowHi - rowLo, colLo, rowLo, vCx, vCy, vS, vQ, vTan, vYaw, bx, by, cam.alt, time])
     view.set([c, s, Math.cos(vRoll), Math.sin(vRoll), rolled ? W >> 1 : 0, turnY, count, cast], 16)
     view.set([mountain, horizon + hazeDepth, 28 / span, focal, sx, sy, radius, visibility * sunlightAt(air, cam.alt)], 24)

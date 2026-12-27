@@ -138,7 +138,7 @@ export function Promotion({ rank, career, lives, type, params, noise, promote, p
             <span>{rank === MAX_RANK ? '最高军衔' : '等级 ' + rank + ' / ' + MAX_RANK}</span>
           </div>
         </header>
-        <div className="promotion-instruction">{options.includes('life') ? '选择一项被动或备用战机' : '选择一项永久被动'}<span>{rank === MAX_RANK ? '最终战 · 空中母舰' : '弹射换机后保留'}</span></div>
+        <div className="promotion-instruction">{options.includes('life') ? '选择一项被动或备用战机' : '选择一项永久被动'}<span>{rank === MAX_RANK ? '最终战 · ' + ({ zhulong: '烛龙', carrier: '空中母舰', random: '晋升时随机抽取' })[params.finalBoss] : '弹射换机后保留'}</span></div>
         <div className="upgrade-rack" ref={rack}>
           {options.map((id, n) => {
             const tier = (career.levels[id] || 0) + 1

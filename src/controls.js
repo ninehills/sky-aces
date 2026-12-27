@@ -1,4 +1,5 @@
 import { aircraft, byType, MAX_RATE } from './lib/aircraft.js'
+import { bosses } from './lib/departure.js'
 
 import { weatherNames } from './lib/weather/climate.js'
 
@@ -46,6 +47,10 @@ export const sections = [
   {
     title: '空战',
     controls: [
+      {
+        prop: 'finalBoss', control: 'segmented', label: '正常模式最终 BOSS',
+        keywords: '上将 烛龙 空中母舰 随机', options: [...bosses, 'random'], default: 'carrier',
+      },
       {
         prop: 'autoRepair',
         control: 'switch',
@@ -384,10 +389,10 @@ export const tunable = controls.filter(c => c.perAircraft)
 export const optionLabels = {
   mixed: '综合地形', alpine: '雪山', ocean: '海洋', forest: '森林', city: '城市', islands: '经典群岛',
   canyon: '赤岩峡谷', dunes: '沙丘', valley: '河谷农田', fjord: '冰川峡湾',
-  random: '随机重生', shuffle: '随机地形', ...weatherNames,
+  random: '随机', shuffle: '随机地形', ...weatherNames,
   easy: '简单', medium: '中等', hard: '困难',
   ...Object.fromEntries(aircraft.map(({ type, label }) => [type, label])),
-  auto: '自动',
+  auto: '自动', carrier: '空中母舰', zhulong: '陆行要塞 · 烛龙',
   on: '开启',
   off: '关闭',
   top: '俯视',

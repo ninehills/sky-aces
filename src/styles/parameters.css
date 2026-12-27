@@ -38,6 +38,10 @@
 .segments button { padding: 0 8px; height: 26px; color: var(--muted) }
 .segments button:hover { color: white; background: var(--raised) }
 .segments button[aria-checked=true] { background: var(--cyan); color: var(--ink); box-shadow: inset 0 -2px #349c9b }
+[data-prop=finalBoss] .segments { display: grid; grid-template-columns: 1fr 1.55fr .8fr; gap: 4px; padding: 5px 6px 8px }
+[data-prop=finalBoss] .segments span { grid-column: 1/-1; color: var(--cyan) }
+[data-prop=finalBoss] .segments button { background: var(--navy); padding-inline: 2px }
+[data-prop=finalBoss] .segments button[aria-checked=true] { background: var(--cyan) }
 [data-prop=playerType] .segments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0; background: none }
 [data-prop=playerType] button {
   display: grid; justify-items: center; align-content: center; gap: 4px; height: 60px; padding: 0;

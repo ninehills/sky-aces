@@ -80,6 +80,11 @@ fn atmosphere(pixel: vec2i) -> vec3f {
 }
 
 fn shade(pos: vec2f, height: i32) -> bool {
+  for (var i = 0u; i < u32(view.groundCount.x); i++) {
+    let footprint = view.footprints[i];
+    let d = (pos - footprint.xy) * footprint.zw;
+    if (dot(d, d) < 1.0) { return true; }
+  }
   let sun = view.direction.xy;
   for (var j = 0u; j < u32(view.sheet.w); j++) {
     let s = view.shadow[j];
@@ -301,7 +306,8 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
     let plumes = smokeColor(air, xy, dist, scene);
     let wreckage = fireCloud(air, xy, dist, view.smoke.y, plumes);
     let rearLayer = layerColor(air, xy, dist, view.fx.z, wreckage);
-    let model = aircraftColor(air, xy, at, dist, rearLayer);
+    let aircraftLimit = select(dist, max(dist, view.sector.w), material != 0u);
+    let model = aircraftColor(air, xy, at, aircraftLimit, rearLayer);
     let blasts = fireCloud(air, xy, dist, view.smoke.z, model);
     var front = layerColor(air, xy, dist, view.fx.w, blasts);
     if (view.shield.z > 0.0) { front = shieldLight(xy, front); }

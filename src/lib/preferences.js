@@ -1,5 +1,6 @@
 import { defaults, sections, tunable } from '../controls.js'
 import { MAX_INITIAL_ENEMIES, byType, loadout } from './aircraft.js'
+import { bosses, startFields } from './departure.js'
 
 const settingsKey = 'sky-aces.settings.v1'
 const recordKey = 'sky-aces.record.v1'
@@ -38,6 +39,8 @@ export function loadSettings() {
   const saved = read(settingsKey)
   if (!saved.repairVersion) delete saved.autoRepair
   const result = { ...defaults }
+  if (Array.isArray(saved.randomStart)) result.randomStart = startFields.filter(k => saved.randomStart.includes(k))
+  if (saved.practiceBoss === 'random' || bosses.includes(saved.practiceBoss)) result.practiceBoss = saved.practiceBoss
   let slots = MAX_INITIAL_ENEMIES
   for (const { controls } of sections) {
     for (const control of controls) {

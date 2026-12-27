@@ -232,6 +232,9 @@ function intersects(x, y, z, dx, dy, dz, width, length, height) {
 
 export function shotBounds(type, scale) {
   if (type === 'carrier') return SPAN / 2 + 10
+  if (type === 'zhulong') return 70
+  if (type === 'beast') return 23
+  if (type === 'emitter') return 16
   if (type === 'node') return SHIELD_RADIUS
   if (type === 'drone') return 8
   return (type === 'bomber' ? 50 : type === 'interceptor' ? 32 : 10) * scale + 2
@@ -247,6 +250,12 @@ export function roundHits(shots, o, jet, climb, dt, scale, type, axes) {
   const bound = shotBounds(type, scale)
   if (Math.abs(x) > bound + Math.abs(dx) || Math.abs(y) > bound + Math.abs(dy) || Math.abs(z) > bound + Math.abs(dz))
     return false
+  if (type === 'zhulong') {
+    if (intersects(x, y, z, dx, dy, dz, 42, 42, 62)) return true
+    return intersects(x - Math.sin(jet.yaw)*40, y + Math.cos(jet.yaw)*40, z - 45, dx, dy, dz, 27, 27, 24)
+  }
+  if (type === 'beast') return intersects(x, y, z, dx, dy, dz, 23, 23, 17)
+  if (type === 'emitter') return intersects(x, y, z, dx, dy, dz, 16, 16, 15)
   if (type === 'node') return intersects(x, y, z, dx, dy, dz, SHIELD_RADIUS, SHIELD_RADIUS, 19)
   if (type === 'drone') return intersects(x, y, z, dx, dy, dz, 8, 8, 5)
   if (type === 'fighter' || type === 'player') {

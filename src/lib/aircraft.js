@@ -50,7 +50,7 @@ export const aircraft = [
     type: 'bomber',
     prop: 'bombers',
     label: '重型轰炸机',
-    detail: '三门前炮联射，机尾与机腹自动防御',
+    detail: '三门前炮、双防御炮塔与五枚对地炸弹',
     hp: 18,
     repairInterval: 6,
     speed: 56,

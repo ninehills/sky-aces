@@ -10,7 +10,7 @@ const amber = pack(255, 176, 35), exposed = pack(99, 255, 233)
 const orange = pack(251, 81, 23), white = pack(255, 244, 156), copper = pack(178, 49, 22)
 let models
 
-function place(p, origin, a, x, y, z) {
+export function place(p, origin, a, x, y, z) {
   p.x = origin.x + x * a.rx + y * a.fx + z * a.ux
   p.y = origin.y + x * a.ry + y * a.fy + z * a.uy
   p.z = origin.z + x * a.rz + y * a.fz + z * a.uz
@@ -38,7 +38,7 @@ function arc(frame, j, ax, x, y, z, width, length, height, phase, color, power) 
   }
 }
 
-function flames(frame, j, t, strength) {
+export function flames(frame, j, t, strength) {
   const p = frame.project(j.x, j.y, j.z)
   if (!p) return
   const x = Math.round(p.x), y = Math.round(p.y)

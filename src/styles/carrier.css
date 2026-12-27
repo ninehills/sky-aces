@@ -100,3 +100,42 @@
 @media (prefers-reduced-motion: reduce) {
   .carrier-alert[data-threat=true], .boss-incoming { animation: none }
 }
+.dragon-hud[data-shield=false] .carrier-life i { background: #34d9ae; box-shadow: inset 0 2px #a7fff2 }
+.dragon-hud[data-shield=false] .carrier-route strong,
+.dragon-hud[data-shield=false] .barrier-label { color: var(--cyan) }
+.dragon-hud .carrier-route { gap: 5px; justify-content: space-between }
+.dragon-hud .carrier-life::before { border-inline: 2px solid var(--ink); left: 30%; right: 35%; background: none }
+.bomb-result {
+  position: absolute; left: 50%; bottom: calc(var(--bottom) + 62px); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 14px; white-space: nowrap;
+  pointer-events: none; color: var(--amber)
+}
+.bomb-result[data-hit=true] { color: #79ffbd }
+@container (width < 650px) {
+  .bomb-result { font-size: 12px; bottom: calc(var(--bottom) + 52px) }
+  .flight-screen:has(.touch-panel) .bomb-result { bottom: calc(var(--bottom) + 167px) }
+}
+.bomb-count { display: inline-flex; align-items: center; gap: 5px; color: var(--amber) }
+.bomb-count b { min-width: 26px; font-size: 12px }
+.bomb-trigger[data-ready=true], .bomb-count[data-ready=true] { color: #79ffbd }
+.bomb-count[data-ready=true] .magazine i { background: #79ffbd }
+.bomb-trigger kbd { color: var(--light); padding: 0 3px }
+@container (width < 900px) {
+  .bomb-count .magazine { display: none }
+}
+@container (width < 420px) {
+  .flight-screen:has(.touch-panel) .bomb-result { bottom: calc(var(--bottom) + 125px) }
+}
+@container (height < 525px) {
+  .dragon-hud .carrier-row { gap: 3px }
+  .dragon-hud .carrier-route { font-size: 11px; gap: 3px }
+  .dragon-hud .carrier-route button { max-width: 70px; overflow: hidden }
+  .dragon-hud .carrier-alert { font-size: 12px }
+}
+@container (height < 525px) and (width < 915px) {
+  .flight-screen:has(.carrier-hud) .model-label { display: none }
+  .flight-screen:has(.carrier-hud) .hp-ticks { gap: 1px }
+}
+@container (height < 525px) and (width < 658px) {
+  .flight-screen:has(.carrier-hud) .hp-ticks { display: none }
+}

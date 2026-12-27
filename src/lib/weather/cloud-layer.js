@@ -34,6 +34,7 @@ export function createCloudLayer(world, air) {
       const off = i * 8
       const rank = field[off + 5]
       const growth = smooth((cover - rank) * 6.2)
+      const sameSize = bank.size === growth
       bank.size = growth
       bank.on = growth > 0.02
       if (!bank.on) continue
@@ -43,16 +44,20 @@ export function createCloudLayer(world, air) {
       const humid = hash8(i * 37 + Math.round(variety * 511)) / 255
       const onset = 0.3 + 0.32 * humid
       const storm = i % 3 !== 0 ? smooth((air.convection - onset) / 0.49) : 0
-      bank.storm = storm
       bank.cx = field[off] + focusX
       bank.cy = field[off + 1] + focusY
+      active.push(bank)
+      const updraft = growth * smooth((variety - 0.21) / 0.55) * smooth((storm - 0.65) / 0.35)
+      if (sameSize && bank.storm === storm && bank.revision === world.revision &&
+          (!updraft || bank.ceiling === air.ceiling)) continue
+      bank.storm = storm
+      bank.revision = world.revision
+      bank.ceiling = air.ceiling
       const high = field[off + 2] > 130
       bank.base = field[off + 2] - (high ? 59 : 16) * storm
       bank.radius = r
-      const updraft = growth * smooth((variety - 0.21) / 0.55) * smooth((storm - 0.65) / 0.35)
       sculpt(bank, i, angle, variety, h * (high ? 1 + 0.2 * storm : 1), air.ceiling, updraft)
       indexParts(bank)
-      active.push(bank)
       bank.shaft.h = bank.base + 10
       bank.shaft.r = r * 1.09
     }

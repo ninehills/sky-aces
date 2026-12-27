@@ -15,6 +15,8 @@ export function footprint(bank, dx, dy) {
 
 export function createShowers(air, banks, cloudMass) {
   const wetness = new Uint8Array(GRID * GRID)
+  const wet = new Uint16Array(wetness.length)
+  let count = 0
   let update = 0, revision = 0, damp = false
 
   function shower(x, y, z) {
@@ -41,6 +43,7 @@ export function createShowers(air, banks, cloudMass) {
 
   function reset() {
     wetness.fill(0)
+    count = 0
     revision++
     update = 0
     damp = false
@@ -51,12 +54,12 @@ export function createShowers(air, banks, cloudMass) {
     if (update < 0.2) return
     update %= 0.2
     revision++
-    damp = false
-    for (let i = 0; i < wetness.length; i++) {
+    damp = count > 0
+    for (let k = count - 1; k >= 0; k--) {
+      const i = wet[k]
       const water = wetness[i]
-      if (!water) continue
       wetness[i] = water - Math.ceil(water / 130)
-      damp = true
+      if (!wetness[i]) wet[k] = wet[--count]
     }
     if (!air.showers) return
     for (const bank of banks) {
@@ -69,6 +72,7 @@ export function createShowers(air, banks, cloudMass) {
           const i = (u & 255) | ((v & 255) << 8)
           const water = air.showers * footprint(bank, (u - x) / unit, (v - y) / unit) * 255
           if (water <= wetness[i]) continue
+          if (!wetness[i]) wet[count++] = i
           wetness[i] += Math.ceil((water - wetness[i]) * 0.15)
           damp = true
         }

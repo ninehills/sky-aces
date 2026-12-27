@@ -1,4 +1,5 @@
 const controls = {
+  dice: '7e 81 a5 81 99 a5 81 7e',
   'sky-clear': '18 81 3c 7e 7e 3c 81 18',
   'sky-moon': '1c 38 70 70 71 7e 3c 00',
   'sky-cloudy': '40 a2 5c 3e 7f ff 7e 00',
@@ -59,6 +60,8 @@ const rewards = {
   spread: '060 0f0 1f8 060 867 c63 e67 f6f 666 360 06c 060',
   precision: '060 0f0 368 666 402 c63 c63 402 666 16c 0f0 060',
   rounds: '000 000 000 39c 7fe e67 e67 7fe 39c 000 000 000',
+  bomb: '0f0 1f8 1f8 1f8 1f8 1f8 0f0 060 060 168 1f8 198',
+  dragon: '801 c03 66e 77c 3fc fff 7fe 3fc 18c 1fc 0a8 070',
   missiles: '00f 01f 03f 07b 0ff 3fe 7fc 078 0f8 1c8 380 700',
   reload: '1fe 306 600 c30 c30 cf0 c00 607 30f 1ff 007 003',
   lock: 'f0f c03 c03 060 0f0 1f8 1f8 0f0 060 c03 c03 f0f',

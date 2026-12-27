@@ -5,13 +5,13 @@ import { aircraft, byType } from '../lib/aircraft.js'
 import { baseline, upgradedLoadout } from '../lib/perks.js'
 import { SortieBreakdown } from './sortie-breakdown.jsx'
 import { CareerSummary } from './career.jsx'
-import { GameModes, BossChooser } from './game-modes.jsx'
+import { GameModes } from './game-modes.jsx'
 import { Brand } from './brand.jsx'
 import { PixelIcon as Icon } from './pixel-icon.jsx'
 import { FlightHelp } from './flight-help.jsx'
 import { optionLabels } from '../controls.js'
 import { MapChart } from './map-chart.jsx'
-import { LaunchConditions } from './launch-conditions.jsx'
+import { LaunchConditions, LaunchDialog } from './launch-conditions.jsx'
 import { Showcase } from './showcase.jsx'
 import { AircraftPreview } from './aircraft-counter.jsx'
 
@@ -64,24 +64,27 @@ export function Record({ record }) {
 
 const types = ['random', ...aircraft.map(a => a.type)]
 
-export function Hangar({ map, settings, controls, launch, update, loading, record, mode, selectMode, showBoard }) {
+export function Hangar({ map, settings, controls, launch, update, loading, record, mode, selectMode, showBoard, draft, configure, save }) {
   const [manual, setManual] = useState(false)
-  const [focus, setFocus] = useState(-1)
+  const [shortcut, setShortcut] = useState('')
   const { input } = useInput()
   const current = settings.playerType
   function swap(dir) {
     update('playerType', types[(types.indexOf(current) + dir + types.length) % types.length])
   }
   const train = () => launch(true)
-  const [choosing, setChoosing] = useState(false)
+  const open = (field = '') => {
+    setShortcut(field)
+    configure({ practiceBoss: 'carrier', ...settings })
+  }
   const challenge = () => {
     selectMode('boss')
-    setChoosing(true)
+    open()
   }
-  const begin = () => mode === 'boss' ? challenge() : launch(false)
+  const begin = () => open()
   const keys = useRef(null)
   keys.current = event => {
-    if (controls.open || choosing || focus >= 0 || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
+    if (controls.open || draft || event.repeat || event.metaKey || event.altKey || event.ctrlKey) return
     if (event.code === 'KeyI' || manual && event.code === 'Escape') {
       event.preventDefault()
       setManual(!manual)
@@ -101,13 +104,13 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
   }
   const commands = useRef(null)
   commands.current = frame => {
-    if (controls.open || manual || choosing || focus >= 0) return
+    if (controls.open || manual || draft) return
     if (frame.pressed(1)) return showBoard()
     if (frame.pressed(6)) return selectMode('normal')
     if (frame.pressed(7)) return challenge()
-    if (frame.pressed(4)) return setFocus(0)
-    if (frame.pressed(11)) return setFocus(1)
-    if (frame.pressed(5)) return setFocus(2)
+    if (frame.pressed(4)) return open('terrain')
+    if (frame.pressed(11)) return open('startHour')
+    if (frame.pressed(5)) return open('initialWeather')
     if (frame.pressed(0) || frame.pressed(9)) return begin()
     if (frame.pressed(2) || frame.pressed(8)) return train()
     if (frame.pressed(3)) return controls.toggle()
@@ -153,7 +156,7 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
                 </span>
                 <button aria-label="下一架飞机" onClick={() => swap(1)}><Icon name="right" /></button>
               </div>
-              <LaunchConditions {...{ settings, map, loading, update, focus }} open={setFocus} />
+              <LaunchConditions settings={settings} open={open}/>
             </div>
             <div className="launch-buttons">
               <MenuButton icon="training" label="飞行训练" padButton={2} action={train} disabled={loading} />
@@ -164,8 +167,8 @@ export function Hangar({ map, settings, controls, launch, update, loading, recor
           {!!record.lifetime && <Record record={record} />}
         </>
       )}
-      {choosing && <BossChooser loading={loading} level={settings.enemyDifficulty} close={() => setChoosing(false)}
-        launch={opponent => launch(false, opponent)} />}
+      {draft && <LaunchDialog {...{ map, loading, mode, shortcut, draft, configure, settings }}
+        cancel={() => configure(null)} confirm={shortcut ? save : values => launch(false, mode === 'boss' ? values.practiceBoss : null, values)}/>}
       {manual && <FlightHelp params={settings}
         model={upgradedLoadout(current === 'random' ? 'fighter' : current, settings, baseline)} close={() => setManual(false)} />}
     </section>

@@ -9,6 +9,7 @@ import { createLeaderboard } from './lib/leaderboard.js'
 import { Controls } from './components/controls.jsx'
 import { defaults, terrains, tunable } from './controls.js'
 import { aircraft, countAvailable, byType } from './lib/aircraft.js'
+import { fixStart, prepareFlight } from './lib/departure.js'
 import { loadRecord, loadSettings, saveSettings, saveRecord } from './lib/preferences.js'
 import { prepareGraphics } from './lib/gpu/device.js'
 import { bossPractice } from './lib/carrier/practice.js'
@@ -23,6 +24,7 @@ function randomTerrain(previous) {
 
 function App() {
   const [settings, setSettings] = useState(loadSettings)
+  const [draft, setDraft] = useState(null)
   const [flyingType, setFlyingType] = useState('fighter')
   const [saved, setSaved] = useState(true)
   const [record, setRecord] = useState(loadRecord)
@@ -34,8 +36,9 @@ function App() {
   const [full, setFull] = useState(!!document.fullscreenElement)
   const serial = useRef(0)
   const [region, setRegion] = useState(() => randomTerrain(null))
-  const terrain = settings.terrain === 'shuffle' ? region : settings.terrain
-  const { map, loading, progress } = useTerrain({ ...settings, terrain })
+  const preview = draft ?? settings
+  const terrain = preview.terrain === 'shuffle' ? region : preview.terrain
+  const { map, loading, progress } = useTerrain({ ...preview, terrain })
   const display = { ...settings, ...map?.settings }
   const selectedType = byType[settings.playerType]?.type ?? (session ? flyingType : 'fighter')
   const toggle = () => setOpen(value => !value)
@@ -46,7 +49,9 @@ function App() {
     if (settings.terrain === 'shuffle') setRegion(randomTerrain)
   }
   const update = (prop, value) => {
-    setSettings(old => {
+    setSettings(previous => {
+      const field = prop === 'weather' || (prop === 'clouds' && !value) ? 'initialWeather' : prop === 'timeOfDay' ? 'startHour' : prop
+      const old = fixStart(previous, field)
       if (prop === 'playerType') {
         return value === old.playerType ? old : { ...old, playerType: value, tuning: null }
       }
@@ -70,16 +75,19 @@ function App() {
       lifetime: old.lifetime + delta,
     }))
   }
-  const launch = (training, opponent) => {
-    if (!map || loading) return
-    const waiting = !!(session || board?.result) && settings.terrain === 'shuffle'
-    if (waiting) setRegion(randomTerrain)
-    const noise = createSound(settings)
+  const launch = (training, opponent, options = settings) => {
+    if (!map) return
+    const { settings: next, firstAircraft } = training ? { settings, firstAircraft: 'fighter' } : prepareFlight(options, Math.random)
+    if (!training && next.terrain === 'shuffle') setRegion(randomTerrain)
+    const waiting = next.seed !== map.settings.seed || next.land !== map.settings.land
+    const noise = createSound(next)
     noise.unlock()
+    setSettings(next)
+    setDraft(null)
     setOpen(false)
     setBoard(null)
     const campaign = training && session ? session.campaign : opponent ? bossPractice(opponent) : createCampaign()
-    setSession({ id: ++serial.current, training, noise, waiting, campaign })
+    setSession({ id: ++serial.current, training, noise, waiting, campaign, firstAircraft })
   }
   const finish = (result, restart) => {
     const practice = session.campaign.practice
@@ -115,7 +123,7 @@ function App() {
   useEffect(() => { saveRecord(record) }, [record])
   useEffect(() => {
     const key = e => {
-      if (board) return
+      if (board || draft) return
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.code === 'Escape' && open) {
         if (e.target.matches('input')) {
@@ -149,9 +157,10 @@ function App() {
               onAircraftChange={setFlyingType} record={record} track={track} launch={launch} finish={finish} onViewChange={view => update('view', view)} />
           ) : (
             <Hangar controls={controls} settings={settings} map={map} loading={loading}
+              draft={draft} configure={setDraft} save={values => { setSettings(values); setDraft(null) }}
               mode={mode} selectMode={setMode} launch={launch} update={update} record={record} showBoard={() => setBoard({ level: settings.enemyDifficulty })} />
           )}
-          {(loading || session?.waiting) && (
+          {!draft && (loading || session?.waiting) && (
             <div className="terrain-loading pixel-box" role="status">
               正在生成地形
               <span style={{ '--progress': Math.round(progress * 100) + '%' }} />

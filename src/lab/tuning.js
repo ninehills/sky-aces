@@ -3,15 +3,16 @@ import { aircraft, loadout, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
 import { weatherNames } from '../lib/weather/climate.js'
 import { rollProfile, ROLL_CAPACITY, ROLL_REFILL, ROLL_REST } from '../lib/eject/roll.js'
 import { tactics as carrierSkills } from '../lib/carrier/layout.js'
+import { tactics as dragonSkills, BOMB_POWER, BOMB_RELOAD } from '../lib/zhulong/rules.js'
 import { combatProfile } from './tactics.js'
 
 export const levels = { easy: '简单', medium: '中等', hard: '困难' }
 export const testTypes = ['interceptor', 'fighter', 'bomber']
 export const oldCapacity = { interceptor: 5, fighter: 4, bomber: 3 }
-export const scenarios = { patrol: '常规空战', carrier: '母舰专项' }
+export const scenarios = { patrol: '常规空战', carrier: '母舰专项', zhulong: '烛龙专项' }
 export const groups = {
   agility: '翻滚体力', plane: '机型参数', gun: '飞行与武器', training: '模拟驾驶',
-  enemies: '敌方编队', carrier: '母舰防区', map: '战场环境',
+  enemies: '敌方编队', carrier: '母舰防区', zhulong: '烛龙与投弹', map: '战场环境',
 }
 
 const toggle = { on: '开启', off: '关闭' }
@@ -43,8 +44,13 @@ const controls = {
   samTempo: ['防空导弹频率（%）', 100, 25, 250, 5],
   cannonTempo: ['防空炮频率（%）', 100, 25, 250, 5],
   droneLaunch: ['无人机出动频率（%）', 100, 25, 250, 5],
+  breath: ['主炮锁向时间（%）', 100, 50, 200, 5],
+  vent: ['核心暴露时间（%）', 100, 50, 200, 5],
+  sweep: ['肩炮扫射频率（%）', 100, 25, 250, 5],
+  bombReload: ['炸弹装填（秒）', BOMB_RELOAD, 1, 20, 0.5],
+  bombPower: ['单枚炸弹威力', BOMB_POWER, 1, 30, 1],
   warning: ['锁定预警时间（%）', 100, 50, 200, 5],
-  terrain: ['起飞地形', 'ocean', Object.fromEntries(terrains.map(k => [k, optionLabels[k]]))],
+  terrain: ['起飞地形', 'ocean', { rotate: '逐局轮换地形', ...Object.fromEntries(terrains.map(k => [k, optionLabels[k]])) }],
   weather: ['天气', 'clear', { ...weatherNames, auto: '自然演变' }],
   timeOfDay: ['时段', 'day', { dawn: '黎明', day: '白天', sunset: '黄昏', night: '夜晚', auto: '昼夜流转' }],
   clouds: ['云量（%）', 0, 0, 100, 5],
@@ -67,6 +73,7 @@ export const lists = {
   training: ['plan', 'pilotDelay', 'pilotError', 'rollLead', 'rollGap'],
   enemies: ['interceptors', 'enemies', 'bombers', 'missileTempo', 'gunTempo', 'decision', 'lead'],
   carrier: ['attempts', 'droneMissiles', 'droneTempo', 'samTempo', 'cannonTempo', 'droneLaunch', 'warning'],
+  zhulong: ['attempts', 'samTempo', 'warning', 'breath', 'vent', 'sweep', 'bombReload', 'bombPower'],
   map: ['terrain', 'weather', 'timeOfDay', 'clouds', 'seed'],
 }
 
@@ -83,15 +90,28 @@ lists.plane = Object.keys(controls).filter(k => k.includes('_') && !k.endsWith('
 
 export const fieldSpecs = controls
 export const stock = Object.fromEntries(Object.entries(controls).map(([key, spec]) => [key, spec[1]]))
+const groundStock = {
+  ...stock, terrain: 'rotate', weather: defaults.weather, timeOfDay: defaults.timeOfDay, clouds: defaults.clouds * 100,
+}
+
+export const stockFor = scenario => scenario === 'zhulong' ? groundStock : stock
+
+const scenarioFields = new Set([...lists.enemies, ...lists.carrier, ...lists.zhulong])
+
+export function visibleField(key, scenario) {
+  if (scenario === 'zhulong' && (key === 'killRewards' || key === 'allyDifficulty')) return false
+  if (!scenarioFields.has(key)) return true
+  return (lists[scenario] ?? lists.enemies).includes(key)
+}
 
 export function changes(values, scenario) {
-  const hidden = lists[scenario === 'carrier' ? 'enemies' : 'carrier']
-  return Object.fromEntries(Object.keys(stock).filter(key => values[key] !== stock[key] && !hidden.includes(key))
+  return Object.fromEntries(Object.keys(stock).filter(key => values[key] !== stock[key] && visibleField(key, scenario))
     .map(key => [key, values[key]]))
 }
 
 export function invalid(values, scenario) {
   for (const [key, [label, , min, max, step]] of Object.entries(controls)) {
+    if (!visibleField(key, scenario)) continue
     const n = values[key]
     if (typeof min === 'object') {
       if (!Object.hasOwn(min, n)) return label + '无效'
@@ -102,7 +122,7 @@ export function invalid(values, scenario) {
     if (Math.abs(scale - Math.round(scale)) > 1e-6) return label + '的调整步长为 ' + step
   }
   const total = values.enemies + values.interceptors + values.bombers
-  if (scenario !== 'carrier' && (!total || total > MAX_INITIAL_ENEMIES)) return '初始敌机合计应为 1 至 10 架'
+  if (scenario === 'patrol' && (!total || total > MAX_INITIAL_ENEMIES)) return '初始敌机合计应为 1 至 10 架'
   return ''
 }
 
@@ -136,16 +156,30 @@ function defenses(level, v) {
   }
 }
 
-export function settingsFor({ type, level, trialSeed, pair }) {
+function groundDefenses(level, v) {
+  const s = dragonSkills[level]
+  return {
+    ...s, warning: s.warning * v.warning / 100, lock: s.lock * v.breath / 100,
+    cool: s.cool * v.vent / 100, scan: s.scan * 100 / v.sweep, interval: s.interval * 100 / v.samTempo,
+  }
+}
+
+export function trialTerrain(terrain, round) {
+  return terrain === 'rotate' ? terrains[(round - 1) % terrains.length] : terrain
+}
+
+export function settingsFor({ type, level, trialSeed, pair, round }) {
   const v = { ...stock, ...pair.changes }
   return {
     ...defaults, followPointer: false, playerType: type, enemyDifficulty: level, allyDifficulty: v.allyDifficulty,
     ingressSeed: trialSeed, killRewards: v.killRewards === 'on', autoRepair: v.autoRepair === 'on', lockTimes: pair,
-    terrain: v.terrain, weather: v.weather, timeOfDay: v.timeOfDay, clouds: v.clouds / 100, seed: v.seed,
+    terrain: trialTerrain(v.terrain, round), weather: v.weather, timeOfDay: v.timeOfDay, clouds: v.clouds / 100, seed: v.seed,
     tuning: airframe(v, type), boost: v.boost, boostSeconds: v.boostSeconds, aimAssist: v.aimAssist, reload: v.reload,
     enemies: v.enemies, interceptors: v.interceptors, bombers: v.bombers,
     enemyTactics: pressure(level, pair.ai, v), allyTactics: combatProfile(v.allyDifficulty, pair.ai),
     rollProfile: rollProfile(capacities(v), v.rest, v.refill),
+    dragonTactics: pair.scenario === 'zhulong' ? groundDefenses(level, v) : null,
+    bombReload: v.bombReload, bombPower: v.bombPower,
     carrierTactics: pair.scenario === 'carrier' ? defenses(level, v) : null,
   }
 }

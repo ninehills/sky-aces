@@ -237,6 +237,27 @@ async function verify() {
       lines.push(['空中母舰', view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
       report.textContent = lines.join('\n')
     }
+    for (const view of ['chase', 'cockpit', 'top']) {
+      const params = {
+        ...base, campaign: bossPractice('zhulong'), playerType: 'bomber', enemyDifficulty: 'medium', view,
+        weather: 'clear', clouds: 0, timeOfDay: 'day', stunts: false, followPointer: false, grain: 0,
+      }
+      const scene = createScene(params, undefined, undefined, map)
+      scene.resize(tile.width, tile.height)
+      scene.step(1 / 120)
+      scene.skipFilm()
+      for (let step = 0; step < 120 * 9; step++) simulate(scene, 1 / 120)
+      check(scene.boss.stage === 'siege' && scene.boss.active === 4 && !scene.rescuing, '烛龙或地面防区异常')
+      const error = compare(scene, renderer)
+      scene.setParams({ ...params, grain: defaults.grain })
+      scene.setFire(true)
+      scene.missile()
+      const stats = await run(driver, renderer, scene, count)
+      check(scene.did.bombs === 5 && scene.boss.beams > 0, '未完成投弹和发射主炮')
+      results.push({ playerType: 'zhulong', view, error, ...stats })
+      lines.push(['陆行要塞', view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
+      report.textContent = lines.join('\n')
+    }
     const comparison = compareWeather(renderer)
     const cabin = compareCabin(renderer, base, map)
     const rescue = compareRescue(renderer, base, map)
