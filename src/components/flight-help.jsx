@@ -4,7 +4,7 @@ import { MAX_STAMINA, standardRoll, ROLL_REST, ROLL_REFILL } from '../lib/eject/
 import { ROLL_BUFFER } from '../lib/eject/kinematics.js'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
 import { NODE_POINTS, CARRIER_POINTS, NODE_ORDER, DRONE_LIMIT, DRONE_STOCK } from '../lib/carrier/layout.js'
-import { BOMB_RELOAD, FAST_COUNTER_SPEED } from '../lib/zhulong/rules.js'
+import { BOMB_RELOAD, FAST_COUNTER_SPEED, BEAM_WIDTH, BEAM_DURATION, TRACK_TIME, INTERRUPT } from '../lib/zhulong/rules.js'
 import { PROTECTION } from '../lib/career.js'
 import { MISSILE_RANGE } from '../lib/gunnery.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
@@ -87,9 +87,9 @@ function lessonsFor(input, params, model) {
     ['地面目标', first('按 Q', '点按目标栏', '按 L2', '按 LT') + '切换四只导弹兽、两门肩炮和核心。所有部件均可直接攻击。摧毁核心即可结束战斗。'],
     ['导弹齐射', '翻滚可躲过整波。摧毁导弹兽能减缓齐射，烛龙背部仍有独立弹舱。烛龙看得见你时可引导导弹穿云，飞进厚云可切断追踪。'],
     ['高速反击', `躲过导弹后立即反击，发射速度达到 ${FAST_COUNTER_SPEED} 时，三连反击对地面目标的伤害增加。`],
-    ['主炮', '黄线跟踪，红线锁向后立即横向转弯。利用导弹兽挡住主炮可击毁它、消除冲击波，并让核心多暴露 3 秒。'],
-    ['反击', '主炮发射后，翻滚穿过冲击波或爬升到提示高度以上。装甲关闭时核心只承受 20% 伤害，暴露时受到全额伤害。'],
-    ['肩炮与核心', '耐久低于 65% 时肩炮开始扫射，改变高度躲避。低于 30% 时，主炮蓄力期间对核心造成 24 点基础伤害即可打断。'],
+    ['主炮', `激光直径 ${BEAM_WIDTH} 米。黄虚线追踪 ${TRACK_TIME} 秒，变成红实线后方向固定。光束持续 ${BEAM_DURATION} 秒，每次发射最多命中一次。`],
+    ['反击', '主炮锁向和发射时，肩炮和导弹齐射暂停。发射结束后核心暴露，承受全额伤害。装甲闭合时只受到 20% 伤害。'],
+    ['肩炮与核心', `耐久降至 65% 时肩炮开始扫射。降至 30% 后，在追踪和锁向期间对核心造成 ${INTERRUPT} 点基础伤害可打断主炮，延长核心暴露时间 3 秒。`],
     ['对地投弹', '轰炸机的地面光圈随飞行速度和高度变化。使光圈覆盖导弹兽的前进方向或烛龙脚下，光圈变绿后投弹。每轮五枚，基础装填时间为 ' + BOMB_RELOAD + ' 秒。'],
   ]])
   sections.push(['积分与排行', [

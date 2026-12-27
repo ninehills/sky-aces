@@ -14,7 +14,7 @@ function render(steps) {
     stamina: Math.floor(stamina + 1e-7), staminaMax, rolls, refused: scene.did.rollDenied,
     nodes: boss?.remaining, losses: replay.losses, rank: scene.career.rank, xp: scene.career.xp, commander: scene.command.rank,
     ground: boss?.kind === 'zhulong' ? {
-      hp: Math.ceil(boss.hp), beam: boss.beams, cover: boss.interceptions, breaks: boss.interrupts, action: boss.action,
+      hp: Math.ceil(boss.hp), beam: boss.beams, evades: boss.beamEvades, breaks: boss.interrupts, action: boss.action,
       bombs: scene.did.bombs, hits: scene.did.bombHits, damage: scene.did.bombDamage,
     } : null,
     award: scene.rewards?.notice?.effect.id, finished, report: finished ? replay.result() : null,

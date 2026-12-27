@@ -12,7 +12,7 @@ const NEAR = 0.12
 export function createRaster() {
   let depth = new Float32Array(0)
   let pixels = new Uint32Array(0)
-  let view, coated
+  let view, coated, beamSize
   let surface = new Uint8Array(0)
   let left, top, right, bottom
   let x = new Float32Array(0), y = new Float32Array(0), d = new Float32Array(0)
@@ -100,7 +100,8 @@ export function createRaster() {
   }
 
   function model(mesh, j, ax, scale, dim, shielded) {
-    coated = Number(shielded)
+    coated = mesh.laser ? 2 : Number(shielded)
+    if (mesh.laser) beamSize = ax.fadeDiameter * view.vS / view.frameH
     const { vCx, vCy, vQ, vS, vTan, vSin, vCos, cam } = view
     const pts = mesh.vertices
     const n = pts.length / 3
@@ -170,7 +171,7 @@ export function createRaster() {
             row > y0 && depth[i-W] === z ? i-W : i+W
         }
         const distance = z / (1 - vQ * z)
-        if (mask && surface[nearest]) {
+        if (mask && surface[nearest] === 1) {
           const unit = (1 + vQ * distance) / vS
           const across = (col - vCx) * unit
           const local = localX + across * cs - distance * sn
@@ -197,7 +198,14 @@ export function createRaster() {
         else {
           if (distance > zbuf[i]) continue
           zbuf[i] = Math.max(distance, view.playerDepth ?? -1e9)
+          const laser = surface[nearest] === 2 && vQ > 0
+          if (laser && i !== nearest) color = pack(128,37,21)
           if (atmosphere) color = atmosphere.aircraft(i, color, distance)
+          if (laser) {
+            const size = beamSize / (1 + vQ*distance)
+            const step = Math.min(7, Math.max(0, Math.floor((size - 0.48) * 7)))
+            color = blend(fb[i], color, 256 - 30 * step)
+          }
         }
         fb[i] = color
       }

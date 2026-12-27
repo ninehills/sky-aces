@@ -1524,7 +1524,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
   function stepCarrier(dt, active, targets) {
     stepEncounter(carrier, {
       dt, time, active, targets, player, groundAt, clouds, ceiling: p.ceiling, difficulty: p.enemyDifficulty, skill: p.carrierTactics,
-      dragonSkill: p.dragonTactics, span: byType[stats.type].reach * jetSize(), hit: hitPlayer, damage: hitFoe,
+      dragonSkill: p.dragonTactics, span: byType[stats.type].reach * jetSize(), hit: hitPlayer,
       fire: enemyRound, launch: defenseMissile, blast: blastAt, smoke: addSmoke, sound, soundAt,
     })
     syncEncounter()
@@ -3388,7 +3388,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         frame.playerDepth = -((player.x - cam.x) * vSin + (player.y - cam.y) * vCos)
       }
       drawDragon ??= createDragonRenderer()
-      drawDragon(frame, carrier, sky, sunlight, groundAt)
+      drawDragon(frame, carrier, sky, sunlight)
     } else if (carrier) {
       drawCarrier ??= createCarrierRenderer()
       drawCarrier(frame, carrier, sky, sunlight, time)
@@ -3621,7 +3621,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         ...score.match(), rank: career.rank, finale: !!battle, victory: !!battle && !battle.body.hp,
         boss: battle?.kind, nodes: battle ? battle.nodes.length - battle.remaining : 0,
         ground: battle?.kind === 'zhulong' ? {
-          hp: battle.body.hp, hpMax: battle.body.hpMax, interceptions: battle.interceptions, interrupts: battle.interrupts,
+          hp: battle.body.hp, hpMax: battle.body.hpMax, beams: battle.beams, beamHits: battle.beamHits, beamEvades: battle.beamEvades, interrupts: battle.interrupts,
           bombs: did.bombs, bombHits: did.bombHits, bombDamage: did.bombDamage,
         } : undefined,
       }
@@ -3637,7 +3637,6 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
         ...encounterReport(carrier), currentHp: node.hp, label: node.label,
         bearing: wrapAngle(Math.atan2(dx, -dy) - me.yaw), altitude: j.z - me.z,
         range: Math.round(Math.hypot(dx, dy, j.z-me.z) / 10) * 10,
-        clearance: Math.floor(me.z - groundAt(me.x, me.y)),
         warning: carrier.droneLock?.target === player ? -1 : lock?.target === player ? carrier.tracking + 1 : 0,
         alert: carrier.alertUntil > carrier.clock ? carrier.alert : '',
         ripple: carrier.clock - carrier.ripple < 0.28,

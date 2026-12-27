@@ -4,7 +4,7 @@ import { PixelIcon } from './pixel-icon.jsx'
 const captions = {
   approach: ['地面震动', ''],
   awakening: ['导弹兽出动', ''],
-  siege: ['陆行要塞 · 烛龙', '诱导主炮击中导弹兽，在核心暴露时反击'],
+  siege: ['陆行要塞 · 烛龙', '主炮锁向后脱离红线范围，发射结束后核心暴露'],
   fracture: ['核心失稳', ''],
   defeated: ['烛龙已摧毁', '防空火力解除'],
   inbound: ['大型目标接近', ''],

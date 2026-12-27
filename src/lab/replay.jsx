@@ -10,7 +10,7 @@ import { fieldSpecs, stock, trialTerrain } from './tuning.js'
 const actions = { rest:'装甲', track:'跟踪', lock:'锁向', beam:'主炮', vent:'核心暴露', down:'已摧毁' }
 const fields = [
   'frame', 'kills', 'cause', 'rank', 'xp', 'commander', 'rolls', 'refused', 'nodes', 'deaths', 'droneShots', 'counters',
-  'bombs', 'bombHits', 'bombDamage', 'dragonHp', 'salvos', 'beams', 'beamHits', 'waveHits', 'sweepHits', 'interceptions', 'interruptions',
+  'bombs', 'bombHits', 'bombDamage', 'dragonHp', 'salvos', 'beams', 'beamHits', 'sweepHits', 'beamEvades', 'interruptions',
 ]
 
 function outcome(trial, result) {
@@ -96,7 +96,7 @@ export function Replay({ trial, close, connect }) {
     {trial.dragonHp != null ? <div className="history">
       <span>对地作战</span>
       {ground && <>
-        <span>主炮 {ground.beam}　挡炮 {ground.cover}　打断 {ground.breaks}</span>
+        <span>主炮 {ground.beam}　避开 {ground.evades}　打断 {ground.breaks}</span>
         {trial.type === 'bomber' && <span>炸弹命中 {ground.hits} / {ground.bombs}　伤害 {ground.damage}</span>}
       </>}
       {trial.lost.map(({ frame, cause }) => <span key={frame} data-received={head >= frame}>{time(frame)} {causes[cause]}阵亡</span>)}

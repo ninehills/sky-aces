@@ -14,19 +14,14 @@ function navigation(report) {
 }
 
 function orders(r) {
-  if (r.action === 'beam' && r.cover >= 0) return '导弹兽挡下主炮 · 无冲击波'
-  if (r.action === 'beam' || (r.wave >= 0 && !r.wavePassed)) {
-    const cue = r.clearance > r.safeHeight ? '保持高度' : '爬升或翻滚'
-    return '冲击波 · 离地 ' + r.clearance + ' / ' + (r.safeHeight + 1) + ' · ' + cue
-  }
+  if (r.action === 'beam') return r.inBeam ? '激光发射 · 立即脱离' : '已脱离 · 避开光束'
   if (r.action === 'lock') {
-    if (r.cover >= 0) return '已对齐 · 保持在导弹兽后方'
-    if (r.phase === 3) return '横向转弯或打断　' + r.charge + ' / ' + r.interrupt
-    return '主炮锁向 · 立即横向转弯'
+    if (!r.inBeam) return '已脱离 · 避开红线'
+    if (r.phase === 3) return '横向脱离或打断　' + r.charge + ' / ' + r.interrupt
+    return '主炮锁向 · 横向脱离红线'
   }
-  if (r.action === 'track' && r.cover >= 0) return '主炮对准导弹兽 · 保持航向'
   if (r.action === 'track' && r.phase === 3) return '攻击核心打断主炮　' + r.charge + ' / ' + r.interrupt
-  if (r.action === 'track') return r.active ? '主炮跟踪 · 引向导弹兽' : '主炮跟踪 · 等待锁向'
+  if (r.action === 'track') return '黄线追踪 · 等待锁向'
   if (r.alert) return r.alert
   if (r.scan) return '肩炮瞄准 · 改变高度'
   if (r.tracking >= 0) return (r.tracking === 6 ? '背部弹舱' : '导弹兽 ' + (r.tracking+1)) + ' · 准备齐射'
@@ -37,9 +32,10 @@ function orders(r) {
 function DragonHud({ report:r, prompt, onSelect }) {
   const warn = orders(r)
   const open = r.action === 'vent'
+  const aimed = r.action === 'lock' || r.action === 'beam'
   const timer = r.action === 'rest' ? '' : (Math.ceil(r.left*10)/10).toFixed(1) + 's'
   const state = { rest:'装甲', track:'追踪', lock:'锁向', beam:'主炮', vent:'核心' }[r.action]
-  return <section className="carrier-hud dragon-hud pixel-box" data-shield={!open} data-hit={r.ripple} aria-label="烛龙作战状态">
+  return <section className="carrier-hud dragon-hud pixel-box" data-shield={!open} data-hit={r.ripple} data-action={r.action} aria-label="烛龙作战状态">
     <div className="carrier-row">
       <b><PixelIcon name="dragon" scale={1}/>烛龙 {['Ⅰ','Ⅱ','Ⅲ'][r.phase-1]}</b>
       <span className="barrier-label">{Math.ceil(r.hp)} / {r.hpMax}</span>
@@ -55,7 +51,10 @@ function DragonHud({ report:r, prompt, onSelect }) {
         <kbd>{prompt}</kbd>{r.selected >= 0 ? r.label + (r.selected < r.nodes.length ? ' ' + Math.ceil(r.currentHp) : '') : '切换目标'}
       </button>
     </div>
-    {warn && <div className="carrier-alert" data-threat={r.action === 'lock' && r.cover < 0 || (r.action === 'beam' && r.cover < 0 || r.wave >= 0 && !r.wavePassed) && r.clearance <= r.safeHeight} role="status">{warn}</div>}
+    {warn && <div className="carrier-alert" data-threat={aimed && r.inBeam} data-safe={aimed && !r.inBeam} role="status">
+      {warn}
+      {r.action !== 'rest' && <i className="laser-timer" style={{ width: Math.min(100, r.left * 100 / r.period) + '%' }} />}
+    </div>}
   </section>
 }
 
@@ -117,7 +116,7 @@ export function CarrierHud({ ref, scene }) {
       last = now
       const data = next.objective
       const sig = data ? [data.stage, data.remaining, data.hp, data.currentHp, data.selected, data.active, data.stock,
-        data.kind, data.action, Math.ceil(data.left*10), data.tracking, data.scan, data.cover, data.charge, data.wavePassed, data.wave >= 0 || data.action === 'beam' ? data.clearance : '',
+        data.kind, data.action, Math.ceil(data.left*10), data.tracking, data.scan, data.inBeam, data.charge,
         data.warning, data.alert, data.ripple, navigation(data)].join('|') : ''
       if (key === sig) return
       setReport(data)

@@ -190,6 +190,37 @@ function compareCabin(renderer, base, map) {
   return results
 }
 
+function compareCannon(renderer, base, map) {
+  const frames = []
+  const samples = new Set([815, 1080, 1200, 1439, 1518, 1568, 1632, 1660])
+  for (const view of ['chase', 'cockpit', 'top']) {
+    const campaign = bossPractice('zhulong')
+    const scene = createScene({
+      ...base, campaign, view, playerType: 'bomber', enemyDifficulty: 'easy',
+      timeOfDay: 'day', weather: 'clear', clouds: 0, stunts: false, followPointer: false, grain: 0,
+    }, undefined, undefined, map)
+    scene.resize(tile.width, tile.height)
+    scene.step(1 / 120)
+    scene.skipFilm()
+    const actions = new Set()
+    for (let frame = 1; frame <= 1660; frame++) {
+      if (frame === 1130 && view === 'chase') scene.setKeys(1, 0, false)
+      simulate(scene, 1 / 120)
+      scene.takeSounds()
+      if (!samples.has(frame)) continue
+      const state = scene.boss.action
+      actions.add(state)
+      try {
+        frames.push(compare(scene, renderer))
+      } catch (error) {
+        throw new Error('烛龙主炮 ' + view + ' ' + state + ' 第 ' + frame + ' 帧 ' + error.message)
+      }
+    }
+    check(['track', 'lock', 'beam', 'vent'].every(s => actions.has(s)), '主炮时序不完整 ' + view)
+  }
+  return frames
+}
+
 async function verify() {
   const driver = await prepareGraphics()
   check(driver?.healthy, '当前环境无法初始化 WebGPU')
@@ -258,9 +289,11 @@ async function verify() {
       lines.push(['陆行要塞', view, stats.fps + ' FPS', 'P95 ' + stats.p95 + ' ms', 'P99 ' + stats.p99 + ' ms'].join('　'))
       report.textContent = lines.join('\n')
     }
+    const laser = compareCannon(renderer, base, map)
     const comparison = compareWeather(renderer)
     const cabin = compareCabin(renderer, base, map)
     const rescue = compareRescue(renderer, base, map)
+    lines.push('烛龙激光三视角对照 ' + laser.length + ' 帧　最大平均通道误差 ' + Math.max(...laser))
     lines.push('战斗机弹射回舱对照 ' + rescue.length + ' 帧　最大平均通道误差 ' + Math.max(...rescue))
     const skies = compareSkies(renderer, base, map)
     lines.push('七种天气爬升对照 ' + skies.length + ' 帧　最大平均通道误差 ' + Math.max(...skies))

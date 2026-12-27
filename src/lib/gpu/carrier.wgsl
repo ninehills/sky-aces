@@ -39,6 +39,12 @@ fn hullSurface(in: HullPoint) -> @location(0) vec2u {
   var color = in.paint.rgb;
   var outline = 1u;
   let parts = u32(view.carrier.w) - 1u;
+  // 轮廓编号占用 1 至 3，激光复用其余取值保存不透明度，省去一张纹理。
+  if (in.paint.w < 0.0 && view.lens.y > 0.0) {
+    let size = -in.paint.w * view.lens.x / ((1.0 + view.lens.y*d) * view.size.y);
+    let band = u32(clamp(floor((size - 0.48) * 7.0), 0.0, 7.0));
+    outline = 255u - 30u * band;
+  }
   if (in.paint.w > 0.0 && parts != 0u) {
     let relative = in.point - view.carrier.xyz;
     let x = dot(relative.xy, view.coating.xy);

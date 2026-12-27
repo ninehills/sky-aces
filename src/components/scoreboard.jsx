@@ -41,7 +41,7 @@ function Points({ result, place, practice }) {
         {ground ? <>
           <dt>机炮命中</dt><dd>{result.hits} / {result.shots}</dd><dd>{result.shots ? Math.round(result.hits * 100 / result.shots) + '%' : '—'}</dd>
           {ground.bombs > 0 && <><dt>炸弹命中</dt><dd>{ground.bombHits} / {ground.bombs}</dd><dd>伤害 {format(ground.bombDamage)}</dd></>}
-          <dt>主炮应对</dt><dd>挡炮 {ground.interceptions} 次</dd><dd>打断 {ground.interrupts} 次</dd>
+          <dt>主炮应对</dt><dd>避开 {ground.beamEvades} 次</dd><dd>打断 {ground.interrupts} 次</dd>
         </> : <>
           <dt>亲自击落</dt><dd>{cannon + missile} × {DIRECT_POINTS}</dd><dd>{format((cannon + missile) * DIRECT_POINTS)}</dd>
           <dt>友机与奖励击落</dt><dd>{ally + bonus} × {ASSIST_POINTS}</dd><dd>{format((ally + bonus) * ASSIST_POINTS)}</dd>

@@ -11,7 +11,7 @@ import { bossPractice, finalApproach } from '../src/lib/carrier/practice.js'
 import { createScene } from '../src/lib/eject/scene.js'
 import { createWorld, generateMap } from '../src/lib/eject/world.js'
 import { DIAMETER } from '../src/lib/eject/radar.js'
-import { BOMB_COUNT, CORE_HP, tactics } from '../src/lib/zhulong/rules.js'
+import { BOMB_COUNT, CORE_HP, BEAM_DURATION, BEAM_LENGTH, BEAM_WIDTH, TRACK_TIME, tactics } from '../src/lib/zhulong/rules.js'
 
 const config = { ...defaults, finalBoss: 'zhulong', terrain: 'dunes', weather: 'clear', clouds: 0, timeOfDay: 'day', followPointer: false }
 const radar = new Uint32Array(DIAMETER ** 2)
@@ -53,18 +53,33 @@ function bombing() {
   }
   const first = scene.radar.foes[0]
   step(scene, 8 * hz)
-  assert.ok(scene.boss.cover >= 0)
+  assert.equal(scene.boss.action, 'track')
   assert.notEqual(first.x, scene.radar.foes[0].x)
   render(scene)
-  step(scene, 4 * hz)
-  assert.equal(scene.boss.action, 'beam')
-  assert.equal(scene.boss.interceptions, 1)
+  step(scene, hz)
+  assert.equal(scene.boss.action, 'lock')
+  const beast = scene.radar.foes[0]
+  const salvos = scene.boss.salvos
   render(scene)
-  step(scene, Math.round(2.3 * hz))
-  assert.equal(scene.boss.beamHits, 0)
-  assert.equal(scene.boss.wave, -1)
-  assert.equal(scene.paintRadar(radar).beasts, 3)
-  assert.equal(scene.boss.period, tactics.easy.cool + 3)
+  step(scene, Math.round(tactics.easy.lock * hz) - 1)
+  assert.equal(scene.boss.action, 'lock')
+  assert.notEqual(beast.x, scene.radar.foes[0].x)
+  const beforeShot = scene.hull
+  step(scene, 1)
+  assert.equal(scene.boss.action, 'beam')
+  assert.equal(scene.hull, beforeShot - tactics.easy.beam)
+  assert.equal(scene.boss.beamHits, 1)
+  render(scene)
+  step(scene, Math.round(BEAM_DURATION * hz) - 1)
+  assert.equal(scene.boss.action, 'beam')
+  assert.equal(scene.boss.salvos, salvos)
+  assert.equal(scene.hull, beforeShot - tactics.easy.beam)
+  step(scene, 1)
+  assert.equal(scene.boss.action, 'vent')
+  assert.equal(scene.boss.beamHits, 1)
+  assert.equal(scene.paintRadar(radar).beasts, 4)
+  assert.equal(scene.boss.period, tactics.easy.cool)
+  step(scene, hz / 2)
   const aim = scene.bombSight
   assert.equal(aim.slot, 6)
   assert.ok(aim.t > 1)
@@ -85,14 +100,64 @@ function bombing() {
   assert.equal(scene.ammo.bombResult.damage, CORE_HP - scene.boss.hp)
   assert.equal(scene.did.bombDamage, scene.ammo.bombResult.damage)
   assert.equal(scene.match.ground.bombHits, BOMB_COUNT)
-  assert.equal(scene.match.ground.interceptions, 1)
+  assert.equal(scene.match.ground.beamHits, 1)
+  assert.equal(scene.match.ground.beamEvades, 0)
   assert.equal(scene.did.launched, 0)
   assert.equal(scene.ammo.bombs, 0)
   step(scene, Math.ceil(scene.ammo.bombTime * hz) + 1)
   assert.equal(scene.ammo.bombs, BOMB_COUNT)
   scene.missile()
   assert.equal(scene.did.bombs, BOMB_COUNT * 2)
-  console.log('通过烛龙进场、目标切换、挡炮、五弹齐投、落点和装填检查')
+  console.log('通过烛龙进场、目标切换、导弹兽移动、单束单次伤害、五弹齐投和装填检查')
+}
+
+function laserPasses() {
+  const levelSettings = [['easy', 3.6], ['medium', 3.2], ['hard', 2.6]]
+  const pairs = experiments('custom', 0.5, { ...stockFor('zhulong'), beamWidth: 40 }, 'zhulong')
+  for (const [level, lock] of levelSettings) for (const [i, pair] of pairs.entries()) {
+    for (const boost of [false, true]) {
+      const trial = { pair, type: 'bomber', level, trialSeed: 7, round: 1 }
+      const { dragonTactics } = settingsFor(trial)
+      assert.deepEqual(dragonTactics, { ...tactics[level], width: i ? 40 : BEAM_WIDTH })
+      const campaign = bossPractice('zhulong')
+      // 延长第一轮导弹的预警，固定入射时的机体状态和转弯性能。
+      const scene = createScene({
+        ...config, terrain: 'ocean', playerType: trial.type, campaign, enemyDifficulty: level,
+        dragonTactics: { ...dragonTactics, warning: 30 },
+      })
+      scene.resize(width, height)
+      step(scene, 1)
+      scene.skipFilm()
+      step(scene, 6 * hz)
+      const c = campaign.encounter
+      assert.equal(c.action, 'track')
+      assert.equal(c.period, 3)
+      step(scene, TRACK_TIME * hz)
+      assert.equal(c.action, 'lock')
+      assert.equal(c.period, lock)
+      assert.equal(c.ray.radius * 2, i ? 40 : BEAM_WIDTH)
+      assert.equal(c.ray.length, BEAM_LENGTH)
+      assert.ok(c.inBeam)
+      const ray = { ...c.ray }
+      const health = scene.hull
+      step(scene, 0.3 * hz)
+      scene.setKeys(1, 0, boost)
+      step(scene, Math.round((lock - 0.3) * hz) - 1)
+      assert.deepEqual(c.ray, ray)
+      const hit = level === 'hard' && !i && !boost
+      assert.equal(c.inBeam, hit)
+      step(scene, 1)
+      assert.equal(c.action, 'beam')
+      assert.equal(c.beamHits, Number(hit))
+      assert.equal(scene.hull, health - (hit ? tactics[level].beam : 0))
+      step(scene, Math.round(BEAM_DURATION * hz))
+      assert.equal(c.action, 'vent')
+      assert.equal(c.beamEvades, Number(!hit))
+      assert.equal(c.period, tactics[level].cool)
+      assert.equal(c.beams, 1)
+    }
+  }
+  console.log('通过三档锁向、主炮直径对照、常规与加力转向、激光脱离及过热时序检查')
 }
 
 function terrainPasses() {
@@ -137,16 +202,23 @@ function campaign() {
   assert.equal(scene.boss.samShots, 0)
   assert.ok(c.units.length && c.units.every(f => f.state === 3))
   const phases = new Set(), sounds = new Set(), actions = new Set()
-  const pilot = groundPilot(35211)
-  let tick = 0, impact = false, wave = false
+  const pilot = groundPilot(35213)
+  let tick = 0, impact = false, interrupted = 0
   for (let i = 0; i < 420 * hz && !scene.ended; i++) {
     if (!scene.movie && !scene.rescuing) pilot(scene, tick++, hz)
+    const salvos = c.salvos
     scene.step(1 / hz)
     for (const cue of scene.takeSounds()) sounds.add(cue.name ?? cue)
     if (!actions.has(c.action)) render(scene)
-    if (c.wave >= 0 && !wave) {
-      render(scene)
-      wave = true
+    if (c.action === 'lock' || c.action === 'beam') {
+      assert.equal(c.salvos, salvos)
+      assert.ok(c.emitters.every(g => g.state || g.scan === 'idle'))
+    }
+    if (c.interrupts > interrupted) {
+      assert.equal(c.phase, 3)
+      assert.equal(c.action, 'vent')
+      assert.equal(c.period, tactics.easy.cool + 3)
+      interrupted = c.interrupts
     }
     actions.add(c.action)
     phases.add(c.phase)
@@ -159,7 +231,10 @@ function campaign() {
   assert.deepEqual([...phases], [1, 2, 3])
   for (const action of ['track','lock','beam','vent','down']) assert.ok(actions.has(action), action)
   for (const sound of ['stomp','dragonCharge','dragonBeam','collapse','victory']) assert.ok(sounds.has(sound), sound)
-  assert.ok(impact && wave)
+  assert.ok(impact)
+  assert.ok(c.beamEvades > 0 && c.beamHits > 0)
+  assert.ok(interrupted > 0)
+  assert.equal(scene.match.ground.interrupts, interrupted)
   assert.equal(scene.match.boss, 'zhulong')
   assert.equal(c.stage, 'victory')
   assert.equal(scene.boss.hp, 0)
@@ -169,7 +244,7 @@ function campaign() {
   const match = scene.match
   step(scene, hz)
   assert.deepEqual(scene.match, match)
-  console.log('通过上将晋升、敌军撤离、三阶段战斗、冲击波、倒地与结算检查')
+  console.log('通过上将晋升、敌军撤离、三阶段战斗、主炮与肩炮错峰、打断蓄力延长暴露、倒地与结算检查')
 }
 
 function replay() {
@@ -274,6 +349,7 @@ function pairedTrials() {
 }
 
 bombing()
+laserPasses()
 terrainPasses()
 campaign()
 replay()

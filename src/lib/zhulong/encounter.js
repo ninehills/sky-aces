@@ -1,8 +1,9 @@
 import { clamp, wrapAngle } from '../eject/math.js'
 import { mount, FALL_TIME, CARRIER_POINTS, MISSILE_DAMAGE } from '../carrier/layout.js'
-import { armament, createRay, openCore, alert } from './armament.js'
+import { armament, openCore, alert } from './armament.js'
+import { createRay } from './beam.js'
 import {
-  tactics, BEAST_Z, CORE_Z, EMITTER_Z, EMITTER_X, BEAST_HP, EMITTER_HP, CORE_HP, SHELL, INTERRUPT,
+  tactics, BEAST_Z, CORE_Z, HEAD_FORWARD, HEAD_HEIGHT, EMITTER_Z, EMITTER_X, BEAST_HP, EMITTER_HP, CORE_HP, SHELL, INTERRUPT,
 } from './rules.js'
 
 export function createDragon(units, target) {
@@ -20,9 +21,9 @@ export function createDragon(units, target) {
     kind: 'zhulong', stage: 'withdraw', age: 0, clock: 0, arrival: -1, impact: false, impactAt: -1, fallBurst: 0,
     units, body, beasts, emitters, nodes: [...beasts, ...emitters], selected: -1, exposed: -1, tracking: -1,
     remaining: 6, live: 4, active: 0, phase: 1, skill: null, alert: '', alertUntil: -1, ripple: -1, rippleX: 0, broken: -1,
-    mouth: {}, back: {}, ray: createRay(), action: 'rest', period: 6, left: 6, charge: 0, glow: 0, aim: 0,
-    cover: -1, blocked: false, interceptions: 0, interrupts: 0, silo: 2.8, round: 0, turn: 0, series: 0,
-    wave: -1, waveHits: 0, wavePassed: false, beams: 0, beamHits: 0, sweepHits: 0, salvos: 0, smokeAt: 0,
+    head: {}, back: {}, ray: createRay(), action: 'rest', period: 6, left: 6, charge: 0, glow: 0, aim: 0,
+    inBeam: false, beamEvades: 0, interrupts: 0, silo: 2.8, round: 0, turn: 0, series: 0,
+    beams: 0, beamHits: 0, sweepHits: 0, salvos: 0, smokeAt: 0,
   }
 }
 
@@ -39,7 +40,7 @@ function trackBeast(b, j, groundAt, dt) {
 }
 
 function placeParts(c) {
-  mount(c.body, c.mouth, 0, 53, 49)
+  mount(c.body, c.head, 0, HEAD_FORWARD, HEAD_HEIGHT)
   mount(c.body, c.back, 0, -21, 38)
   for (const g of c.emitters) mount(c.body, g.j, g.side * EMITTER_X, -2, EMITTER_Z)
 }
@@ -94,9 +95,11 @@ function navigate(c, ctx) {
   const { body, action, age } = c
   const { dt, groundAt } = ctx
   const j = body.j, me = ctx.player.j
-  if (action !== 'lock' && action !== 'beam' && action !== 'track') {
+  if (action !== 'lock' && action !== 'beam') {
     const bearing = Math.atan2(me.x - j.x, j.y - me.y)
-    j.yawRate = clamp(wrapAngle(bearing - j.yaw) * 2.4, -0.72, 0.72)
+    const limit = action === 'track' ? 2.7 : 0.72
+    const rate = action === 'track' && dt > 0 ? 1 / dt : 2.4
+    j.yawRate = clamp(wrapAngle(bearing - j.yaw) * rate, -limit, limit)
     j.yaw += dt * j.yawRate
     c.aim *= Math.exp(-dt * 4)
   } else j.yawRate = 0
@@ -104,10 +107,6 @@ function navigate(c, ctx) {
   placeParts(c)
   for (const b of c.beasts) {
     if (b.state) continue
-    if ((action === 'track' || action === 'lock') && c.cover === b.slot) {
-      b.j.vx = b.j.vy = b.vz = 0
-      continue
-    }
     b.phi += dt * b.speed / b.radius
     trackBeast(b, j, groundAt, dt)
   }
@@ -170,6 +169,7 @@ export function damageDragon(c, unit, amount, source, ctx) {
     c.age = 0
     c.stage = 'fall'
     c.glow = 0
+    c.inBeam = false
     c.action = 'down'
     for (const n of c.nodes) n.state = 2
     ctx.score.objective(CARRIER_POINTS)
@@ -193,10 +193,9 @@ export function dragonReport(c) {
   return {
     kind: c.kind, stage: c.stage, age: c.age, phase: c.phase, hp: c.body.hp, hpMax: CORE_HP,
     action: c.action, left: Math.max(0, c.left), period: c.period, charge: c.charge, interrupt: INTERRUPT,
-    cover: c.cover, exposed: c.exposed, selected: c.selected, tracking: c.tracking, salvoIn: c.silo,
+    inBeam: c.inBeam, exposed: c.exposed, selected: c.selected, tracking: c.tracking, salvoIn: c.silo,
     active: c.live, remaining: c.remaining, launchers: c.live, guns: c.remaining - c.live,
-    shield: c.action !== 'vent', interceptions: c.interceptions, interrupts: c.interrupts, beams: c.beams,
-    wave: c.wave, safeHeight: c.skill?.ceiling ?? 0, waveHits: c.waveHits, wavePassed: c.wavePassed,
+    shield: c.action !== 'vent', beamEvades: c.beamEvades, interrupts: c.interrupts, beams: c.beams,
     beamHits: c.beamHits, sweepHits: c.sweepHits, salvos: c.salvos, scan: c.emitters.some(g => !g.state && g.scan === 'warn'),
     nodes: c.nodes.map(n => ({
       hp: n.hp, hpMax: n.hpMax, fired: n.fired, launched: n.launched, active: n.hp > 0, vulnerable: !n.state,

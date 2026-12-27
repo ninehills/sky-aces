@@ -66,7 +66,7 @@ export function startTrial(trial) {
       counters: scene.counters, deaths: deaths.length, lost: deaths, lives: (multi ? 5 : 1) - deaths.length,
       ...(dragon ? {
         dragonHp: boss.hp, samShots: boss.samShots, beams: boss.beams, beamHits: boss.beamHits,
-        waveHits: boss.waveHits, sweepHits: boss.sweepHits, interruptions: boss.interrupts, interceptions: boss.interceptions,
+        sweepHits: boss.sweepHits, interruptions: boss.interrupts, beamEvades: boss.beamEvades,
         salvos: boss.salvos, bombs: scene.did.bombs, bombHits: scene.did.bombHits, bombDamage: scene.did.bombDamage,
       } : {
         droneRounds: boss.droneRounds, deployed: boss.deployed, carrierHp: boss.hp,

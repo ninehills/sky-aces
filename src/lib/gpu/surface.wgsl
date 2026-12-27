@@ -296,9 +296,16 @@ fn composite(@builtin(global_invocation_id) gid: vec3u) {
     let air = sampleAir(xy);
     var scene = air.vapor;
     var material = 0u;
+    let ground = dist;
     if (view.carrier.w > 0.0) { material = hullPixel(xy, &dist); }
     if (material != 0u) {
-      scene = throughAir(air, dist, objectLight(air, unpack4x8unorm(material).rgb));
+      let body = unpack4x8unorm(material);
+      scene = throughAir(air, dist, objectLight(air, body.rgb));
+      let rim = material >> 24u;
+      if (rim > 3u && rim < 255u) {
+        let base = backgroundLight(air, ground, key == 0u, background(xy, key));
+        scene = mix(throughAir(air, ground, base), scene, body.a);
+      }
     } else if (view.layer.y < 1.0) {
       let base = backgroundLight(air, dist, key == 0u, background(xy, key));
       scene = mix(throughAir(air, dist, base), air.vapor, view.layer.y * view.layer.y);

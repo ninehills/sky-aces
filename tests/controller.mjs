@@ -239,8 +239,9 @@ async function run() {
   await press(0, 15)
   await press(0, 0)
   await until(() => text('.score-room').includes('再次挑战'), '烛龙试飞正常结算')
-  check(text('.round-strip').includes('核心') && text('.points-detail').includes('炸弹命中') &&
-    text('.points-detail').includes('主炮应对'), '烛龙试飞结算显示核心耐久、炸弹命中和主炮应对')
+  const groundDetail = text('.points-detail')
+  check(text('.round-strip').includes('核心') && groundDetail.includes('炸弹命中') && groundDetail.includes('主炮应对') &&
+    /避开 \d+ 次/.test(groundDetail) && /打断 \d+ 次/.test(groundDetail), '烛龙试飞结算显示核心耐久、炸弹命中、避开主炮和打断次数')
   await press(0, 1)
   await until(() => $('.hangar'), '烛龙试飞后返回机库')
   await press(0, 6)

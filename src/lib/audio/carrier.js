@@ -26,11 +26,9 @@ export function carrierCue(mixer, name, pan, level) {
       mixer.play('arc', 'world', 0.52, 0.61, -0.25, 0)
       mixer.play('crack', 'world', 0.41, 0.76, 0.18, 0.02)
       mixer.play('rumble', 'world', 0.44, 0.86, 0, 0.06)
-      mixer.signal(840, 69, 0.12, 0.87, 0.02, 0, 'world')
-      break
-    case 'pulse':
-      mixer.play('skim', 'air', 0.43, 0.62, 0, 0)
-      mixer.signal(92, 43, 0.18, 0.73, 0, 0, 'world')
+      mixer.signal(840, 69, 0.12, 1.14, 0.02, 0, 'world')
+      mixer.signal(154, 62, 0.085, 1.16, 0, 0, 'world')
+      mixer.play('skim', 'air', 0.24, 0.78, 0.21, 0.56)
       break
     case 'laserWarn':
       mixer.signal(480, 1280, 0.058, 0.2, 0, 0)

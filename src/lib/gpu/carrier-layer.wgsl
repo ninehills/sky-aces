@@ -24,6 +24,7 @@ fn hullPixel(xy: vec2i, limit: ptr<function, f32>) -> u32 {
       *limit = distance;
     }
   }
+  if (rim > 3u) { return (rim << 24u) | 0x00152580u; }
   let edges = array<u32,4>(0u, 0xff231208u, 0xff52e2ffu, 0xffb9f9ffu);
   return edges[rim];
 }

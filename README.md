@@ -2,7 +2,7 @@
 
 本项目基于 UI8 Forge 上的 [fighter](https://forge.ui8.ai/share/frag_1eb8944c-57b1-42ca-a909-5c2d7e517c24)（`fighterv2`，修订版 44）继续开发。[原始项目清单](project.json)保留了分享地址、Remix 标记和 32 个素材的校验值。[首次提交](https://github.com/ninehills/sky-aces/tree/008b0d2)保存了可编辑的本地版本。
 
-**[在线游玩](https://ninehills.tech/sky-aces/)** · **[观看 30 秒实机演示](https://ninehills.tech/sky-aces/demo.mp4)** · [下载 1080p60 原片](https://raw.githubusercontent.com/ninehills/sky-aces/main/media/sky-aces.mp4) · [中文字幕](media/sky-aces.zh-CN.srt)
+**[在线游玩](https://ninehills.tech/sky-aces/)** · [难度测试场](https://ninehills.tech/sky-aces/lab.html) · [下载离线版](https://github.com/ninehills/sky-aces/releases/latest) · **[观看 30 秒实机演示](https://ninehills.tech/sky-aces/demo.mp4)** · [下载 1080p60 原片](https://raw.githubusercontent.com/ninehills/sky-aces/main/media/sky-aces.mp4) · [中文字幕](media/sky-aces.zh-CN.srt)
 
 [![长空王牌主菜单，战斗机从海岛上空起飞](media/hangar.png)](https://ninehills.tech/sky-aces/)
 
@@ -58,13 +58,15 @@
 正常模式晋升上将后进入最终战。起飞时可指定对手或选择随机。BOSS 战模式直接以上将和预设技能出战，成绩不计榜。弹射换机后保留 BOSS 已受的伤害。
 
 - **空中母舰**由无人机、炮塔和防空导弹保护。五个护盾节点依次暴露，每个节点被摧毁时，对应区域的防空武器停火。全部节点被摧毁后，舰体可受伤害。
-- **陆行要塞·烛龙**配有导弹兽、肩炮和口部激光主炮。主炮发射后核心短暂暴露，核心耐久耗尽即获胜。重型轰炸机可向地面目标齐投五枚炸弹，地面光圈显示预计落点。
+- **陆行要塞·烛龙**配有导弹兽、肩炮和口部激光主炮。主炮直径 120 米，黄虚线追踪 3 秒，红实线锁定方向。激光持续 1.2 秒，随后核心短暂暴露。核心耐久耗尽即获胜。重型轰炸机可向地面目标齐投五枚炸弹，地面光圈显示预计落点。
 
 | 晋升时三选一 | 空中母舰的分区护盾 |
 | --- | --- |
 | ![晋升上尉时从生命上限、备用战机和翻滚体力中选一项](media/promotion.png) | ![空中母舰入场并启动护盾](media/carrier.png) |
+| **空中母舰的护盾节点** | **座舱视角下的烛龙主炮锁向** |
+| ![截击无人机并攻击空中母舰的护盾节点](media/shield.png) | ![烛龙主炮锁定方向，红线标示光束边界](media/zhulong-lock.png) |
 
-![截击无人机并攻击空中母舰的护盾节点](media/shield.png)
+![重型轰炸机在日落时飞过烛龙，左侧为发射中的主炮](media/zhulong.png)
 
 ## 本地运行
 
@@ -93,7 +95,7 @@ npm run check
 | --- | --- |
 | `dist/tests/controller.html` | 自动模拟键鼠与手柄操作，结束时显示检查结果 |
 | `dist/tests/graphics.html` | 在支持 WebGPU 的浏览器中对照软件渲染，测量 4K 输出下的逐帧处理时间 |
-| `dist/lab/lab.html` | 设置机型、难度、翻滚体力、武器和天气，运行试飞，查看逐局回放或导出 CSV / JSON |
+| `dist/lab/lab.html` | 设置机型、难度、翻滚体力、主炮直径、锁向时间和天气，运行试飞，查看逐局回放或导出 CSV / JSON |
 
 要复现一批试飞，可以先生成数据，再重新构建测试场。
 

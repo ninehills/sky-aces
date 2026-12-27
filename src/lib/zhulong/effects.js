@@ -3,27 +3,26 @@ import { clamp } from '../eject/math.js'
 import { axes } from '../eject/kinematics.js'
 import { builder } from '../carrier/mesh.js'
 import { pointOnArc } from './bombs.js'
-import { SHADOW_RADIUS } from './rules.js'
 
-const ink = pack(12, 21, 38), pearl = pack(255, 251, 211), red = pack(255, 62, 37)
+const ink = pack(12, 21, 38), pearl = pack(255, 251, 211)
 const gold = pack(255, 185, 44), orange = pack(255, 106, 26), jade = pack(75, 255, 192)
-const violet = pack(213, 110, 255), pink = pack(255, 75, 141), grey = pack(156, 183, 193)
+const violet = pack(213, 110, 255), grey = pack(156, 183, 193)
 const front = -1e8
 const turn = Math.PI * 2
 
-function barrel(main) {
+function barrel() {
   const { ring, bridge, face, finish } = builder()
   const rear = ring(0,0,0,1,8,true), forward = ring(0,1,0,1,8,true)
-  bridge(rear, forward, main ? [19,20,21,20] : [23,20,16,20])
+  bridge(rear, forward, [23,20,16,20])
   face(20, ...forward)
   return finish()
 }
-const beams = [barrel(false), barrel(true)]
+const sweep = barrel()
 
-export function beam(frame, raster, ray, main, firing, fixed, clock) {
+export function shoulderBeam(frame, raster, ray, firing, clock) {
   const { fx, fy, fz, length } = ray
   if (!length) return
-  const radius = main ? 16 : 5
+  const radius = 5
   if (firing) {
     const pose = axes({ yaw: Math.atan2(fx,-fy), pitch: Math.asin(fz), roll: clock * 4, stunt: -1 })
     const r = radius * (0.74 + Math.sin(clock * 41) * 0.08)
@@ -36,9 +35,8 @@ export function beam(frame, raster, ray, main, firing, fixed, clock) {
     pose.ux *= r
     pose.uy *= r
     pose.uz *= r
-    raster.model(beams[Number(main)], ray, pose, 1, false, false)
+    raster.model(sweep, ray, pose, 1, false, false)
   }
-  const color = main ? fixed ? red : gold : violet
   let px = 0, py = 0, dist = 0, prev = false
   const segments = Math.ceil(length / (firing ? 12 : 22))
   for (let k = 0; k <= segments; k++) {
@@ -47,13 +45,12 @@ export function beam(frame, raster, ray, main, firing, fixed, clock) {
     if (!v) { prev = false; continue }
     if (firing) {
       if (v.scale < 4 && v.x > -96 && v.x < frame.W+96 && v.y > -96 && v.y < frame.H+96) {
-        frame.ball(v.x, v.y, clamp(radius*v.scale*1.65, 1.5, 66), main ? orange : violet, v.distance-radius, 76, false)
+        frame.ball(v.x, v.y, clamp(radius*v.scale*1.65, 1.5, 66), violet, v.distance-radius, 76, false)
       }
-    } else if (prev && (fixed || (k + Math.floor(clock*8)) % 3 !== 2)) {
+    } else if (prev && (k + Math.floor(clock*8)) % 3 !== 2) {
       const z = (dist + v.distance) * 0.5
       frame.thread(px,py+1,v.x,v.y+1,ink,z,140)
-      frame.thread(px,py,v.x,v.y,color,z,250)
-      if (fixed && main) frame.thread(px,py-1,v.x,v.y-1,pearl,z,195)
+      frame.thread(px,py,v.x,v.y,violet,z,250)
     }
     prev = true
     px = v.x
@@ -78,52 +75,6 @@ function circle(frame, x, y, radius, height, color, alpha, count, dash, overlay)
     py = v.y
     dist = v.distance
     prev = true
-  }
-}
-
-export function barrier(frame, b, clock) {
-  const { x, y, z } = b.j
-  const radius = SHADOW_RADIUS * 0.87
-  const rise = clock * 0.86 % 1
-  circle(frame, x, y, radius, () => z - 12, jade, 210, 36, 0, false)
-  circle(frame, x, y, radius - 3, () => z + 44 * rise - 12, jade, 185 * (1 - rise), 36, 4, false)
-  for (let k = 0; k < 18; k++) {
-    const angle = turn * k / 18 + clock * 0.41
-    const h = (clock + k * 0.618) % 1
-    const xx = x + radius * Math.cos(angle), yy = y + radius * Math.sin(angle)
-    const v = frame.project(xx, yy, z - 11 + h * 58)
-    if (v) frame.ball(v.x, v.y, clamp(v.scale * 1.6, 0.8, 3), jade, v.distance, 224 * (1 - h), false)
-  }
-}
-
-export function pulse(frame, c, groundAt) {
-  const { x, y } = c.body.j
-  const n = Math.min(188, 32 + Math.floor(c.wave * 0.23))
-  const h = c.skill.ceiling
-  const top = (a,b) => groundAt(a,b) + h
-  const foot = (a,b) => groundAt(a,b) + 4
-  circle(frame,x,y,c.wave,top,pearl,256,n,0,false)
-  circle(frame,x,y,c.wave,(a,b) => top(a,b) - 3,pink,235,n,0,false)
-  circle(frame,x,y,c.wave,foot,orange,236,n,0,false)
-  circle(frame,x,y,Math.max(0,c.wave - 22),foot,red,180,n,4,false)
-  for (let k = 0; k < n; k++) {
-    const angle = turn * k / n
-    const u = Math.sin(angle), v = Math.cos(angle)
-    const xx = x + c.wave*u, yy = y + c.wave*v
-    const z = groundAt(xx, yy)
-    const front = frame.project(xx, yy, z + h - 4)
-    if (front) frame.ball(front.x,front.y,clamp(10*front.scale,1,28),pink,front.distance,78,true)
-    const phase = (k*0.618 + c.clock*1.7) % 1
-    const height = h * (1 - phase*phase)
-    const w = frame.project(xx,yy,z + height)
-    if (!w) continue
-    const sx = w.x, sy = w.y, depth = w.distance
-    const wide = 5 + phase * 20
-    frame.ball(sx,sy,clamp(w.scale*2,1,4),k%3 ? pink : pearl,depth,220,false)
-    const b = frame.project(xx - u*wide, yy - v*wide,z + height + h*0.07*phase)
-    if (b) frame.thread(sx,sy,b.x,b.y,pink,depth,140)
-    const dust = frame.project(xx - u*wide, yy - v*wide,z + 2 + 16*phase)
-    if (dust) frame.ball(dust.x,dust.y,clamp(16*dust.scale,1,36),k%3 ? red : orange,dust.distance,99,true)
   }
 }
 

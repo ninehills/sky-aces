@@ -103,6 +103,13 @@
 .dragon-hud[data-shield=false] .carrier-life i { background: #34d9ae; box-shadow: inset 0 2px #a7fff2 }
 .dragon-hud[data-shield=false] .carrier-route strong,
 .dragon-hud[data-shield=false] .barrier-label { color: var(--cyan) }
+.dragon-hud[data-action=lock] .carrier-route strong,
+.dragon-hud[data-action=beam] .carrier-route strong { color: #ff9272 }
+.dragon-hud .carrier-alert[data-safe=true] { background: #0a3835ed; color: #b5ffdc; border-color: #46ecb1 }
+.dragon-hud .laser-timer { position: absolute; left: 0; bottom: -3px; height: 3px; background: var(--amber) }
+.dragon-hud .carrier-alert[data-threat=true] .laser-timer { background: #ff673f }
+.dragon-hud .carrier-alert[data-safe=true] .laser-timer,
+.dragon-hud[data-shield=false] .laser-timer { background: #46ecb1 }
 .dragon-hud .carrier-route { gap: 5px; justify-content: space-between }
 .dragon-hud .carrier-life::before { border-inline: 2px solid var(--ink); left: 30%; right: 35%; background: none }
 .bomb-result {

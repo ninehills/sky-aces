@@ -33,7 +33,7 @@ export function groundPilot(seed, { pilotDelay, pilotError, rollLead, rollGap } 
     const bearing = f => wrapAngle(aim(f) - me.yaw)
     const gap = dist(core)
 
-    if (boss.action === 'lock' && last !== 'lock' && boss.cover < 0 && random() < 0.68 + aptitude * 0.31) {
+    if (boss.action === 'lock' && last !== 'lock' && random() < 0.68 + aptitude * 0.31) {
       dodge = t + boss.left + 0.35
       jink = Math.sign(bearing(core)) || 1
     }
@@ -77,14 +77,11 @@ export function groundPilot(seed, { pilotDelay, pilotError, rollLead, rollGap } 
     const x = target.x + target.vx * lead - me.x, y = target.y + target.vy * lead - me.y
     const yaw = wrapAngle((leaving ? heading : Math.atan2(x, -y)) - me.yaw)
     const noise = Math.sin(t * 0.82 + drift) * error
-    const pulse = (boss.action === 'beam' && boss.cover < 0 || boss.wave >= 0 && !boss.wavePassed) &&
-      aptitude > 0.25 && me.z < boss.safeHeight + core.z - 28
-    const opening = leaving || evading || pulse
+    const opening = leaving || evading
     const shooting = !opening && d < 622 && Math.abs(yaw) < 0.13
     const scale = shooting ? 2.3 : 1
     let pitch = Math.atan2(me.z - target.z, Math.max(75, d))
-    if (pulse) pitch = me.z < boss.safeHeight + core.z - 25 ? -0.59 : 0
-    else if (opening) pitch = me.z < core.z + 110 ? -0.33 : 0
+    if (opening) pitch = me.z < core.z + 110 ? -0.33 : 0
     else if (d > 650 || Math.abs(yaw) > 1.1) pitch = clamp((me.z - core.z - 75) / 150, -0.23, 0.23)
     const turn = evading ? -jink : (yaw * 2.6 + noise) * scale
     const climb = clamp((pitch * (pitch < 0 ? 0.72 : 1.52) + noise * 0.65) * scale, -0.84, 0.78)

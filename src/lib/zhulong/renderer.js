@@ -2,7 +2,9 @@ import { axes } from '../eject/kinematics.js'
 import { createRaster } from '../carrier/raster.js'
 import { place, flames } from '../carrier/renderer.js'
 import { dragonModels } from './mesh.js'
-import { barrier, beam, charge, pulse } from './effects.js'
+import { shoulderBeam, charge } from './effects.js'
+import { drawCannon } from './laser-renderer.js'
+import { HEAD_FORWARD, HEAD_HEIGHT, MUZZLE_OFFSET } from './rules.js'
 
 let models
 
@@ -13,17 +15,15 @@ function showBeasts(frame, raster, c, clock, pivot) {
     if (beast.state || beast.visual < 0.06) continue
     const j = beast.j, a = axes(j)
     const t = clock * 6.4 + beast.slot
-    const held = c.cover === beast.slot && c.action === 'lock'
-    const bob = held ? 0 : Math.sin(t*2)*0.95
+    const bob = Math.sin(t*2)*0.95
     place(pivot,j,a,0,0,bob)
     raster.model(models.beast,pivot,a,1,false,false)
     for (const x of [-1,1]) for (const y of [-1,1]) {
-      const step = held ? 0 : x*y
+      const step = x*y
       place(pivot,j,a,x*13,y*11 + step*5*Math.sin(t),-5 + Math.max(0,step*Math.cos(t))*3)
       raster.model(models.paw,pivot,a,1,false,false)
     }
     if (c.tracking === beast.slot) charge(frame,place(pivot,j,a,0,0,15),0.31,clock,false)
-    if (c.cover === beast.slot) barrier(frame,beast,clock)
   }
 }
 
@@ -56,12 +56,14 @@ function showBody(frame, raster, c, clock, pivot) {
   }
   raster.model(models.shell,j,a,1,false,false)
   raster.model(vent ? models.core : models.sealed,j,a,1,false,false)
-  const angle = j.pitch + c.aim + (falling ? 0 : breathe*0.018)
-  const head = pose(j.yaw,angle,j.roll)
-  place(pivot,j,a,0,22 - recoil*8,49 + breathe)
+  const aimed = c.action === 'track' || c.action === 'lock' || c.action === 'beam'
+  const yaw = aimed ? Math.atan2(c.ray.fx,-c.ray.fy) : j.yaw
+  const angle = j.pitch + c.aim + (falling || aimed ? 0 : breathe*0.018)
+  const head = pose(yaw,angle,j.roll)
+  place(pivot,j,a,0,HEAD_FORWARD - recoil*5,HEAD_HEIGHT + (aimed ? 0 : breathe))
   raster.model(models.head,pivot,head,1,false,false)
-  raster.model(models.jaw,pivot,pose(j.yaw,angle-0.035-0.47*glow,j.roll),1,false,false)
-  if (glow > 0.12) charge(frame,place(pivot,pivot,head,0,33,0),glow,clock,false)
+  raster.model(models.jaw,pivot,pose(yaw,angle-0.035-0.47*glow,j.roll),1,false,false)
+  if (glow > 0.12) charge(frame,place(pivot,pivot,head,0,MUZZLE_OFFSET,0),glow,clock,false)
   if (vent) charge(frame,place(pivot,j,a,0,39,0),0.66,clock,true)
   for (const g of c.emitters) {
     const aiming = !g.state && g.scan !== 'idle'
@@ -72,7 +74,7 @@ function showBody(frame, raster, c, clock, pivot) {
       pose(j.yaw+g.side*0.17,j.pitch+(g.hp ? 0.13 : -0.47),j.roll)
     raster.model(models.emitter,pivot,turret,1,!g.hp,false)
     if (!g.hp || falling) flames(frame,pivot,clock,6)
-    if (aiming) beam(frame,raster,ray,false,g.scan === 'sweep',false,clock)
+    if (aiming) shoulderBeam(frame,raster,ray,g.scan === 'sweep',clock)
   }
   if (falling) {
     for (let n = 0; n < 7; n++) {
@@ -86,7 +88,7 @@ function showBody(frame, raster, c, clock, pivot) {
 export function createDragonRenderer() {
   let software
   const pivot = {}
-  return function draw(frame, c, air, sunlight, groundAt) {
+  return function draw(frame, c, air, sunlight) {
     if (c.stage === 'withdraw' || c.impact || air.obscured && c.stage !== 'fall') return
     models ??= dragonModels()
     const clock = c.arrival >= 0 ? c.arrival : c.clock
@@ -95,9 +97,8 @@ export function createDragonRenderer() {
     showBeasts(frame,raster,c,clock,pivot)
     showBody(frame,raster,c,clock,pivot)
     if (c.action === 'track' || c.action === 'lock' || c.action === 'beam') {
-      beam(frame,raster,c.ray,true,c.action === 'beam',c.action !== 'track',clock)
+      drawCannon(frame,raster,c,clock)
     }
-    if (c.wave >= 0 && c.stage === 'siege') pulse(frame,c,groundAt)
     raster.flush(c,clock)
   }
 }

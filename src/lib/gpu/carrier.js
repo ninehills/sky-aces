@@ -105,7 +105,7 @@ export function createCarrierBatch(driver, uniform, view) {
     t[i + 8] = ax.fx
     t[i + 9] = ax.fy
     t[i + 10] = ax.fz
-    t[i + 11] = Number(shielded)
+    t[i + 11] = mesh.laser ? -ax.fadeDiameter : Number(shielded)
     t[i + 12] = ax.ux
     t[i + 13] = ax.uy
     t[i + 14] = ax.uz

@@ -42,7 +42,7 @@ export function Results({ results, pair, selected, choose, duration }) {
   const dragon = pair.scenario === 'zhulong'
   const battle = dragon || pair.scenario === 'carrier'
   const values = { ...stock, ...pair.changes }
-  const metrics = dragon ? { survival: '胜率', deaths: '阵亡', seconds:'用时', nodes:'部件', intercepted:'挡炮', bombDamage:'轰炸伤害' } : { survival: battle ? '胜率' : '存活率', kills: '击落', seconds: '用时', rewards: '奖励', rolls: '手动翻滚', refused: '体力不足' }
+  const metrics = dragon ? { survival: '胜率', deaths: '阵亡', seconds:'用时', nodes:'部件', beamEvades:'避开主炮', bombDamage:'轰炸伤害' } : { survival: battle ? '胜率' : '存活率', kills: '击落', seconds: '用时', rewards: '奖励', rolls: '手动翻滚', refused: '体力不足' }
   const [metric, setMetric] = useState('survival')
   const cells = aircraft.flatMap(({ type }) => stages.map(level => summarize(results, pair, type, level)))
   const maximum = metric === 'survival' ? 1 : metric === 'seconds' ? duration : Math.max(1, ...cells.map(r => r?.[metric] ?? 0))
@@ -118,11 +118,11 @@ function FlightLog({ group, battle, onRound, round }) {
       <span>{page + 1} / {pages}</span>
       <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>下一页</button>
     </div>
-    <div className="log-row log-head"><span>局次</span><span>用时</span><span>{dragon ? '核心' : '击落'}</span><span>{dragon ? '挡炮' : '奖励'}</span><span>{battle ? '阵亡' : '等级'}</span><span>{dragon ? '部件' : battle ? '节点' : '经验'}</span><span>结局</span></div>
+    <div className="log-row log-head"><span>局次</span><span>用时</span><span>{dragon ? '核心' : '击落'}</span><span>{dragon ? '避开主炮' : '奖励'}</span><span>{battle ? '阵亡' : '等级'}</span><span>{dragon ? '部件' : battle ? '节点' : '经验'}</span><span>结局</span></div>
     <div className="log" key={page + '/' + failed}>
       {rows.slice(first, first + pageLength).map(r =>
         <button key={r.round} disabled={!onRound} className="log-row" onClick={() => onRound(r.round)} aria-pressed={round === r.round}>
-          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{dragon ? Math.ceil(r.dragonHp) : r.kills}</span><span>{dragon ? r.interceptions : r.rewards.length}</span><span>{battle ? r.deaths : r.rank}</span><span>{battle ? r.nodes : r.xp}</span>
+          <span>{String(r.round).padStart(2, '0')}</span><span>{fmt(r.seconds)} 秒</span><span>{dragon ? Math.ceil(r.dragonHp) : r.kills}</span><span>{dragon ? r.beamEvades : r.rewards.length}</span><span>{battle ? r.deaths : r.rank}</span><span>{battle ? r.nodes : r.xp}</span>
           <span className={success(r) ? 'safe' : 'loss'}>{causes[r.cause]}</span>
         </button>)}
     </div>
@@ -137,10 +137,10 @@ function GroundDetail({ group, stats, onRound, round }) {
   const rows = [
     [[fmt(stats.seconds)+' 秒','用时'],[pct(stats.clean),'首命通关率'],[fmt(stats.deaths),'阵亡'],[fmt(stats.nodes),'摧毁部件']],
     [[fmt(stats.samShots),'防空导弹'],[fmt(stats.salvos),'齐射波次'],[fmt(stats.evades),'成功闪避'],[fmt(stats.refused),'体力不足']],
-    [[fmt(stats.beamHits),'主炮受击'],[fmt(stats.sweepHits),'肩炮受击'],[fmt(stats.waveHits),'冲击波受击'],[fmt(stats.hpLeft),'核心剩余耐久']],
+    [[fmt(stats.beamHits),'主炮受击'],[fmt(stats.sweepHits),'肩炮受击'],[fmt(stats.beamEvades),'避开主炮'],[fmt(stats.hpLeft),'核心剩余耐久']],
   ]
   if (group[0].type === 'bomber') rows.push([[fmt(stats.bombs),'投弹'],[fmt(stats.bombHits),'命中'],[fmt(stats.bombDamage),'轰炸伤害'],[fmt(stats.interruptions),'打断蓄力']])
-  else rows.push([[fmt(stats.launched),'发射导弹'],[fmt(stats.intercepted),'挡炮'],[fmt(stats.interruptions),'打断蓄力'],[fmt(stats.rolls),'手动翻滚']])
+  else rows.push([[fmt(stats.launched),'发射导弹'],[fmt(stats.beamShots),'主炮发射'],[fmt(stats.interruptions),'打断蓄力'],[fmt(stats.rolls),'手动翻滚']])
   return <>
     <div className="section-key">烛龙专项 · 每局平均</div>
     {rows.map(row => <div className="stats rates" key={row[0][1]}>

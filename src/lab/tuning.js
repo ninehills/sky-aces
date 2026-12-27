@@ -3,7 +3,7 @@ import { aircraft, loadout, MAX_INITIAL_ENEMIES } from '../lib/aircraft.js'
 import { weatherNames } from '../lib/weather/climate.js'
 import { rollProfile, ROLL_CAPACITY, ROLL_REFILL, ROLL_REST } from '../lib/eject/roll.js'
 import { tactics as carrierSkills } from '../lib/carrier/layout.js'
-import { tactics as dragonSkills, BOMB_POWER, BOMB_RELOAD } from '../lib/zhulong/rules.js'
+import { tactics as dragonSkills, BEAM_WIDTH, BOMB_POWER, BOMB_RELOAD } from '../lib/zhulong/rules.js'
 import { combatProfile } from './tactics.js'
 
 export const levels = { easy: '简单', medium: '中等', hard: '困难' }
@@ -44,6 +44,7 @@ const controls = {
   samTempo: ['防空导弹频率（%）', 100, 25, 250, 5],
   cannonTempo: ['防空炮频率（%）', 100, 25, 250, 5],
   droneLaunch: ['无人机出动频率（%）', 100, 25, 250, 5],
+  beamWidth: ['主炮直径（米）', BEAM_WIDTH, 40, 200, 5],
   breath: ['主炮锁向时间（%）', 100, 50, 200, 5],
   vent: ['核心暴露时间（%）', 100, 50, 200, 5],
   sweep: ['肩炮扫射频率（%）', 100, 25, 250, 5],
@@ -73,7 +74,7 @@ export const lists = {
   training: ['plan', 'pilotDelay', 'pilotError', 'rollLead', 'rollGap'],
   enemies: ['interceptors', 'enemies', 'bombers', 'missileTempo', 'gunTempo', 'decision', 'lead'],
   carrier: ['attempts', 'droneMissiles', 'droneTempo', 'samTempo', 'cannonTempo', 'droneLaunch', 'warning'],
-  zhulong: ['attempts', 'samTempo', 'warning', 'breath', 'vent', 'sweep', 'bombReload', 'bombPower'],
+  zhulong: ['attempts', 'samTempo', 'warning', 'beamWidth', 'breath', 'vent', 'sweep', 'bombReload', 'bombPower'],
   map: ['terrain', 'weather', 'timeOfDay', 'clouds', 'seed'],
 }
 
@@ -159,8 +160,8 @@ function defenses(level, v) {
 function groundDefenses(level, v) {
   const s = dragonSkills[level]
   return {
-    ...s, warning: s.warning * v.warning / 100, lock: s.lock * v.breath / 100,
-    cool: s.cool * v.vent / 100, scan: s.scan * 100 / v.sweep, interval: s.interval * 100 / v.samTempo,
+    ...s, width: v.beamWidth, warning: s.warning * (v.warning / 100), lock: s.lock * (v.breath / 100),
+    cool: s.cool * (v.vent / 100), scan: s.scan / (v.sweep / 100), interval: s.interval / (v.samTempo / 100),
   }
 }
 
