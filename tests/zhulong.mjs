@@ -191,6 +191,41 @@ function terrainPasses() {
   console.log('通过十种地形直飞与转弯时投弹光圈的首次触地检查')
 }
 
+function highAltitudeArrival() {
+  const params = { ...config, terrain: 'ocean', playerType: 'bomber', enemyDifficulty: 'easy', altitude: 110 }
+  const map = generateMap(params)
+  for (const [finalBoss, startAltitude, skip] of [['zhulong', 1500, false], ['zhulong', 1500, true], ['zhulong', 260, true], ['carrier', 1500, true]]) {
+    const campaign = finalApproach()
+    const flight = { ...params, finalBoss, campaign }
+    const scene = createScene({ ...flight, altitude: startAltitude }, undefined, undefined, map)
+    scene.resize(width, height)
+    scene.setParams(flight)
+    assert.ok(scene.promote('recovery'))
+    let previous
+    for (let i = 0; i < 6 * hz && !scene.movie; i++) {
+      previous = scene.radar.me.z
+      step(scene, 1)
+    }
+    assert.equal(scene.movie, 'arrival')
+    const entry = scene.radar.me.z
+    if (startAltitude === 1500) assert.ok(previous > 1000)
+    if (finalBoss === 'zhulong' && startAltitude === 1500) {
+      assert.equal(entry, Math.max(campaign.encounter.head.z, params.altitude))
+    } else {
+      assert.ok(Math.abs(entry - previous) < 1)
+    }
+    if (skip) scene.skipFilm()
+    else step(scene, 8 * hz)
+    assert.ok(!scene.movie)
+    assert.ok(Math.abs(scene.radar.me.z - entry) < 3)
+    assert.equal(scene.score.lives, 5)
+    assert.equal(scene.hull, scene.aircraft.hp)
+    assert.equal(scene.career.rank, MAX_RANK)
+    render(scene)
+  }
+  console.log('通过高空接敌、低空保持、跳过过场与空中母舰高度隔离验证')
+}
+
 function campaign() {
   const progress = finalApproach()
   const scene = createScene({ ...config, campaign: progress, enemyDifficulty: 'easy', playerType: 'fighter' })
@@ -351,6 +386,7 @@ function pairedTrials() {
 bombing()
 laserPasses()
 terrainPasses()
+highAltitudeArrival()
 campaign()
 replay()
 pairedTrials()

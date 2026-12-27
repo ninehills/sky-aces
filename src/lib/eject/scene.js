@@ -1521,6 +1521,23 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     if (!wave || (fan >= 0 && fan < 1)) soundAt('foeMissile', origin.x, origin.y, origin.z)
   }
 
+  function approachDragon() {
+    const lead = player.j
+    // 高空缠斗结束时，慢速机可能要连续俯冲数分钟才能进入机炮射程。
+    if (campaign.practice || lead.z - carrier.body.j.z <= SHOT_SPEED * SHOT_LIFE) return
+    const clearance = clamp(p.clearance, 2, 60)
+    const entry = Math.max(carrier.head.z, p.altitude, groundAhead(lead, speedNow) + clearance)
+    for (const jet of jets) {
+      jet.z = Math.max(entry, groundAt(jet.x, jet.y) + clearance)
+      jet.trailLen = 0
+    }
+    cam.alt = follow.alt = lead.z
+    player.vz = riseNow = 0
+    flight.climbCmd = flight.climbNow = 0
+    flight.flipping = false
+    input.diveHold = 0
+  }
+
   function stepCarrier(dt, active, targets) {
     stepEncounter(carrier, {
       dt, time, active, targets, player, groundAt, clouds, ceiling: p.ceiling, difficulty: p.enemyDifficulty, skill: p.carrierTactics,
@@ -1529,6 +1546,7 @@ export function createScene(initial, chooseReward = randomReward, chooseAircraft
     })
     syncEncounter()
     if (carrier.stage === 'withdraw') return
+    if (carrier.kind === 'zhulong' && carrier.arrival === 0) approachDragon()
     const me = pilotAt()
     const body = carrier.body
     for (const f of foes) {
