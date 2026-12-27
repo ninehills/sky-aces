@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { defaults } from '../src/controls.js'
 import { dogfight } from './encounter.mjs'
+import { createCampaign } from '../src/lib/eject/scene.js'
 import { balanced } from '../src/lib/perks.js'
 import { selectPromotion } from '../src/lib/promotion.js'
 import { rewards } from '../src/lib/rewards.js'
@@ -119,12 +120,32 @@ for (const effect of rewards) {
   }
 }
 
+function overlappingProtection() {
+  const campaign = createCampaign(undefined, { seed: 854123 })
+  const scene = sortie({ ...formation, campaign }, ['immune'])
+  const quiet = { ...formation, campaign, bombers: 0, crash: false }
+  scene.setParams(quiet)
+  advance(scene, 2)
+  for (let n = 0; n < 15 && !scene.promotion; n++) campaign.career.kill('fighter')
+  assert.ok(scene.promote(selectPromotion(scene.career, balanced)))
+  assert.equal(scene.rewards.items.length, 1)
+  assert.equal(scene.rewards.items[0].seconds, 13)
+  advance(scene, 2)
+  scene.setParams({ ...quiet, killRewards: false })
+  assert.equal(scene.rewards.items[0].seconds, 3)
+  advance(scene, 3 - 1 / fps)
+  assert.equal(scene.rewards.items[0].seconds, 1)
+  advance(scene, 1 / fps)
+  assert.equal(scene.rewards, null)
+}
+overlappingProtection()
+
 function sustainedThrust() {
   const scene = sortie(formation, ['afterburn'])
   const settings = { ...formation, bombers: 0, weather: 'clear', crash: false, boostSeconds: 12 }
   scene.setParams(settings)
   scene.setKeys(0, 0, true)
-  advance(scene, 29.5)
+  advance(scene, 14.5)
   assert.equal(scene.ammo.boostFree, true)
   assert.equal(scene.ammo.boostReserve, 1)
   assert.ok(scene.did.boost > 0.99)
@@ -168,9 +189,9 @@ for (const spent of [3, 10]) {
   assert.equal(scene.ammo.roundsMax, 0)
   scene.setParams({ ...params, bombers: 0 })
   scene.setFire(true)
-  advance(scene, 29)
+  advance(scene, 14)
   scene.setFire(false)
-  assert.equal(scene.did.rounds - spent, 29 * 90)
+  assert.equal(scene.did.rounds - spent, 14 * 90)
   assert.equal(scene.ammo.rounds, spent === 10 ? 10 : 7)
   assert.equal(scene.ammo.missiles, 5)
   advance(scene, 1)
@@ -191,7 +212,7 @@ assert.equal(damaged.ammo.missiles, 5)
 const two = { ...formation, bombers: 10, foeFire: false }
 const refreshed = sortie(two, ['rapid', 'rapid'])
 assert.equal(refreshed.rewards.items.length, 1)
-assert.equal(refreshed.rewards.items[0].seconds, 30)
+assert.equal(refreshed.rewards.items[0].seconds, 15)
 assert.ok(refreshed.rewards.notice.refreshed)
 const stacked = sortie(two, ['rapid', 'agility'])
 assert.equal(stacked.rewards.items.length, 2)
@@ -368,7 +389,9 @@ function hundredKills(last) {
   assert.equal(scene.did.rounds, 90)
   scene.setFire(false)
   assert.equal(scene.render().length, 320 * 200 * 4)
-  advance(scene, 41)
+  advance(scene, 19)
+  assert.deepEqual(scene.rewards.items.map(item => item.effect.ally).sort(), ['bomber', 'fighter', 'interceptor'])
+  advance(scene, 22)
   assert.equal(scene.rewards.items.length, 3)
   assert.equal(scene.kills, count)
   assert.equal(scene.score.chain, 0)

@@ -1,4 +1,4 @@
-import pkg from '../../package.json'
+import { trialRules } from './rules.js'
 import { useState } from 'react'
 import { byType, lockTimes } from '../lib/aircraft.js'
 import { PixelIcon } from '../components/pixel-icon.jsx'
@@ -28,7 +28,7 @@ export function Setup({ defaults, start, stop, running }) {
   })
   const battle = scenario !== 'patrol'
   const pairs = experiments(mode, run.interceptor, values, scenario)
-  const config = { version: pkg.version, mode, seed: run.seed, rounds: run.rounds, duration: run.duration, pairs, type: run.type, level: run.level, scenario }
+  const config = { ...trialRules, mode, seed: run.seed, rounds: run.rounds, duration: run.duration, pairs, type: run.type, level: run.level, scenario }
   const warning = invalid(values, scenario)
   const changed = Object.keys(baseline).some(key => visibleField(key, scenario) && values[key] !== baseline[key])
   const same = (mode === 'custom' && !changed && run.interceptor === lockTimes.interceptor)

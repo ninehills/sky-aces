@@ -8,29 +8,30 @@ import { balanced, endurance } from '../src/lib/perks.js'
 import { selectPromotion } from '../src/lib/promotion.js'
 import { createPilot } from '../src/lab/pilot.js'
 import { strikePilot } from '../src/lab/assault.js'
+import { groundPilot } from '../src/lab/ground-pilot.js'
 import { hz } from '../src/lab/series.js'
 
+const pilots = { carrier: strikePilot, zhulong: groundPilot }
 const settings = {
   ...defaults, terrain: 'ocean', weather: 'clear', timeOfDay: 'day', clouds: 0, followPointer: false,
   killRewards: true, autoRepair: true, allyDifficulty: 'medium',
 }
 
-function play({ type, level, seed, reserves, stamina }, map) {
+function play({ type, level, seed, reserves, stamina, finalBoss }, map) {
   const fly = createPilot(seed)
-  const attack = strikePilot(seed)
   const choose = stream => pool => pool[Math.floor(stream() * pool.length)]
-  const scene = createScene({ ...settings, playerType: type, enemyDifficulty: level, ingressSeed: seed },
+  const scene = createScene({ ...settings, finalBoss, playerType: type, enemyDifficulty: level, ingressSeed: seed },
     choose(mulberry32(seed ^ 0xa76d1f8b)), choose(mulberry32(seed ^ 8739999)), map)
   scene.resize(320, 180)
   const grades = [], deaths = []
-  let waiting = false, peak = 0, battle = 0, startLives = 0, inFinale = false
+  let waiting = false, peak = 0, battle = 0, startLives = 0, attack = null
   for (let n = 0; n < 2100 * hz && !scene.ended; n++) {
     if (scene.movie) {
       scene.skipFilm()
       continue
     }
     if (!scene.rescuing) {
-      if (inFinale) attack(scene, battle++, hz)
+      if (attack) attack(scene, battle++, hz)
       else fly(scene, n, hz)
     }
     scene.step(1 / hz)
@@ -43,8 +44,10 @@ function play({ type, level, seed, reserves, stamina }, map) {
       grades.push(Math.round(scene.combatSeconds))
       const choice = reserves && scene.career.options.includes('life') ? 'life' : selectPromotion(scene.career, stamina ? endurance : balanced)
       assert.ok(scene.promote(choice))
-      if (scene.boss) {
-        inFinale = true
+      const target = scene.match.boss
+      if (target) {
+        if (finalBoss !== 'random') assert.equal(target, finalBoss)
+        attack = pilots[target](seed)
         startLives = scene.score.lives
       }
     }
@@ -57,6 +60,7 @@ function play({ type, level, seed, reserves, stamina }, map) {
   return {
     type, level, seed, reserves, stamina, rank: result.rank, xp: scene.career.xp, kills: result.total,
     peak, score: result.points, seconds: result.seconds, win: result.victory, ended: scene.ended,
+    finalBoss, boss: result.boss, ground: result.ground,
     startLives, lives: result.lives, grades, deaths, rolls: scene.did.rolls, refused: scene.did.rollDenied,
     auto: scene.did.autoRolls, evades: scene.evades, missiles: scene.did.incomingMissiles,
     droneMissiles: scene.boss?.droneShots ?? 0,
@@ -71,6 +75,8 @@ if (!isMainThread) {
   const count = Number(process.argv[3] ?? 4)
   assert.ok(Number.isInteger(count) && count >= 1 && count <= 16)
   assert.ok(Number.isInteger(samples) && samples > 0)
+  const finalBoss = process.argv.find(arg => arg.startsWith('--boss='))?.slice(7) ?? defaults.finalBoss
+  assert.ok(finalBoss === 'random' || Object.hasOwn(pilots, finalBoss), '未知的最终战')
   const jobs = []
   const rng = mulberry32(854123)
   for (let index = 0; index < samples; index++) {
@@ -78,8 +84,8 @@ if (!isMainThread) {
     for (const type of ['fighter', 'interceptor', 'bomber', 'random']) {
       for (const level of ['easy', 'medium', 'hard']) {
         for (const reserves of [false, true]) {
-          jobs.push({ type, level, seed, reserves, stamina: false })
-          if (process.argv.includes('--stamina')) jobs.push({ type, level, seed, reserves, stamina: true })
+          jobs.push({ type, level, seed, finalBoss, reserves, stamina: false })
+          if (process.argv.includes('--stamina')) jobs.push({ type, level, seed, finalBoss, reserves, stamina: true })
         }
       }
     }

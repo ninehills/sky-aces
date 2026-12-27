@@ -5,6 +5,7 @@ import { ROLL_BUFFER } from '../lib/eject/kinematics.js'
 import { REFILL_SECONDS } from '../lib/eject/afterburner.js'
 import { NODE_POINTS, CARRIER_POINTS, NODE_ORDER, DRONE_LIMIT, DRONE_STOCK } from '../lib/carrier/layout.js'
 import { BOMB_RELOAD, FAST_COUNTER_SPEED } from '../lib/zhulong/rules.js'
+import { PROTECTION } from '../lib/career.js'
 import { MISSILE_RANGE } from '../lib/gunnery.js'
 import { lessonWords } from '../lib/eject/tutorial.js'
 import { PixelIcon } from './pixel-icon.jsx'
@@ -68,7 +69,7 @@ function lessonsFor(input, params, model) {
   sections.push(['军衔与晋升', [
     ['战斗经验', '每 6 秒内，首次机炮命中或亲自击落加 5 点，手动躲过导弹加 2 点。参战后友机或奖励击落加 1 点。三项各计一次。'],
     ['击落经验', '每亲自击落一架再加 3 点，驾驶轰炸机时加 5 点。训练和弹射期间不计经验。'],
-    ['晋升', '每次晋升随机给出三项适用强化，选一项后补满生命和弹药，获得 10 秒无敌。前九级每级增派一架敌机，升到上将时进入最终战。'],
+    ['晋升', `每次晋升随机给出三项适用强化，选一项后补满生命和弹药，获得 ${PROTECTION} 秒无敌。前九级每级增派一架敌机，升到上将时进入最终战。`],
     ['生命上限', '三级分别提高 30%、60%、90%，按当前机型的基础生命计算，四舍五入到整格。'],
     ['备用战机', '初始 5 条命。第 3、6、9 级的三张卡中各有一张备用战机，每次选中只加 1 条命，最多额外获得 3 条。'],
     ['换机', '本局军衔、经验、被动和积分保留。轰炸机将导弹挂载与锁定强化换成炮塔连射与跟踪。'],

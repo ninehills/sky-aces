@@ -1,9 +1,10 @@
-import pkg from './package.json' with { type: 'json' }
+import { isDeepStrictEqual } from 'node:util'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { samples } from './scripts/samples.mjs'
+import { trialRules } from './src/lab/rules.js'
 
 const notices = {
   'fusion-pixel-license': import.meta.resolve('@fontsource/fusion-pixel-12px-proportional-sc/LICENSE'),
@@ -25,7 +26,7 @@ const licenses = {
 
 function encodeResults(file) {
   const { config, results } = JSON.parse(readFileSync(file, 'utf8'))
-  if (config.version !== pkg.version || !results.length) return null
+  if (config.version !== trialRules.version || !isDeepStrictEqual(config.effectSeconds, trialRules.effectSeconds) || !results.length) return null
   const keys = Object.keys(results[0])
   const ids = new Map(config.pairs.map((p, i) => [JSON.stringify(p), i]))
   const records = results.map(r => {

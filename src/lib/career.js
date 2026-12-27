@@ -4,7 +4,7 @@ import { modifiers, baseline, passiveTimers } from './perks.js'
 export const ranks = ['飞行学员', '少尉', '中尉', '上尉', '少校', '中校', '上校', '大校', '少将', '中将', '上将']
 export const MAX_RANK = ranks.length - 1
 export const MAX_ENEMIES = 13
-export const PROTECTION = 10
+export const PROTECTION = 5
 export const threshold = rank => rank * (86 + 11 * (rank - 1)) / 2
 export const commandThreshold = rank => rank * (rank + 5) / 2
 const cap = threshold(MAX_RANK)

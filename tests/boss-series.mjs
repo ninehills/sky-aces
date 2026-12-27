@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import pkg from '../package.json' with { type: 'json' }
+import { trialRules } from '../src/lab/rules.js'
 import { aircraft, lockTimes } from '../src/lib/aircraft.js'
 import { MAX_RANK } from '../src/lib/career.js'
 import { levels } from '../src/lab/tuning.js'
@@ -31,7 +31,7 @@ export async function runBattles(mode, scenario, values, check, checkGroup) {
   assert.ok(Number.isSafeInteger(workers) && workers >= 1 && workers <= 16)
   assert.ok(Number.isSafeInteger(seed) && seed >= 0 && seed < 2 ** 32)
   const pairs = experiments(mode, lockTimes.interceptor, values, scenario)
-  const config = { version: pkg.version, mode, scenario, seed, duration: 600, rounds, pairs }
+  const config = { ...trialRules, mode, scenario, seed, duration: 600, rounds, pairs }
   const total = runCount(config)
   const pool = Array.from({ length: Math.min(workers, rounds) }, () => [])
   for (const trial of schedule(config)) pool[(trial.round - 1) % pool.length].push(trial)

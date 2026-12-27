@@ -97,7 +97,7 @@ function fullCampaign() {
       assert.equal(scene.condition.loss, 0)
       assert.equal(scene.ammo.rounds, scene.aircraft.ammo)
       assert.equal(scene.ammo.missiles, scene.aircraft.missiles)
-      assert.ok(protection(scene) >= Math.max(10, left))
+      assert.ok(protection(scene) >= Math.max(5, left))
       if (rank === 8) assert.equal(scene.career.roll, 45)
       if (rank === 9) assert.equal(scene.career.heal, 0)
       if (rank === 10) {
@@ -143,8 +143,13 @@ function switches() {
     for (let j = 0; j < 120 && !scene.promotion; j++) campaign.career.kill('fighter')
     assert.ok(scene.promote(path[n]))
     assert.equal(scene.radar.foes.length, 0)
+    assert.equal(protection(scene), 5)
     if (n === 7) {
-      tick(scene, 30 * hz)
+      tick(scene, 5 * hz - 1)
+      assert.equal(protection(scene), 1)
+      tick(scene, 1)
+      assert.equal(protection(scene), 0)
+      tick(scene, 25 * hz)
       assert.equal(scene.career.roll, 15)
     }
   }

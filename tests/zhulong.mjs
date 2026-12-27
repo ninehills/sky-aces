@@ -33,12 +33,13 @@ function bombing() {
   scene.resize(width, height)
   step(scene, 1)
   assert.equal(scene.movie, 'arrival')
-  const before = [scene.boss, scene.combatSeconds]
+  assert.equal(scene.rewards.items[0].seconds, 5)
+  const before = [scene.boss, scene.combatSeconds, scene.rewards]
   for (let i = 0; i < 3; i++) {
     step(scene, 2 * hz)
     render(scene)
   }
-  assert.deepEqual([scene.boss, scene.combatSeconds], before)
+  assert.deepEqual([scene.boss, scene.combatSeconds, scene.rewards], before)
   scene.skipFilm()
   assert.equal(scene.movie, '')
   assert.equal(scene.boss.kind, 'zhulong')
